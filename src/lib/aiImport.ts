@@ -6,12 +6,12 @@ import { registerAiImport } from './importRecipe'
 const apiKey = () => useData.getState().settings.aiKey?.trim() ?? ''
 
 registerAiImport(
-  async ({ text, image, sourceUrl }) => {
+  async ({ text, image, images, sourceUrl }) => {
     const { aiExtractRecipe } = await import('./ai')
     return aiExtractRecipe({
       apiKey: apiKey(),
       text,
-      images: image ? [image] : [],
+      images: images?.length ? images : image ? [image] : [],
       sourceUrl: sourceUrl ?? undefined,
     })
   },

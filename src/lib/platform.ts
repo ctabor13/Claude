@@ -295,9 +295,18 @@ export function onBackButton(handler: () => boolean): () => void {
 
 const MOBILE_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+/** Some sites (YouTube) only put the full page data in their desktop page. */
+const DESKTOP_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const FETCH_TIMEOUT_MS = 20_000
 
-async function webGet(url: string): Promise<string> {
+export interface FetchOptions {
+  corsProxy?: string
+  /** Ask for the desktop version of the page. */
+  desktop?: boolean
+}
+
+async function webGet(url: string): Promise<{ text: string; url: string }> {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null
   const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null
   try {
@@ -308,7 +317,7 @@ async function webGet(url: string): Promise<string> {
       signal: ctrl?.signal,
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return await res.text()
+    return { text: await res.text(), url: res.url || url }
   } finally {
     if (timer) clearTimeout(timer)
   }
@@ -329,7 +338,12 @@ function reason(err: unknown): string {
  * Web: direct fetch, then `corsProxy + encodeURIComponent(url)` if a proxy is set.
  * Rejects with an Error whose message can be shown to the user.
  */
-export async function fetchText(url: string, opts: { corsProxy?: string } = {}): Promise<string> {
+export async function fetchText(url: string, opts: FetchOptions = {}): Promise<string> {
+  return (await fetchPage(url, opts)).text
+}
+
+/** Like fetchText, and also says where redirects ended up (short links: vm.tiktok.com, youtu.be...). */
+export async function fetchPage(url: string, opts: FetchOptions = {}): Promise<{ text: string; url: string }> {
   let target: URL
   try {
     target = new URL(url.trim())
@@ -342,13 +356,13 @@ export async function fetchText(url: string, opts: { corsProxy?: string } = {}):
   const host = target.hostname
 
   if (isNative) {
-    let res: { status: number; data: unknown }
+    let res: { status: number; data: unknown; url?: string }
     try {
       const { CapacitorHttp } = await loadCore()
       res = await CapacitorHttp.get({
         url: target.href,
         headers: {
-          'User-Agent': MOBILE_UA,
+          'User-Agent': opts.desktop ? DESKTOP_UA : MOBILE_UA,
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': navigator.language || 'en',
         },
@@ -360,7 +374,8 @@ export async function fetchText(url: string, opts: { corsProxy?: string } = {}):
       throw new Error(`Couldn't reach ${host} (${reason(err)}). Check your connection and try again.`)
     }
     if (res.status >= 400) throw new Error(`${host} refused the request (HTTP ${res.status}).`)
-    return typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '')
+    const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '')
+    return { text, url: res.url || target.href }
   }
 
   let direct: unknown
@@ -372,7 +387,8 @@ export async function fetchText(url: string, opts: { corsProxy?: string } = {}):
   const proxy = opts.corsProxy?.trim()
   if (proxy) {
     try {
-      return await webGet(withProxy(proxy, target.href))
+      const page = await webGet(withProxy(proxy, target.href))
+      return { text: page.text, url: target.href }
     } catch (err) {
       throw new Error(`Couldn't load ${host}, even through the CORS proxy (${reason(err)}).`)
     }
@@ -385,6 +401,37 @@ export async function fetchText(url: string, opts: { corsProxy?: string } = {}):
   throw new Error(
     `Couldn't load ${host} from the browser (many sites block this). Add a CORS proxy in Settings, use the Android app, or paste the recipe text instead.`,
   )
+}
+
+/**
+ * Download an image (a recipe photo or a video thumbnail) so it can be kept on the device. Native: CapacitorHttp,
+ * which hands binary bodies back as base64. Web: plain fetch (often blocked by CORS, so callers keep the URL instead).
+ */
+export async function fetchBlob(url: string, maxBytes = 8_000_000): Promise<Blob> {
+  if (isNative) {
+    const { CapacitorHttp } = await loadCore()
+    const res = await CapacitorHttp.get({
+      url,
+      headers: { 'User-Agent': MOBILE_UA, Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
+      responseType: 'blob',
+      connectTimeout: 15_000,
+      readTimeout: FETCH_TIMEOUT_MS,
+    })
+    if (res.status >= 400) throw new Error(`HTTP ${res.status}`)
+    if (typeof res.data !== 'string') throw new Error('unexpected image data')
+    const b64 = res.data.includes(',') && res.data.startsWith('data:') ? res.data.slice(res.data.indexOf(',') + 1) : res.data
+    if (b64.length * 0.75 > maxBytes) throw new Error('image too large')
+    const bin = atob(b64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const type = Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1]
+    return new Blob([bytes], { type: type?.split(';')[0] || 'image/jpeg' })
+  }
+  const res = await fetch(url, { credentials: 'omit' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const blob = await res.blob()
+  if (blob.size > maxBytes) throw new Error('image too large')
+  return blob
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Globe, Link2, LoaderCircle, PenLine,
+  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Film, Globe, Link2, LoaderCircle, PenLine,
   SearchX, Share2, Sparkles, TextQuote, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -24,7 +24,7 @@ type Mode = 'menu' | 'link' | 'text' | 'ai'
 type LinkState =
   | { s: 'idle' }
   | { s: 'loading'; host: string }
-  | { s: 'error'; kind: ImportErrorKind; message: string; title?: string }
+  | { s: 'error'; kind: ImportErrorKind; message: string; title?: string; caption?: string }
   | { s: 'done'; draft: ParsedRecipe }
 
 const spring = { type: 'spring', stiffness: 460, damping: 38 } as const
@@ -105,7 +105,8 @@ export function AddSheet() {
       setTimeout(() => token === run.current && finish(draft), 750)
     } else if (error) {
       buzz('warning')
-      setLink({ s: 'error', kind: error.kind, message: error.message })
+      if (error.caption) setFallbackText(error.caption)
+      setLink({ s: 'error', kind: error.kind, message: error.message, caption: error.caption })
     }
   }
 
@@ -116,7 +117,7 @@ export function AddSheet() {
     go('ai')
     const token = ++run.current
     buzz('light')
-    setAi({ s: 'loading', host: input.image ? 'Your photo' : 'Your text' })
+    setAi({ s: 'loading', host: input.images && input.images.length > 1 ? `${input.images.length} photos` : input.image ? 'Your photo' : 'Your text' })
     const started = Date.now()
     try {
       const parsed = await handler(input)
@@ -329,6 +330,7 @@ export function AddSheet() {
                   setLink({ s: 'idle' })
                 }}
                 onText={toText}
+                onAiShots={aiImportAvailable() ? () => aiFileInput.current?.click() : undefined}
               />
             )}
             {mode === 'text' && (
@@ -405,11 +407,14 @@ export function AddSheet() {
         ref={aiFileInput}
         type="file"
         accept="image/*"
+        multiple
         hidden
         onChange={(e) => {
-          const file = e.target.files?.[0]
+          const files = [...(e.target.files ?? [])].slice(0, 4)
           e.target.value = ''
-          if (file) void runAi({ image: file })
+          // From a video's "not in the caption" card, the video stays the recipe's source.
+          const source = mode === 'link' ? normalizeUrl(url) : null
+          if (files.length) void runAi({ image: files[0], images: files, sourceUrl: source })
         }}
       />
     </Sheet>
@@ -508,7 +513,7 @@ function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi }: { photoBusy
 /* ------------------------------------------------------------------ link */
 
 function LinkPane({
-  url, state, inputRef, onUrl, onPaste, onImport, onCancel, onText,
+  url, state, inputRef, onUrl, onPaste, onImport, onCancel, onText, onAiShots,
 }: {
   url: string
   state: LinkState
@@ -518,7 +523,10 @@ function LinkPane({
   onImport: (url?: string) => void
   onCancel: () => void
   onText: () => void
+  /** Pick screenshots to read with AI (when a key is saved). */
+  onAiShots?: () => void
 }) {
+  const noCaption = state.s === 'error' && state.kind === 'nocaption'
   const busy = state.s === 'loading' || state.s === 'done'
   const valid = normalizeUrl(url) !== null
   return (
@@ -578,7 +586,24 @@ function LinkPane({
           </motion.div>
         ) : (
           <motion.div key="state" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
-            <WorkState state={state} stages={LINK_STAGES} onCancel={onCancel} onText={onText} onRetry={() => onImport()} />
+            <WorkState
+              state={state}
+              stages={LINK_STAGES}
+              textLabel={noCaption ? (state.s === 'error' && state.caption ? 'Write it up from the caption' : 'Write it up myself') : undefined}
+              errorIcon={noCaption ? <Film size={26} /> : undefined}
+              extra={
+                !noCaption ? undefined : onAiShots ? (
+                  <motion.button type="button" className="btn btn-soft btn-block" whileTap={{ scale: 0.96 }} onClick={onAiShots}>
+                    <WandSparkles size={18} strokeWidth={2.4} /> Screenshot it, read with AI
+                  </motion.button>
+                ) : (
+                  <p className="add-hint muted">Tip: with an Anthropic key in Settings, Mise can read screenshots of the video.</p>
+                )
+              }
+              onCancel={onCancel}
+              onText={onText}
+              onRetry={() => onImport()}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -587,7 +612,7 @@ function LinkPane({
 }
 
 /** Progress, success and failure states shared by link and AI import. */
-function WorkState({ state, stages, textLabel = 'Paste the text instead', textIcon, errorIcon, onCancel, onText, onRetry }: { state: LinkState; stages: string[]; textLabel?: string; textIcon?: ReactNode; errorIcon?: ReactNode; onCancel: () => void; onText: () => void; onRetry: () => void }) {
+function WorkState({ state, stages, textLabel = 'Paste the text instead', textIcon, errorIcon, extra, onCancel, onText, onRetry }: { state: LinkState; stages: string[]; textLabel?: string; textIcon?: ReactNode; errorIcon?: ReactNode; extra?: ReactNode; onCancel: () => void; onText: () => void; onRetry: () => void }) {
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {(state.s === 'loading' || state.s === 'done') && (
@@ -613,6 +638,7 @@ function WorkState({ state, stages, textLabel = 'Paste the text instead', textIc
               <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={onText}>
                 {textIcon ?? <TextQuote size={18} strokeWidth={2.4} />} {textLabel}
               </motion.button>
+              {extra}
               <button type="button" className="btn btn-ghost btn-block" onClick={onRetry}>
                 Try again
               </button>
@@ -630,6 +656,7 @@ const ERROR_TITLES: Record<ImportErrorKind, string> = {
   blocked: "Links can't be opened here",
   unreachable: "Couldn't open that page",
   notfound: 'No recipe found there',
+  nocaption: 'The recipe isn’t in the caption',
   empty: 'Nothing to import',
 }
 

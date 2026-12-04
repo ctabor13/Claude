@@ -3,18 +3,27 @@
 import type { Ingredient, Step } from '../types'
 import type { RecipeDraft } from '../store/data'
 import { extractRecipeFromHtml, isSectionHeader, parseIngredient, parseRecipeText, type ParsedRecipe } from './parse'
-import { fetchText, isNative } from './platform'
+import { fetchBlob, fetchPage, fetchText, isNative } from './platform'
+import { storeImage } from './images'
 import { uid } from './id'
+import {
+  cleanCaption, instagramCode, isTikTokPostUrl, parseInstagramEmbed, parseInstagramMeta, parseTikTokOembed,
+  parseTikTokPage, parseYouTubeOembed, parseYouTubeWatch, recipeLinks, socialKind, youtubeId,
+  type SocialKind, type SocialPost,
+} from './social'
 
-export type ImportErrorKind = 'invalid' | 'offline' | 'blocked' | 'unreachable' | 'notfound' | 'empty'
+export type ImportErrorKind = 'invalid' | 'offline' | 'blocked' | 'unreachable' | 'notfound' | 'nocaption' | 'empty'
 
 /** An error whose message is safe to show to the user as is. */
 export class ImportError extends Error {
   kind: ImportErrorKind
-  constructor(kind: ImportErrorKind, message: string) {
+  /** For 'nocaption': the video's caption, so the user can edit it into a recipe. */
+  caption?: string
+  constructor(kind: ImportErrorKind, message: string, caption?: string) {
     super(message)
     this.name = 'ImportError'
     this.kind = kind
+    this.caption = caption
   }
 }
 
@@ -25,6 +34,7 @@ const MESSAGES: Record<ImportErrorKind, string> = {
     "Browsers don't let web apps read other sites, so links import in the Android app. Paste the recipe text instead and we'll do the rest.",
   unreachable: "We couldn't open that page. It might be private, need a login, or be down for a moment.",
   notfound: "We opened the page but couldn't find a recipe on it. Paste the recipe text instead and we'll sort it out.",
+  nocaption: "This video's caption doesn't include the recipe. It may be spoken in the video, or behind a \"link in bio\".",
   empty: 'Paste a recipe first.',
 }
 
@@ -110,22 +120,205 @@ export async function importFromUrl(url: string, corsProxy?: string): Promise<Pa
   if (!target) throw importError('invalid')
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw importError('offline')
 
+  const kind = socialKind(target)
+  const recipe =
+    kind === 'tiktok' || kind === 'instagram' || kind === 'youtube'
+      ? await importVideo(kind, target, corsProxy)
+      : await importPage(target, corsProxy)
+  return keepImageLocally(recipe)
+}
+
+/** A recipe site (or anything else): structured data first, then the page's description as a caption. */
+async function importPage(target: string, corsProxy?: string): Promise<ParsedRecipe> {
   let html: string
   try {
     html = await fetchText(target, corsProxy ? { corsProxy } : undefined)
   } catch (e) {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw importError('offline')
-    const msg = e instanceof Error ? e.message : ''
-    // In a plain browser a failed cross-site fetch is almost always CORS, unless a proxy is set up
-    // or the site answered with an HTTP error.
-    const answered = /refused|HTTP \d{3}/i.test(msg)
-    throw importError(isNative || corsProxy || answered ? 'unreachable' : 'blocked')
+    throw fetchFailed(e, corsProxy)
   }
   if (!html || !html.trim()) throw importError('notfound')
 
   const recipe = recipeFromHtml(html, target)
   if (!recipe) throw importError('notfound')
   return recipe
+}
+
+function fetchFailed(e: unknown, corsProxy?: string): ImportError {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return importError('offline')
+  const msg = e instanceof Error ? e.message : ''
+  // In a plain browser a failed cross-site fetch is almost always CORS, unless a proxy is set up
+  // or the site answered with an HTTP error.
+  const answered = /refused|HTTP \d{3}/i.test(msg)
+  return importError(isNative || corsProxy || answered ? 'unreachable' : 'blocked')
+}
+
+/* ------------------------------------------------------------------ video */
+
+/**
+ * TikTok, Instagram and YouTube: read the post's caption through the site's public route (social.ts), then
+ * 1. follow a link in the caption to a written recipe (blogs with structured data),
+ * 2. read the caption itself as a recipe,
+ * 3. if that comes out thin and the user has saved an AI key, let Claude read the caption.
+ * When the caption simply has no recipe, throws ImportError('nocaption') carrying the caption.
+ */
+async function importVideo(kind: SocialKind, target: string, corsProxy?: string): Promise<ParsedRecipe> {
+  const opts = corsProxy ? { corsProxy } : undefined
+  let post: SocialPost | null
+  try {
+    post = await readVideoPost(kind, target, opts)
+  } catch (e) {
+    throw fetchFailed(e, corsProxy)
+  }
+  if (!post) throw importError('unreachable')
+
+  // 1. "Full recipe: https://myblog.com/..." in the description.
+  for (const link of recipeLinks(post.caption, 2)) {
+    try {
+      const html = await fetchText(link, opts)
+      const linked = extractRecipeFromHtml(html, link)
+      if (linked && (linked.ingredients?.length ?? 0) >= 2) {
+        return {
+          ...linked,
+          ingredients: linked.ingredients ?? [],
+          steps: linked.steps ?? [],
+          image: linked.image ? absolutize(linked.image, link) : post.image,
+          sourceUrl: post.url,
+          sourceName: post.author || sourceNameFor(post.url) || undefined,
+        }
+      }
+    } catch {
+      /* try the next link, then the caption */
+    }
+  }
+
+  // 2. The caption as a recipe.
+  const caption = cleanCaption(post.caption)
+  let parsed: ParsedRecipe | null = null
+  if (caption.length >= 20) {
+    try {
+      parsed = parseRecipeText(caption)
+    } catch {
+      parsed = null
+    }
+  }
+  const ings = parsed?.ingredients?.length ?? 0
+  const steps = parsed?.steps?.length ?? 0
+
+  // 3. Claude, when the caption is there but the parser got little out of it.
+  let byAi = false
+  if (!(ings >= 2 && steps >= 1) && caption.length >= 40 && aiImportAvailable() && aiHandler) {
+    try {
+      const fromAi = await aiHandler({ text: [post.title, caption].filter(Boolean).join('\n\n'), sourceUrl: post.url })
+      if (hasRecipe(fromAi)) {
+        parsed = fromAi
+        byAi = true
+      }
+    } catch (e) {
+      // "No recipe found" just means the caption has none; any other AI failure falls back to the parser's result.
+      if (e instanceof Error && /no recipe/i.test(e.message) && ings < 2) parsed = null
+    }
+  }
+
+  if (!parsed || (parsed.ingredients?.length ?? 0) < 2) {
+    throw new ImportError('nocaption', MESSAGES.nocaption, [post.title, post.caption].filter(Boolean).join('\n\n'))
+  }
+  return {
+    ...parsed,
+    ingredients: parsed.ingredients ?? [],
+    steps: parsed.steps ?? [],
+    // A YouTube video's own title beats the description's first line; Claude's tidied title beats both.
+    title: (byAi ? parsed.title || post.title : post.title || parsed.title) || undefined,
+    image: parsed.image || post.image,
+    sourceUrl: post.url,
+    sourceName: post.author || sourceNameFor(post.url) || undefined,
+  }
+}
+
+/** Fetches what each site exposes publicly about a post. Null when the site gave nothing usable. */
+async function readVideoPost(kind: SocialKind, url: string, opts?: { corsProxy?: string }): Promise<SocialPost | null> {
+  if (kind === 'tiktok') {
+    let postUrl = url
+    let page: { text: string; url: string } | null = null
+    if (!isTikTokPostUrl(url)) {
+      // vm.tiktok.com / tiktok.com/t/... short links redirect to the post.
+      page = await fetchPage(url, opts)
+      postUrl = page.url
+    }
+    try {
+      const o = parseTikTokOembed(await fetchText(`https://www.tiktok.com/oembed?url=${encodeURIComponent(postUrl)}`, opts))
+      if (o) return { kind, url: postUrl, caption: o.caption ?? '', author: o.author, image: o.image }
+    } catch {
+      /* fall back to the post page */
+    }
+    page ??= await fetchPage(postUrl, opts)
+    const p = parseTikTokPage(page.text)
+    return p ? { kind, url: postUrl, caption: p.caption ?? '', author: p.author, image: p.image } : null
+  }
+
+  if (kind === 'instagram') {
+    let code = instagramCode(url)
+    let postUrl = url.split('?')[0]
+    let page: { text: string; url: string } | null = null
+    if (!code) {
+      // instagram.com/share/... links redirect to the post.
+      page = await fetchPage(url, opts)
+      code = instagramCode(page.url)
+      if (code) postUrl = page.url.split('?')[0]
+    }
+    if (code) {
+      try {
+        const e = parseInstagramEmbed(await fetchText(`https://www.instagram.com/p/${code}/embed/captioned/`, opts))
+        if (e?.caption) return { kind, url: postUrl, caption: e.caption, author: e.author, image: e.image }
+      } catch {
+        /* fall back to the post page */
+      }
+    }
+    page ??= await fetchPage(postUrl, opts)
+    const m = parseInstagramMeta(page.text)
+    return m ? { kind, url: postUrl, caption: m.caption ?? '', author: m.author, image: m.image } : null
+  }
+
+  // YouTube
+  let id = youtubeId(url)
+  if (!id) id = youtubeId((await fetchPage(url, opts)).url)
+  if (!id) return null
+  const postUrl = `https://www.youtube.com/watch?v=${id}`
+  const image = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+  try {
+    const w = parseYouTubeWatch(await fetchText(`${postUrl}&hl=en`, { ...opts, desktop: true }))
+    if (w?.caption) return { kind, url: postUrl, caption: w.caption, title: w.title, author: w.author, image }
+  } catch {
+    /* fall back to oEmbed for at least the title */
+  }
+  const o = parseYouTubeOembed(await fetchText(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(postUrl)}`, opts))
+  return o ? { kind, url: postUrl, caption: '', title: o.title, author: o.author, image } : null
+}
+
+function absolutize(src: string, base: string): string | undefined {
+  try {
+    return new URL(src, base).href
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * In the app, saves the recipe's photo on the device: video thumbnails come from signed links that stop working
+ * after a few days, and a local copy also shows offline. Keeps the web address if the download fails.
+ */
+async function keepImageLocally(recipe: ParsedRecipe): Promise<ParsedRecipe> {
+  if (!isNative || !recipe.image || !/^https?:/i.test(recipe.image)) return recipe
+  try {
+    const blob = await Promise.race([
+      fetchBlob(recipe.image),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 12_000)),
+    ])
+    const { ref, color } = await storeImage(blob)
+    pendingImageColors.set(ref, color)
+    return { ...recipe, image: ref }
+  } catch {
+    return recipe
+  }
 }
 
 /** Exposed for tests: structured data first, then the page's caption/description as text. */
@@ -279,6 +472,8 @@ export const AI_IMPORT_ENABLED = true
 export interface AiImportInput {
   text?: string
   image?: Blob
+  /** Several photos of one recipe (e.g. screenshots of a video); `image` is the first. */
+  images?: Blob[]
   sourceUrl?: string | null
 }
 export type AiImportHandler = (input: AiImportInput) => Promise<ParsedRecipe>

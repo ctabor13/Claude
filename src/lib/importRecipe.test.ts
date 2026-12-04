@@ -2,17 +2,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const platform = vi.hoisted(() => ({
   isNative: false,
-  fetchText: vi.fn<(url: string, opts?: { corsProxy?: string }) => Promise<string>>(),
+  fetchText: vi.fn<(url: string, opts?: { corsProxy?: string; desktop?: boolean }) => Promise<string>>(),
+  /** Where a URL redirects to (short links); defaults to itself. */
+  redirects: {} as Record<string, string>,
+  fetchBlob: vi.fn<(url: string) => Promise<Blob>>(),
 }))
 vi.mock('./platform', () => ({
   get isNative() {
     return platform.isNative
   },
   fetchText: (url: string, opts?: { corsProxy?: string }) => platform.fetchText(url, opts),
+  fetchPage: async (url: string, opts?: { corsProxy?: string }) => {
+    const final = platform.redirects[url] ?? url
+    return { text: await platform.fetchText(final, opts), url: final }
+  },
+  fetchBlob: (url: string) => platform.fetchBlob(url),
+}))
+vi.mock('./images', () => ({
+  storeImage: vi.fn(async () => ({ ref: 'img:stored1', color: '#336699' })),
 }))
 
 import {
-  ImportError, decodeEntities, draftToRecipe, firstUrl, groupHeading, importFromText, importFromUrl,
+  ImportError, decodeEntities, draftToRecipe, firstUrl, groupHeading, importFromText, importFromUrl, registerAiImport,
   ingredientsToText, isJustUrl, normalizeUrl, previewText, sourceNameFor, stepsToText, stripStepNumber,
   textToIngredients, textToSteps,
 } from './importRecipe'
@@ -300,5 +311,140 @@ describe('editor text <-> lists', () => {
     const again = textToSteps(text, steps)
     expect(again.map((s) => s.id)).toEqual(steps.map((s) => s.id))
     expect(again.map((s) => s.group ?? null)).toEqual([null, 'Make the glaze'])
+  })
+})
+
+describe('importing from video links', () => {
+  /** Answers fetchText by URL prefix; anything else fails like a blocked page. */
+  const serve = (routes: Record<string, string>) =>
+    platform.fetchText.mockImplementation(async (url: string) => {
+      const hit = Object.keys(routes).find((k) => url.startsWith(k))
+      if (hit == null) throw new Error(`${new URL(url).hostname} refused the request (HTTP 403).`)
+      return routes[hit]
+    })
+
+  beforeEach(() => {
+    platform.isNative = true
+    platform.fetchText.mockReset()
+    platform.fetchBlob.mockReset()
+    platform.fetchBlob.mockRejectedValue(new Error('offline'))
+    platform.redirects = {}
+    registerAiImport(null)
+  })
+
+  it('TikTok: resolves a short link and reads the caption from oEmbed', async () => {
+    platform.redirects['https://vm.tiktok.com/ZMabc/'] = 'https://www.tiktok.com/@chefkim/video/7312345678901234567?_r=1'
+    serve({
+      'https://www.tiktok.com/@chefkim/video/': '<html>app shell</html>',
+      'https://www.tiktok.com/oembed?url=': JSON.stringify({
+        title: INSTAGRAM_CAPTION,
+        author_name: 'Chef Kim',
+        author_unique_id: 'chefkim',
+        thumbnail_url: 'https://p16-sign.tiktokcdn.com/t.jpeg',
+      }),
+    })
+    const r = await importFromUrl('https://vm.tiktok.com/ZMabc/')
+    const oembedCall = platform.fetchText.mock.calls.find(([u]) => u.includes('/oembed'))![0]
+    expect(decodeURIComponent(oembedCall)).toContain('https://www.tiktok.com/@chefkim/video/7312345678901234567')
+    expect(r.ingredients.length).toBeGreaterThanOrEqual(5)
+    expect(r.steps.length).toBeGreaterThanOrEqual(3)
+    expect(r.sourceName).toBe('@chefkim')
+    expect(r.image).toBe('https://p16-sign.tiktokcdn.com/t.jpeg')
+  })
+
+  it('Instagram: reads the caption from the public embed page', async () => {
+    const html = INSTAGRAM_CAPTION.replace(/&/g, '&amp;').replace(/\n/g, '<br />')
+    serve({
+      'https://www.instagram.com/p/C9xYz12AbCd/embed/captioned/': `<img class="EmbeddedMediaImage" src="https://scontent.cdninstagram.com/p.jpg"/>
+        <div class="Caption"><a class="CaptionUsername" href="#">lemonkitchen</a><br /><br />${html}<div class="CaptionComments"></div></div>`,
+    })
+    const r = await importFromUrl('https://www.instagram.com/reel/C9xYz12AbCd/?igsh=abc123')
+    expect(r.title).toMatch(/Lemon Garlic Butter Pasta/)
+    expect(r.ingredients.length).toBeGreaterThanOrEqual(5)
+    expect(r.sourceUrl).toBe('https://www.instagram.com/reel/C9xYz12AbCd/')
+    expect(r.sourceName).toBe('@lemonkitchen')
+  })
+
+  it('YouTube: reads the full description, without chapters or promo links', async () => {
+    const description = `My go-to pancakes!\n\n0:00 Intro\n0:45 Batter\n\nINGREDIENTS\n1 1/2 cups flour\n2 tbsp sugar\n1 1/4 cups milk\n1 egg\n\nINSTRUCTIONS\n1. Whisk the dry ingredients.\n2. Add the milk and egg.\n3. Cook on a hot griddle for 2 minutes per side.\n\nMy pan: https://amzn.to/pan`
+    const player = { videoDetails: { videoId: 'dQw4w9WgXcQ', title: 'Fluffy Pancakes', shortDescription: description, author: 'Chef Sam' } }
+    serve({
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ': `<meta property="og:title" content="Fluffy Pancakes"><script>var ytInitialPlayerResponse = ${JSON.stringify(player)};</script>`,
+    })
+    const r = await importFromUrl('https://youtu.be/dQw4w9WgXcQ?si=share')
+    expect(platform.fetchText.mock.calls[0][1]).toMatchObject({ desktop: true })
+    expect(r.title).toBe('Fluffy Pancakes')
+    expect(r.ingredients.map((i) => i.name)).toEqual(expect.arrayContaining(['flour', 'sugar', 'milk', 'egg']))
+    expect(r.ingredients.some((i) => /intro|amzn|pan:/i.test(i.raw ?? i.name))).toBe(false)
+    expect(r.steps).toHaveLength(3)
+    expect(r.sourceUrl).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+    expect(r.sourceName).toBe('Chef Sam')
+    expect(r.image).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg')
+  })
+
+  it('follows a "full recipe" link in the description to the written recipe', async () => {
+    const ld = {
+      '@type': 'Recipe',
+      name: 'Smash Burgers',
+      image: '/smash.jpg',
+      recipeIngredient: ['1 lb ground beef', '4 buns', '4 slices cheese'],
+      recipeInstructions: [{ '@type': 'HowToStep', text: 'Smash the beef on a hot griddle.' }],
+    }
+    const player = { videoDetails: { shortDescription: 'Best burgers ever.\nFULL RECIPE: https://chefblog.com/smash-burgers/' } }
+    serve({
+      'https://www.youtube.com/watch?v=aB3_dE-fG9h': `<title>Smash Burgers - YouTube</title><script>var ytInitialPlayerResponse = ${JSON.stringify(player)};</script>`,
+      'https://chefblog.com/smash-burgers/': `<script type="application/ld+json">${JSON.stringify(ld)}</script>`,
+    })
+    const r = await importFromUrl('https://www.youtube.com/shorts/aB3_dE-fG9h')
+    expect(r.title).toBe('Smash Burgers')
+    expect(r.ingredients).toHaveLength(3)
+    expect(r.image).toBe('https://chefblog.com/smash.jpg')
+    expect(r.sourceUrl).toBe('https://www.youtube.com/watch?v=aB3_dE-fG9h')
+  })
+
+  it('says when the caption has no recipe, and hands the caption over', async () => {
+    serve({
+      'https://www.tiktok.com/oembed?url=': JSON.stringify({ title: 'Comment RECIPE and I will DM you 😋 #dinner', author_unique_id: 'chef' }),
+    })
+    const err = await importFromUrl('https://www.tiktok.com/@chef/video/7312345678901234567').catch((e) => e)
+    expect(err).toBeInstanceOf(ImportError)
+    expect(err.kind).toBe('nocaption')
+    expect(err.caption).toContain('Comment RECIPE')
+  })
+
+  it('lets Claude read a messy caption when an AI key is saved', async () => {
+    const handler = vi.fn(async () => ({
+      title: 'Garlic Noodles',
+      ingredients: [
+        { raw: '8 oz noodles', quantity: 8, unit: 'oz', name: 'noodles' },
+        { raw: '4 tbsp butter', quantity: 4, unit: 'tbsp', name: 'butter' },
+      ],
+      steps: [{ text: 'Toss everything together.' }],
+    }))
+    registerAiImport(handler as never, () => true)
+    serve({
+      'https://www.tiktok.com/oembed?url=': JSON.stringify({
+        title: 'ok so you boil like half a pack of noodles then melt a ton of butter w garlic and toss it all 🤤 #garlicnoodles',
+        author_unique_id: 'noodz',
+      }),
+    })
+    const r = await importFromUrl('https://www.tiktok.com/@noodz/video/7312345678901234567')
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(r.title).toBe('Garlic Noodles')
+    expect(r.sourceName).toBe('@noodz')
+  })
+
+  it('keeps the thumbnail on the device in the app', async () => {
+    platform.fetchBlob.mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }))
+    serve({
+      'https://www.tiktok.com/oembed?url=': JSON.stringify({
+        title: INSTAGRAM_CAPTION,
+        author_unique_id: 'chefkim',
+        thumbnail_url: 'https://p16-sign.tiktokcdn.com/t.jpeg?x-expires=1',
+      }),
+    })
+    const r = await importFromUrl('https://www.tiktok.com/@chefkim/video/7312345678901234567')
+    expect(platform.fetchBlob).toHaveBeenCalledWith('https://p16-sign.tiktokcdn.com/t.jpeg?x-expires=1')
+    expect(r.image).toBe('img:stored1')
   })
 })
