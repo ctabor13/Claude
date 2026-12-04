@@ -504,6 +504,12 @@ p {
   position: absolute;
   inset: 0;
   will-change: transform, opacity;
+  transition: visibility 0s;
+}
+/* Once its 120ms fade-out has played, an inactive tab leaves the layer tree, so it costs nothing while you scroll. */
+.tab-pane[inert] {
+  visibility: hidden;
+  transition: visibility 0s 130ms;
 }
 
 /* Sheets and dialogs portal here: same column as the app, above everything. */
