@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChefHat } from 'lucide-react'
 import { useImageUrl } from '../lib/images'
 
@@ -11,10 +11,22 @@ interface Props {
   eager?: boolean
 }
 
-/** Cover image with a colour placeholder and a soft fade-in once decoded. */
+/** URLs that have finished loading once this session: they show at once, with no fade, wherever they appear next. */
+const seen = new Set<string>()
+
+/** Cover image with a colour placeholder and a soft fade-in the first time it loads. */
 export function RecipeImage({ image, color, alt = '', className = '', eager }: Props) {
   const url = useImageUrl(image)
-  const [loaded, setLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(() => !!url && seen.has(url))
+  // Known images skip the fade (a hero mid-morph must never flash its placeholder colour). Decided once
+  // per URL, so an image that is fading in right now finishes its fade.
+  const first = useRef<{ url?: string; instant: boolean }>({ url: undefined, instant: false })
+  if (first.current.url !== url) first.current = { url, instant: !!url && seen.has(url) }
+  const instant = first.current.instant
+  const done = () => {
+    if (url) seen.add(url)
+    if (!loaded) setLoaded(true)
+  }
   return (
     <div className={`rimg ${className}`} style={{ background: color || 'var(--surface-3)' }}>
       {url ? (
@@ -23,11 +35,11 @@ export function RecipeImage({ image, color, alt = '', className = '', eager }: P
           alt={alt}
           draggable={false}
           loading={eager ? 'eager' : 'lazy'}
-          decoding="async"
-          className={loaded ? 'in' : ''}
-          onLoad={() => setLoaded(true)}
+          decoding={instant ? 'sync' : 'async'}
+          className={loaded || instant ? (instant ? 'in now' : 'in') : ''}
+          onLoad={done}
           ref={(el) => {
-            if (el?.complete && el.naturalWidth && !loaded) setLoaded(true)
+            if (el?.complete && el.naturalWidth && !loaded) done()
           }}
         />
       ) : (

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Heart, Plus, Search, StickyNote, X } from 'lucide-react'
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState, type CSSProperties } from 'react'
 import type { MealSlot, Recipe } from '../types'
 import { useData } from '../store/data'
 import { Sheet } from './Sheet'
@@ -272,13 +272,11 @@ function RecipeRow({ recipe: r, index, onPick }: { recipe: Recipe; index: number
   const t = shortMinutes(totalMinutes(r))
   const course = r.course ? r.course.charAt(0).toUpperCase() + r.course.slice(1) : null
   return (
-    <motion.button
+    // CSS press and entrance (compositor-only), so a long picker list mounts plain buttons
+    <button
       type="button"
-      className="rp-row"
-      whileTap={{ scale: 0.98 }}
-      initial={index < 14 ? { opacity: 0, y: 10 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 14) * 0.022, type: 'spring', stiffness: 420, damping: 34 }}
+      className={`rp-row ${index < 14 ? 'enter-stagger' : ''}`}
+      style={index < 14 ? ({ '--i': index * 0.7 } as CSSProperties) : undefined}
       onClick={onPick}
     >
       <span className="rp-img">
@@ -294,6 +292,6 @@ function RecipeRow({ recipe: r, index, onPick }: { recipe: Recipe; index: number
       <span className="rp-plus">
         <Plus size={18} strokeWidth={2.6} />
       </span>
-    </motion.button>
+    </button>
   )
 }

@@ -11,6 +11,9 @@ let ignorePops = 0
 /** how many of our entries currently sit in browser history above the app's base entry */
 let histDepth = 0
 let syncQueued = false
+/** set while our own history.go() traversal is in flight; nothing else touches history until it lands */
+let traversing = false
+let traverseTimer: ReturnType<typeof setTimeout> | null = null
 
 /** Call once at startup. On web, mirrors the stack into history so the browser/PWA back gesture works. */
 export function initBackHistory(enabled: boolean) {
@@ -19,6 +22,9 @@ export function initBackHistory(enabled: boolean) {
   window.addEventListener('popstate', () => {
     if (ignorePops > 0) {
       ignorePops--
+      // Our traversal landed: reconcile anything that changed while it was in flight.
+      endTraversal()
+      queueSync()
       return
     }
     // The browser already stepped back one entry.
@@ -29,15 +35,27 @@ export function initBackHistory(enabled: boolean) {
 }
 
 // History is reconciled once per tick, so a mount/unmount/mount burst (React StrictMode, quick
-// open-close) nets out to the right depth instead of racing async history.back() calls.
+// open-close) nets out to the right depth instead of racing async history.back() calls. It waits for the
+// next frame too: pushState is not free, and the first frame of a screen transition matters more.
 function queueSync() {
   if (!useHistory || syncQueued) return
   syncQueued = true
-  setTimeout(syncHistory, 0)
+  const later = () => setTimeout(syncHistory, 0)
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(later)
+  else later()
+}
+
+function endTraversal() {
+  traversing = false
+  if (traverseTimer) clearTimeout(traverseTimer)
+  traverseTimer = null
 }
 
 function syncHistory() {
   syncQueued = false
+  // history.go() is asynchronous. Pushing or traversing again before it lands can overshoot (once it
+  // even left the app for about:blank), so wait for its popstate, which queues the next sync.
+  if (traversing) return
   const want = entries.length
   try {
     while (histDepth < want) {
@@ -48,9 +66,16 @@ function syncHistory() {
       const delta = want - histDepth
       histDepth = want
       ignorePops++
+      traversing = true
+      // Some sandboxes never fire popstate: don't stay locked forever.
+      traverseTimer = setTimeout(() => {
+        endTraversal()
+        queueSync()
+      }, 800)
       history.go(delta)
     }
   } catch {
+    endTraversal()
     /* sandboxed: history unavailable */
   }
 }

@@ -44,6 +44,13 @@
   display: grid;
   place-items: center;
 }
+/* the icon pops as the action arms */
+.swipe-icon > span {
+  transition: transform 260ms var(--ease-spring);
+}
+.swipe-bg.armed .swipe-icon > span {
+  transform: scale(1.22);
+}
 .swipe-label {
   opacity: 0;
   transform: translateX(-4px);

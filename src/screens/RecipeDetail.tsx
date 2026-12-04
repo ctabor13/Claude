@@ -1,9 +1,9 @@
-import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
+import { AnimatePresence, motion, useIsPresent, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import {
   ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, ExternalLink, Flame, Minus, MoreHorizontal,
   Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users,
 } from 'lucide-react'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Ingredient, Recipe, UnitSystem } from '../types'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
@@ -12,16 +12,17 @@ import { useTimers } from '../store/timers'
 import { RecipeImage } from '../components/RecipeImage'
 import { HeartButton } from '../components/HeartButton'
 import { Stars } from '../components/Stars'
-import { Sheet } from '../components/Sheet'
+import { OnDemand, Sheet } from '../components/Sheet'
 import { AddToPlanSheet } from '../components/AddToPlanSheet'
 import { CookbookPickerSheet } from '../components/CookbookPickerSheet'
 import { findTimers, formatIngredient } from '../lib/parse'
 import { hostname, minutesLabel, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { share } from '../lib/platform'
+import { appWidth, fade, originEl, spring as springs } from '../lib/motion'
 import './RecipeDetail.css'
 
-const spring = { type: 'spring', stiffness: 380, damping: 34 } as const
+const spring = springs.settle
 
 export function RecipeDetail({ id, origin }: { id: string; origin?: string }) {
   const recipe = useData((s) => s.recipes[id])
@@ -46,11 +47,46 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
   const factor = r.servings ? servings / r.servings : 1
   const scroller = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
-  const [heroH, setHeroH] = useState(() => Math.min(window.innerWidth, 560) * 1.25)
-  const barBg = useTransform(scrollY, [heroH - 150, heroH - 80], [0, 1])
-  const heroY = useTransform(scrollY, [0, heroH], [0, heroH * 0.35])
-  const [barSolid, setBarSolid] = useState(false)
-  useMotionValueEvent(barBg, 'change', (v) => setBarSolid(v > 0.6))
+  // Scroll-linked chrome reads the hero height from a ref and writes classes straight to the DOM:
+  // scrolling never re-renders this (large) tree.
+  const hero = useRef<HTMLDivElement>(null)
+  const heroH = useRef(Math.min(window.innerWidth, 560) * 1.25)
+  useLayoutEffect(() => {
+    const el = hero.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => {
+      const h = e.contentRect.height
+      if (h) heroH.current = h
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const barBg = useTransform(scrollY, (v) => Math.max(0, Math.min(1, (v - (heroH.current - 150)) / 70)))
+  const heroY = useTransform(scrollY, (v) => Math.max(0, Math.min(v, heroH.current)) * 0.35)
+  const bar = useRef<HTMLDivElement>(null)
+  useMotionValueEvent(barBg, 'change', (v) => bar.current?.classList.toggle('solid', v > 0.6))
+
+  // Shared-element morph (opened from a card) vs a plain slide (opened from a link, a plan, cook mode...).
+  const morph = !!origin
+  const layoutId = morph ? `img-${origin}-${r.id}` : undefined
+  const present = useIsPresent()
+  // The page body rides along with the photo: its top edge starts where the card's bottom edge is and
+  // travels with the same spring, so the content rises attached to the growing picture.
+  const [rideIn] = useState(() => {
+    const card = originEl(layoutId)?.getBoundingClientRect()
+    if (!card) return 44
+    const heroBottom = Math.min(appWidth(), window.innerHeight * 0.72 * 0.8) * 1.25
+    return clamp(card.bottom - heroBottom, 44, 420)
+  })
+  // On the way back the photo flies home to its card and the body rides back down with it. If the card is
+  // gone (unfavourited, deleted, filtered away), the photo fades out in place instead of vanishing.
+  const exit = useMemo(() => {
+    if (present || !morph) return null
+    const card = useData.getState().recipes[r.id] ? originEl(layoutId)?.getBoundingClientRect() : undefined
+    const now = hero.current?.getBoundingClientRect()
+    if (!card || !now) return { orphan: true, ride: 36 }
+    return { orphan: false, ride: clamp(card.bottom - now.bottom, -160, 460) }
+  }, [present, morph, layoutId, r.id])
 
   const total = totalMinutes(r)
   const groups = useMemo(() => groupBy(r.ingredients), [r.ingredients])
@@ -80,27 +116,22 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
     if (res === 'copied') toast({ text: 'Recipe copied to clipboard', icon: 'check' })
   }
 
-  const layoutId = origin ? `img-${origin}-${r.id}` : undefined
 
   return (
     <>
       <div className="d-scroll scroll-y" ref={scroller}>
-        <motion.div
-          className="d-hero"
-          style={{ y: heroY }}
-          ref={(el) => {
-            const h = el?.offsetHeight
-            if (h && Math.abs(h - heroH) > 2) setHeroH(h)
-          }}
-        >
+        <motion.div className="d-hero" style={{ y: heroY }} ref={hero}>
           <motion.div
             layoutId={layoutId}
+            // The photo flies at full opacity and its card hides at once: no crossfade, no double image.
+            layoutCrossfade={false}
             className="d-hero-img"
             style={{ borderRadius: 0 }}
-            initial={layoutId ? undefined : { opacity: 0, scale: 1.06 }}
-            animate={layoutId ? undefined : { opacity: 1, scale: 1 }}
-            exit={layoutId ? undefined : { opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 330, damping: 36 }}
+            initial={false}
+            exit={exit?.orphan ? { opacity: 0, scale: 0.94, transition: { duration: 0.2 } } : undefined}
+            transition={springs.morph}
+            onLayoutAnimationStart={() => promote(hero.current, true)}
+            onLayoutAnimationComplete={() => promote(hero.current, false)}
           >
             <RecipeImage image={r.image} color={r.imageColor} eager alt={r.title} />
           </motion.div>
@@ -108,10 +139,16 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
 
         <motion.article
           className="d-body"
-          initial={{ y: 80, opacity: 0 }}
+          initial={morph ? { y: rideIn, opacity: 0 } : false}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 60, opacity: 0, transition: { duration: 0.18 } }}
-          transition={{ ...spring, delay: 0.06 }}
+          exit={
+            exit
+              ? { y: exit.ride, opacity: 0, transition: { y: springs.morph, opacity: { duration: 0.16, ease: [0.4, 0, 1, 1] } } }
+              : undefined
+          }
+          transition={{ y: springs.morph, opacity: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }}
+          onAnimationStart={() => willChange(scroller.current?.querySelector('.d-body'), true)}
+          onAnimationComplete={() => willChange(scroller.current?.querySelector('.d-body'), false)}
         >
           <header className="d-head">
             {(r.sourceName || r.sourceUrl) && (
@@ -276,11 +313,12 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
 
       {/* Top bar */}
       <motion.div
-        className={`d-bar ${barSolid ? 'solid' : ''}`}
-        initial={{ opacity: 0 }}
+        ref={bar}
+        className="d-bar"
+        initial={morph ? { opacity: 0 } : false}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0, transition: { duration: 0.12 } }}
-        transition={{ duration: 0.2, delay: 0.1 }}
+        exit={morph ? { opacity: 0, transition: fade.out } : undefined}
+        transition={{ duration: 0.2, delay: 0.12 }}
       >
         <motion.div className="d-bar-bg" style={{ opacity: barBg }} />
         <button type="button" className="icon-btn glass" aria-label="Back" onClick={() => nav.pop()}>
@@ -296,10 +334,10 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
       {/* Start cooking */}
       <motion.div
         className="d-cta"
-        initial={{ y: 120 }}
+        initial={morph ? { y: 120 } : false}
         animate={{ y: 0 }}
-        exit={{ y: 140, transition: { duration: 0.18 } }}
-        transition={{ ...spring, delay: 0.16 }}
+        exit={morph ? { y: 140, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } } : undefined}
+        transition={{ ...spring, delay: 0.1 }}
       >
         <motion.button
           type="button"
@@ -315,8 +353,13 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
         </motion.button>
       </motion.div>
 
-      <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
-      <CookbookPickerSheet open={sheet === 'cookbooks'} onClose={() => setSheet(null)} recipe={r} />
+      <OnDemand open={sheet === 'plan'}>
+        <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
+      </OnDemand>
+      <OnDemand open={sheet === 'cookbooks'}>
+        <CookbookPickerSheet open={sheet === 'cookbooks'} onClose={() => setSheet(null)} recipe={r} />
+      </OnDemand>
+      <OnDemand open={sheet === 'groceries'}>
       <GrocerySheet
         open={sheet === 'groceries'}
         onClose={() => setSheet(null)}
@@ -330,6 +373,8 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
           toast({ text: `${n} item${n === 1 ? '' : 's'} added to your list`, icon: 'cart' })
         }}
       />
+      </OnDemand>
+      <OnDemand open={sheet === 'more'}>
       <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
         <div className="menu">
           <MenuItem icon={<Pencil size={20} />} label="Edit recipe" onClick={() => { setSheet(null); nav.push({ name: 'edit', id: r.id }) }} />
@@ -368,6 +413,7 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
           />
         </div>
       </Sheet>
+      </OnDemand>
     </>
   )
 }
@@ -378,9 +424,10 @@ function IngredientRow({ ing, factor, system, checked, onToggle }: { ing: Ingred
     <li>
       <button type="button" className={`ing ${checked ? 'done' : ''}`} onClick={onToggle} aria-pressed={checked}>
         <span className="ing-check">
-          <motion.svg viewBox="0 0 24 24" width="14" height="14" initial={false} animate={{ opacity: checked ? 1 : 0 }}>
-            <motion.path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" initial={false} animate={{ pathLength: checked ? 1 : 0 }} transition={{ duration: 0.22 }} />
-          </motion.svg>
+          {/* the tick draws itself (CSS stroke animation: no motion component per row) */}
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden>
+            <path d="M5 12.5l4.2 4.2L19 7" pathLength={1} fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </span>
         <span className="ing-amt">
           {f.amount}
@@ -497,10 +544,10 @@ function Stat({ icon, label, value }: { icon?: ReactNode; label: string; value: 
 
 function Action({ icon, label, onClick, active }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean }) {
   return (
-    <motion.button type="button" className={`d-action ${active ? 'on' : ''}`} whileTap={{ scale: 0.92 }} onClick={() => { buzz('light'); onClick() }}>
+    <button type="button" className={`d-action press ${active ? 'on' : ''}`} onClick={() => { buzz('light'); onClick() }}>
       <span className="d-action-icon">{icon}</span>
       <span>{label}</span>
-    </motion.button>
+    </button>
   )
 }
 
@@ -526,4 +573,19 @@ function groupBy<T extends { group?: string | null }>(items: T[]): [string | nul
 
 function capital(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** Promotes an element to its own compositor layer only while it moves (no repaint per frame, no idle layers). */
+function willChange(el: Element | null | undefined, on: boolean) {
+  if (el instanceof HTMLElement) el.style.willChange = on ? 'transform, opacity' : ''
+}
+/** The hero (and its parallax wrapper) lifts above the page body while it flies. */
+function promote(heroWrap: HTMLElement | null, on: boolean) {
+  if (!heroWrap) return
+  heroWrap.classList.toggle('flying', on)
+  willChange(heroWrap.firstElementChild, on)
+}
+
+function clamp(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v))
 }

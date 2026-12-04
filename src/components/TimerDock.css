@@ -59,6 +59,8 @@
     var(--glass, color-mix(in srgb, var(--surface) 86%, transparent));
   backdrop-filter: blur(16px) saturate(1.6);
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  /* the frost settles in after the pop-in spring: a blur that scales is re-blurred every frame */
+  animation: tdock-frost-pill 160ms 280ms backwards;
   color: var(--ink);
   box-shadow: var(--shadow-3), inset 0 0 0 1px color-mix(in srgb, var(--saffron) 30%, transparent);
   transform-origin: 100% 100%;
@@ -128,9 +130,22 @@
   background: var(--glass-strong, var(--surface));
   backdrop-filter: blur(22px) saturate(1.6);
   -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  animation: tdock-frost-card 160ms 300ms backwards;
   box-shadow: var(--shadow-3), inset 0 0 0 1px var(--glass-border, var(--line));
   transform-origin: 100% 100%;
   overflow: hidden;
+}
+@keyframes tdock-frost-pill {
+  from {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@keyframes tdock-frost-card {
+  from {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 .tdock-head {
   display: flex;

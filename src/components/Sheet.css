@@ -85,3 +85,13 @@
   padding: 6px var(--pad) 22px;
   touch-action: pan-y;
 }
+/* While it slides or follows a finger the glass goes without blur (nearly opaque anyway), and once it is
+   leaving, taps fall through to the screen underneath. */
+.sheet[data-moving] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--glass-sheen), color-mix(in srgb, var(--surface) 96%, transparent);
+}
+.sheet-layer[data-leaving] {
+  pointer-events: none;
+}

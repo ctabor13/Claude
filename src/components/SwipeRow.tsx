@@ -38,6 +38,8 @@ export function SwipeRow({
   const width = useRef(0)
   const armedRef = useRef<-1 | 0 | 1>(0)
   const [armed, setArmed] = useState<-1 | 0 | 1>(0)
+  // The coloured backgrounds only exist once the row has been dragged: a long list mounts one element per row, not seven.
+  const [live, setLive] = useState(false)
   const dragged = useRef(false)
 
   const w = () => width.current || ref.current?.offsetWidth || 360
@@ -80,23 +82,19 @@ export function SwipeRow({
 
   return (
     <div ref={ref} className={`swipe ${className}`} data-swipe="">
-      {onRight && (
+      {live && onRight && (
         <motion.div className={`swipe-bg swipe-bg-r tone-${onRight.tone} ${armed === 1 ? 'armed' : ''}`} style={{ clipPath: rightClip }} aria-hidden>
           <motion.span className="swipe-icon" style={{ scale: rightIcon }}>
-            <motion.span animate={{ scale: armed === 1 ? 1.22 : 1 }} transition={{ type: 'spring', stiffness: 700, damping: 14 }}>
-              {onRight.icon}
-            </motion.span>
+            <span>{onRight.icon}</span>
           </motion.span>
           <span className="swipe-label">{onRight.label}</span>
         </motion.div>
       )}
-      {onLeft && (
+      {live && onLeft && (
         <motion.div className={`swipe-bg swipe-bg-l tone-${onLeft.tone} ${armed === -1 ? 'armed' : ''}`} style={{ clipPath: leftClip }} aria-hidden>
           <span className="swipe-label">{onLeft.label}</span>
           <motion.span className="swipe-icon" style={{ scale: leftIcon }}>
-            <motion.span animate={{ scale: armed === -1 ? 1.22 : 1 }} transition={{ type: 'spring', stiffness: 700, damping: 14 }}>
-              {onLeft.icon}
-            </motion.span>
+            <span>{onLeft.icon}</span>
           </motion.span>
         </motion.div>
       )}
@@ -111,6 +109,7 @@ export function SwipeRow({
         dragTransition={{ bounceStiffness: 600, bounceDamping: 38 }}
         onDragStart={() => {
           dragged.current = true
+          if (!live) setLive(true)
           width.current = ref.current?.offsetWidth ?? 360
         }}
         onDrag={() => {

@@ -13,6 +13,7 @@ import { addDays, fmtMonthDay, fmtRange, fmtWeekday, fmtWeekdayLong, fromKey, re
 import { plural, shortMinutes, totalMinutes } from '../lib/format'
 import { groceryKey } from '../lib/parse'
 import { buzz } from '../lib/haptics'
+import { spring } from '../lib/motion'
 import './Plan.css'
 
 const SLOT_RANK: Record<MealSlot, number> = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 }
@@ -631,7 +632,7 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
                 nav.openRecipe(recipe.id, `plan-${entry.id}`)
               }}
             >
-              <motion.div layoutId={`img-plan-${entry.id}-${recipe.id}`} className="plan-meal-img" style={{ borderRadius: 13 }}>
+              <motion.div layoutId={`img-plan-${entry.id}-${recipe.id}`} data-origin={`img-plan-${entry.id}-${recipe.id}`} className="plan-meal-img" style={{ borderRadius: 13 }} transition={spring.morph}>
                 <RecipeImage image={recipe.image} color={recipe.imageColor} />
               </motion.div>
               <span className="plan-meal-text">

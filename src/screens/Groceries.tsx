@@ -461,6 +461,7 @@ const GroceryRow = memo(function GroceryRow({
   onDelete: (id: string) => void
 }) {
   const done = g.checked
+  const [mountedDone] = useState(done)
   const qty = qtyText(g)
   const src = sourceText(g)
   return (
@@ -496,26 +497,13 @@ const GroceryRow = memo(function GroceryRow({
           aria-pressed={done}
           onClick={() => onToggle(g.id)}
         >
-          <motion.span
-            className="gro-check"
-            initial={false}
-            animate={{ scale: done ? [0.82, 1.14, 1] : 1 }}
-            transition={{ duration: 0.34, ease: 'easeOut' }}
-          >
+          {/* CSS: the tick draws itself (a transition, so rows that mount ticked just show it) and the
+              circle pops only when ticked here, by a tap or a swipe */}
+          <span className={`gro-check ${done && !mountedDone ? 'pop' : ''}`}>
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
-              <motion.path
-                d="M5 12.5l4.2 4.2L19 7"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                initial={false}
-                animate={{ pathLength: done ? 1 : 0, opacity: done ? 1 : 0 }}
-                transition={{ pathLength: { duration: 0.26, ease: 'easeOut', delay: done ? 0.05 : 0 }, opacity: { duration: 0.1 } }}
-              />
+              <path d="M5 12.5l4.2 4.2L19 7" pathLength={1} fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-          </motion.span>
+          </span>
           <span className="gro-text">
             <span className="gro-main">
               <span className="gro-strike">

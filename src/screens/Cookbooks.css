@@ -884,6 +884,8 @@ button.arc-row-more:active {
   display: grid;
   gap: 4px;
   min-width: 0;
+  /* scroll-linked parallax: its own layer, so scrolling moves it without repainting */
+  will-change: transform, opacity;
 }
 .cbs-kicker {
   display: inline-flex;
@@ -916,6 +918,7 @@ button.arc-row-more:active {
   position: relative;
   z-index: 1;
   flex: none;
+  will-change: transform;
   width: 98px;
   height: 140px;
   margin: 0 4px 6px 0;

@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { uid } from '../lib/id'
 import { buzz } from '../lib/haptics'
 import { toast } from './toast'
+import { onIdle } from '../lib/motion'
 
 export interface KitchenTimer {
   id: string
@@ -35,6 +36,9 @@ export const useTimers = create<TimerState>()((set, get) => ({
     }))
     buzz('medium')
     ensureTicking()
+    // Unlock WebAudio for the alarm while we still hold this tap's user activation, but off the tap's own frame
+    // (creating an AudioContext is slow enough to stall an animation).
+    onIdle(primeAudio, 1500)
     return id
   },
   pause(id) {
@@ -161,7 +165,7 @@ export function stopAlarm() {
   alarm = null
 }
 
-/** Unlocks WebAudio on the first user gesture so the alarm can play later. */
+/** Unlocks WebAudio (called when a timer starts, so the alarm can play later). */
 export function primeAudio() {
   try {
     audio ??= new AudioContext()

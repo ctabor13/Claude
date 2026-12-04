@@ -3,13 +3,14 @@ import { ArrowDownUp, LayoutGrid, Rows3, Search, Settings2, X } from 'lucide-rea
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useData } from '../store/data'
 import { nav } from '../store/nav'
-import { RecipeCard } from '../components/RecipeCard'
+import { RecipeCard, useCardEnter } from '../components/RecipeCard'
 import { RecipeImage } from '../components/RecipeImage'
 import { Sheet } from '../components/Sheet'
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
 import { shortMinutes, totalMinutes } from '../lib/format'
 import { todayKey } from '../lib/dates'
 import { buzz } from '../lib/haptics'
+import { spring } from '../lib/motion'
 import './Library.css'
 
 type Filter = { kind: 'all' } | { kind: 'fav' } | { kind: 'quick' } | { kind: 'collection'; id: string } | { kind: 'tag'; tag: string }
@@ -32,6 +33,7 @@ export function Library() {
   const [sort, setSort] = useState<SortKey>('recent')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [sortOpen, setSortOpen] = useState(false)
+  const enter = useCardEnter()
 
   const scroller = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
@@ -154,7 +156,7 @@ export function Library() {
           <div className="scroll-x lib-carousel">
             {favs.map((r, i) => (
               <div key={r.id} className="lib-carousel-item">
-                <RecipeCard recipe={r} origin="fav" index={i} />
+                <RecipeCard recipe={r} origin="fav" index={i} enter={enter} />
               </div>
             ))}
           </div>
@@ -193,13 +195,13 @@ export function Library() {
         ) : view === 'grid' ? (
           <div className="lib-grid">
             {results.map((r, i) => (
-              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} />
+              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} enter={enter} />
             ))}
           </div>
         ) : (
           <div className="lib-list">
             {results.map((r, i) => (
-              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} variant="row" />
+              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} variant="row" enter={enter} />
             ))}
           </div>
         )}
@@ -258,7 +260,7 @@ function TonightCard({ id, slot }: { id: string; slot: string }) {
           nav.openRecipe(r.id, 'tonight')
         }}
       >
-        <motion.div layoutId={`img-tonight-${r.id}`} className="tonight-img" style={{ borderRadius: 20 }}>
+        <motion.div layoutId={`img-tonight-${r.id}`} data-origin={`img-tonight-${r.id}`} className="tonight-img" style={{ borderRadius: 20 }} transition={spring.morph}>
           <RecipeImage image={r.image} color={r.imageColor} eager />
         </motion.div>
         <div className="tonight-text">

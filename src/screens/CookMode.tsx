@@ -4,7 +4,7 @@ import {
   type MotionValue, type PanInfo,
 } from 'motion/react'
 import { BellRing, Check, ChefHat, ChevronLeft, ChevronRight, CookingPot, ListChecks, Pause, Pencil, Play, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import type { Ingredient, Recipe, UnitSystem } from '../types'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
@@ -109,7 +109,8 @@ function Cook({ r, servings }: { r: Recipe; servings?: number }) {
       const next = Math.max(0, Math.min(pages - 1, i))
       if (next !== indexRef.current) {
         indexRef.current = next
-        setIndex(next)
+        // the page's own spring starts this frame; React catches up without blocking it
+        startTransition(() => setIndex(next))
         buzz(next === pages - 1 ? 'success' : 'selection')
       }
       animate(x, -next * wRef.current, reduce ? { duration: 0.2, ease: [0.22, 1, 0.36, 1] } : { ...pageSpring, velocity })
@@ -257,8 +258,12 @@ function Cook({ r, servings }: { r: Recipe; servings?: number }) {
           onDragEnd={onDragEnd}
         >
           {r.steps.map((s, i) => (
-            <section
+            <DeckPage
               key={s.id}
+              i={i}
+              x={x}
+              wRef={wRef}
+              live={!reduce && Math.abs(i - index) <= 1}
               className="cook-page scroll-y"
               style={{ width: w }}
               aria-hidden={i !== index}
@@ -266,11 +271,20 @@ function Cook({ r, servings }: { r: Recipe; servings?: number }) {
               aria-label={`Step ${i + 1} of ${n}`}
             >
               <StepPage r={r} i={i} factor={factor} system={units} />
-            </section>
+            </DeckPage>
           ))}
-          <section className="cook-page cook-page-final scroll-y" style={{ width: w }} aria-hidden={!final} inert={!final}>
+          <DeckPage
+            i={pages - 1}
+            x={x}
+            wRef={wRef}
+            live={!reduce && Math.abs(pages - 1 - index) <= 1}
+            className="cook-page cook-page-final scroll-y"
+            style={{ width: w }}
+            aria-hidden={!final}
+            inert={!final}
+          >
             <Finale r={r} active={final} onMark={markCooked} onBack={backToRecipe} />
-          </section>
+          </DeckPage>
         </motion.div>
 
         <AnimatePresence>
@@ -351,6 +365,42 @@ function Cook({ r, servings }: { r: Recipe; servings?: number }) {
   )
 }
 
+/*
+  A page of the deck. Pages sit side by side on the track; as one leaves the centre it sinks a little
+  (scale) and dims, and the next one rises to meet the finger, so a swipe feels like dealing cards rather
+  than scrolling a strip. Only the current page and its neighbours carry the effect (and a compositor
+  layer); the rest are plain.
+*/
+function DeckPage({
+  i,
+  x,
+  wRef,
+  live,
+  children,
+  ...rest
+}: {
+  i: number
+  x: MotionValue<number>
+  wRef: { current: number }
+  live: boolean
+  children: ReactNode
+} & Omit<ComponentProps<'section'>, 'children'>) {
+  // 0 at the centre, -1 one page to the left, +1 one page to the right
+  const d = useTransform(x, (v) => Math.max(-1, Math.min(1, v / (wRef.current || 1) + i)))
+  const scale = useTransform(d, (t) => 1 - 0.06 * Math.abs(t))
+  const opacity = useTransform(d, (t) => 1 - 0.5 * Math.abs(t))
+  // Always the same element type, so a page never remounts as it becomes a neighbour.
+  return (
+    <motion.section
+      {...(rest as ComponentProps<typeof motion.section>)}
+      data-deck={live ? '' : undefined}
+      style={live ? { ...rest.style, scale, opacity } : { ...rest.style, scale: 1, opacity: 1 }}
+    >
+      {children}
+    </motion.section>
+  )
+}
+
 /* Progress: one segment per step. Fills follow the track, so dragging visibly fills the next one. */
 function Progress({
   count,
@@ -398,7 +448,8 @@ function Segment({
 }
 
 /* One step */
-function StepPage({ r, i, factor, system }: { r: Recipe; i: number; factor: number; system: UnitSystem }) {
+// Memoised: turning a page must not re-render every step on the track.
+const StepPage = memo(function StepPage({ r, i, factor, system }: { r: Recipe; i: number; factor: number; system: UnitSystem }) {
   const step = r.steps[i]
   const used = useMemo<Ingredient[]>(() => {
     try {
@@ -433,7 +484,7 @@ function StepPage({ r, i, factor, system }: { r: Recipe; i: number; factor: numb
       )}
     </div>
   )
-}
+})
 
 function UsedRow({ ing, factor, system }: { ing: Ingredient; factor: number; system: UnitSystem }) {
   const f = formatIngredient(ing, { factor, system })

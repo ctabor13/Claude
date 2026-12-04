@@ -37,10 +37,12 @@ src/
 - Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings', ... })`, `nav.pop()`.
   Routes are typed in `store/nav.ts`. `App.tsx` wraps each in `<StackScreen>` which animates it in, adds swipe-right-to-go-back,
   and registers it with the back stack. Recipe detail opened from a card uses a shared-element morph:
-  the card image has `layoutId={\`img-${origin}-${id}\`}` and the detail hero uses the same id. Cards and hero are both 4:5
-  so the morph never distorts.
+  the card image has `layoutId={\`img-${origin}-${id}\`}`, `data-origin={layoutId}` and `transition={spring.morph}`, and the
+  detail hero uses the same id. Cards and hero are both 4:5 so the morph never distorts. A new origin (anything that opens a
+  recipe with `nav.openRecipe(id, origin)`) needs all three attributes, or the flight home falls back to a fade.
 - Bottom sheets: `<Sheet open onClose title action size="auto|full">`. They portal into `#overlays`, spring up,
-  drag down to dismiss, and close on Android back automatically.
+  drag down to dismiss (from the handle, or from the content while it is scrolled to the top), and close on Android back
+  automatically. A screen with several sheets wraps each in `<OnDemand open={...}>` so it is only built once opened.
 - Anything else dismissible (a dialog, a full-screen overlay) should call `useBackHandler(open, close)` from `lib/back.ts`.
 
 ## Data
@@ -53,10 +55,28 @@ Destructive actions return an undo function; pair them with `toast({ text, icon:
 
 - Every tap that changes something gets `buzz()` (`selection` for toggles/pickers, `light` for opens, `medium` for big actions,
   `success` when something is saved/added, `warning` for deletes).
-- Motion from `motion/react` (Framer Motion). Springs, not linear easings: `{ type: 'spring', stiffness: 380-600, damping: 30-40 }`.
-  Pressables get `whileTap={{ scale: 0.92-0.97 }}`. Lists stagger in (`delay: index * 0.03`). Use `layout` / `layoutId`
-  for things that move between places (checked grocery items sliding to the bottom, segmented-control pills).
-- Respect `prefers-reduced-motion` (global CSS shortens CSS animations; keep Motion springs short).
+- Motion vocabulary lives in `lib/motion.ts`: spring presets by job (`spring.screen`, `.morph`, `.sheet`, `.settle`, `.press`,
+  `.pop`, `.pill`), `fade.in/out`, `rubber()` for overscroll, `velocityTracker()` for hand-rolled gestures, `onIdle()`.
+  Reach for a preset before inventing a spring.
+- Only transform and opacity move. Gestures write motion values (never React state per frame) and hand their velocity to the
+  spring that finishes them. Things that move by JS get a compositor layer (`will-change`) only while they move.
+- Stack screens (`components/StackScreen.tsx`): one `translate3d` from motion values. The screen under a sliding screen
+  parallaxes via `layerShift(depth)` and is dimmed by a scrim tied to the same progress. Swipe back starts anywhere except
+  `.scroll-x`, `.swipe`, `[data-no-swipe]` and range inputs (`NO_SWIPE`); a horizontal carousel inside a screen must carry
+  `scroll-x` (or `data-no-swipe`) to keep its own pans. Commit = flick right (>420px/s) or past 36% of the width.
+- Glass and blur: `backdrop-filter` on a moving layer is re-blurred every frame. Sheets, toasts and the timer dock frost
+  only once still; sliding layers drop their bars' blur (`.root-layer[data-shifted]`, `.stack-screen[data-moving]` in
+  components.css). Add a new blurred bar to those selector lists.
+- Lists: cards and rows press with CSS (`.press` state layer + `:active` scale), not `whileTap`, and enter with CSS
+  (`.enter-stagger` with `--i`, `.enter-fade`). `useCardEnter()` gives `'stagger'` on a list's first render and `'fade'` after
+  (filters, searches), so the opening cascade never replays. Long lists keep per-row motion components to a minimum
+  (`SwipeRow` builds its action backgrounds on first drag; checks, hearts and stars are CSS keyframes armed by a tap, so
+  nothing pops on mount). Use `layout` / `layoutId` for the few things that move between places (tab pill, segmented pills).
+- Expensive renders that a running animation would stutter on go through `startTransition` (cook-mode page index, opening a
+  volume from the shelf, prewarming tabs).
+- Respect `prefers-reduced-motion`: `<MotionConfig reducedMotion="user">` for Motion components, `useReducedMotion()` for
+  hand-driven ones (stack screens and sheets fade instead of sliding; gestures still follow the finger), and global CSS
+  shortens CSS animations and drops their delays.
 - Touch targets at least 44px. Inputs 16px font (prevents zoom). Never show raw errors to users.
 
 ## Shared CSS classes (styles/global.css, components/components.css)

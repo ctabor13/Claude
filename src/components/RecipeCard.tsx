@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import { Clock } from 'lucide-react'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Recipe } from '../types'
 import { RecipeImage } from './RecipeImage'
 import { HeartButton } from './HeartButton'
@@ -7,6 +8,10 @@ import { useData } from '../store/data'
 import { nav } from '../store/nav'
 import { shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
+import { spring } from '../lib/motion'
+
+/** How a card arrives: staggered with the first screenful of its list, a quick fade later (filters), or not at all. */
+export type CardEnter = 'stagger' | 'fade' | 'none'
 
 interface Props {
   recipe: Recipe
@@ -14,11 +19,38 @@ interface Props {
   origin: string
   index?: number
   variant?: 'grid' | 'wide' | 'row'
+  enter?: CardEnter
 }
 
-export function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid' }: Props) {
+/**
+ * For a list of cards: 'stagger' while the list first appears, 'fade' for cards that arrive later
+ * (a filter, a search, a new favourite), so re-filtering never replays the opening cascade.
+ */
+export function useCardEnter(): CardEnter {
+  const first = useRef(true)
+  useEffect(() => {
+    first.current = false
+  }, [])
+  // eslint-disable-next-line react-hooks/refs -- read once per render on purpose; cards fix it at mount
+  return first.current ? 'stagger' : 'fade'
+}
+
+/** only the first screenful staggers; the rest are below the fold anyway */
+const STAGGER_MAX = 10
+
+/**
+ * Memoised: a list re-renders on every data change (a heart, a rating), and each card holds a shared-
+ * element node; only cards whose recipe actually changed should re-render (and be re-measured).
+ */
+export const RecipeCard = memo(function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid', enter = 'stagger' }: Props) {
   const toggleFavorite = useData((s) => s.toggleFavorite)
   const t = shortMinutes(totalMinutes(r))
+  const layoutId = `img-${origin}-${r.id}`
+  // The entrance is a CSS animation (runs on the compositor, even while the main thread is busy), fixed at mount.
+  const [enterClass] = useState(() =>
+    enter === 'fade' ? 'enter-fade' : enter === 'stagger' && index < STAGGER_MAX ? 'enter-stagger' : '',
+  )
+  const style = enterClass === 'enter-stagger' ? ({ '--i': index } as CSSProperties) : undefined
   const open = () => {
     buzz('light')
     nav.openRecipe(r.id, origin)
@@ -26,14 +58,9 @@ export function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid' }: P
 
   if (variant === 'row') {
     return (
-      <motion.div
-        className="rcard-row"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: Math.min(index, 10) * 0.03, type: 'spring', stiffness: 400, damping: 34 }}
-      >
-        <motion.button type="button" className="rcard-row-hit" onClick={open} whileTap={{ scale: 0.98 }}>
-          <motion.div layoutId={`img-${origin}-${r.id}`} className="rcard-row-img" style={{ borderRadius: 16 }}>
+      <div className={`rcard-row ${enterClass}`} style={style}>
+        <button type="button" className="rcard-row-hit press" onClick={open}>
+          <motion.div layoutId={layoutId} data-origin={layoutId} className="rcard-row-img" style={{ borderRadius: 16 }} transition={spring.morph}>
             <RecipeImage image={r.image} color={r.imageColor} />
           </motion.div>
           <div className="rcard-row-text">
@@ -42,21 +69,16 @@ export function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid' }: P
               {[t, r.sourceName, r.cuisine].filter(Boolean).join(' · ')}
             </p>
           </div>
-        </motion.button>
+        </button>
         <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} size={20} className="icon-btn rcard-row-heart" />
-      </motion.div>
+      </div>
     )
   }
 
   return (
-    <motion.div
-      className={`rcard rcard-${variant}`}
-      initial={{ opacity: 0, y: 18, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ delay: Math.min(index, 12) * 0.035, type: 'spring', stiffness: 380, damping: 32 }}
-    >
-      <motion.button type="button" className="rcard-hit" onClick={open} whileTap={{ scale: 0.965 }} transition={{ type: 'spring', stiffness: 600, damping: 30 }}>
-        <motion.div layoutId={`img-${origin}-${r.id}`} className="rcard-img" style={{ borderRadius: 19 }}>
+    <div className={`rcard rcard-${variant} ${enterClass}`} style={style}>
+      <button type="button" className="rcard-hit press" onClick={open}>
+        <motion.div layoutId={layoutId} data-origin={layoutId} className="rcard-img" style={{ borderRadius: 19 }} transition={spring.morph}>
           <RecipeImage image={r.image} color={r.imageColor} alt="" />
         </motion.div>
         {t && (
@@ -69,8 +91,8 @@ export function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid' }: P
           <h3>{r.title}</h3>
           <p className="faint">{r.sourceName || r.cuisine || ' '}</p>
         </div>
-      </motion.button>
+      </button>
       <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} size={18} className="icon-btn glass-lite rcard-heart" />
-    </motion.div>
+    </div>
   )
-}
+})

@@ -4,10 +4,14 @@
 }
 .d-hero {
   position: relative;
-  width: 100%;
+  /* always 4:5 like every card, so the shared-element morph scales uniformly (no stretch); short screens
+     get a narrower, centred photo rather than a squashed one */
+  width: min(100%, calc(72vh * 0.8));
+  margin-inline: auto;
   aspect-ratio: 4 / 5;
-  max-height: 72vh;
   z-index: 0;
+  /* scroll parallax moves it every frame: keep it on its own layer */
+  will-change: transform;
 }
 .d-hero-img {
   position: absolute;
@@ -52,6 +56,12 @@
   from {
     opacity: 0;
   }
+}
+/* Leaving: the photo's shading goes with the page, so only the photo itself flies home. */
+.stack-screen[data-leaving] .d-hero::before,
+.stack-screen[data-leaving] .d-hero::after {
+  opacity: 0;
+  transition: opacity 140ms;
 }
 
 /* Body: a dark glass slab rising out of the photo. No backdrop blur (it is as tall as the recipe). */
@@ -164,6 +174,7 @@
   margin-top: 12px;
 }
 .d-action {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 6px;
@@ -174,7 +185,11 @@
   font-size: 12.5px;
   font-weight: 700;
   color: var(--ink-2);
-  transition: box-shadow var(--t-fast);
+  transition: box-shadow var(--t-fast), transform 260ms var(--ease-out);
+}
+.d-action:active {
+  transform: scale(0.93);
+  transition-duration: 90ms;
 }
 .d-action-icon {
   color: var(--accent-ink);
@@ -212,6 +227,14 @@
 
 .d-section {
   margin-top: 36px;
+}
+/* Sections below the fold are laid out and painted only when scrolled near: opening a recipe stays
+   quick however long it is. The inline margin keeps glows inside the paint-containment box. */
+.d-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+  margin-inline: -12px;
+  padding-inline: 12px;
 }
 .d-section-head {
   display: flex;
@@ -295,6 +318,30 @@
 .ing.done .ing-check {
   background: var(--accent);
   box-shadow: 0 0 12px -2px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.ing-check svg {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.ing.done .ing-check svg {
+  opacity: 1;
+  transition-duration: 0ms;
+}
+.ing-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 160ms var(--ease-out);
+}
+.ing.done .ing-check path {
+  stroke-dashoffset: 0;
+  transition-duration: 240ms;
+  transition-delay: 40ms;
+}
+.ing:active .ing-check {
+  transform: scale(0.86);
+}
+.ing-check {
+  transition: background var(--t-fast), box-shadow var(--t-fast), transform 220ms var(--ease-spring);
 }
 .ing-amt {
   font-weight: 800;
@@ -423,6 +470,7 @@
 .d-bar-bg {
   position: absolute;
   inset: 0;
+  will-change: opacity;
   background: var(--glass-sheen), var(--glass-strong);
   box-shadow: inset 0 -1px 0 var(--glass-border), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
 }
@@ -443,6 +491,7 @@
 }
 .d-bar-title {
   position: relative;
+  will-change: opacity;
   flex: 1;
   font-family: var(--font-display);
   font-size: 15.5px;

@@ -344,6 +344,10 @@
   padding: 10px 26px calc(var(--safe-bottom) + 130px);
   overscroll-behavior: contain;
 }
+/* the current page and its neighbours sink and dim as they leave the centre (see DeckPage) */
+.cook-page[data-deck] {
+  will-change: transform, opacity;
+}
 .cook-step {
   max-width: 620px;
 }

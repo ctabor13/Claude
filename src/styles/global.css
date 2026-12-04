@@ -482,10 +482,16 @@ p {
   *::after {
     transition-duration: 1ms !important;
     animation-duration: 1ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
 }
 
+/* The tab root (tabs + tab bar): one layer, slid aside in parallax while a screen is pushed over it. */
+.root-layer {
+  position: absolute;
+  inset: 0;
+}
 .tabs {
   position: absolute;
   inset: 0;

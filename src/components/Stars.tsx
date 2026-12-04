@@ -1,5 +1,5 @@
 import { Star } from 'lucide-react'
-import { motion } from 'motion/react'
+import { useState, type CSSProperties } from 'react'
 import { buzz } from '../lib/haptics'
 
 interface Props {
@@ -8,8 +8,13 @@ interface Props {
   size?: number
 }
 
+/**
+ * Five stars. Tapping one fills the row up to it with a quick ripple of pops (CSS keyframes, re-armed per
+ * tap; nothing animates on mount, so a screen that shows a rating opens without a flourish).
+ */
 export function Stars({ value = 0, onChange, size = 18 }: Props) {
   const v = value ?? 0
+  const [pops, setPops] = useState(0)
   return (
     <div className="stars" role={onChange ? 'radiogroup' : undefined} aria-label={`${v} of 5 stars`}>
       {[1, 2, 3, 4, 5].map((n) => {
@@ -18,21 +23,25 @@ export function Stars({ value = 0, onChange, size = 18 }: Props) {
           <Star size={size} strokeWidth={2} className={on ? 'star-on' : undefined} fill={on ? 'var(--gold)' : 'transparent'} color={on ? 'var(--gold)' : 'var(--ink-3)'} />
         )
         return onChange ? (
-          <motion.button
+          <button
             key={n}
             type="button"
             className="star-btn"
-            whileTap={{ scale: 0.7 }}
             aria-label={`${n} star${n > 1 ? 's' : ''}`}
             onClick={() => {
               buzz('selection')
+              setPops((p) => p + 1)
               onChange(n === v ? null : n)
             }}
           >
-            <motion.span animate={{ scale: on ? [1, 1.3, 1] : 1 }} transition={{ duration: 0.3, delay: on ? (n - 1) * 0.03 : 0 }} style={{ display: 'grid' }}>
+            <span
+              key={on && pops ? `pop-${pops}` : 'still'}
+              className={on && pops ? 'star-pop' : undefined}
+              style={{ display: 'grid', '--d': `${(n - 1) * 30}ms` } as CSSProperties}
+            >
               {star}
-            </motion.span>
-          </motion.button>
+            </span>
+          </button>
         ) : (
           <span key={n} style={{ display: 'grid' }}>{star}</span>
         )

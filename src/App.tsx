@@ -1,5 +1,5 @@
-import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useTransform } from 'motion/react'
+import { memo, startTransition, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useData } from './store/data'
 import { useNav, type StackItem, type Tab } from './store/nav'
 import { TabBar } from './components/TabBar'
@@ -17,15 +17,22 @@ import { AddSheet } from './screens/AddSheet'
 import { TimerDock } from './components/TimerDock'
 import { setHapticsEnabled } from './lib/haptics'
 import { setStatusBar } from './lib/platform'
+import { layerShift, onIdle } from './lib/motion'
 
 const TAB_ORDER: Tab[] = ['recipes', 'cookbooks', 'plan', 'groceries']
 
-const TAB_SCREENS: Record<Tab, () => ReactNode> = {
-  recipes: () => <Library />,
-  cookbooks: () => <Cookbooks />,
-  plan: () => <Plan />,
-  groceries: () => <Groceries />,
+// Created once: App re-renders on every push, pop and tab change, and constant elements let React skip
+// the (large) tab trees entirely. Each screen subscribes to the stores it needs.
+const TAB_SCREENS: Record<Tab, ReactNode> = {
+  recipes: <Library />,
+  cookbooks: <Cookbooks />,
+  plan: <Plan />,
+  groceries: <Groceries />,
 }
+const TAB_BAR = <TabBar />
+const TIMER_DOCK = <TimerDock />
+const ADD_SHEET = <AddSheet />
+const TOASTER = <Toaster />
 
 export default function App() {
   const ready = useData((s) => s.ready)
@@ -37,55 +44,87 @@ export default function App() {
   useTheme(theme)
   useEffect(() => setHapticsEnabled(haptics), [haptics])
 
-  // Keep visited tabs mounted so their scroll position and state survive tab switches.
+  // Keep visited tabs mounted so their scroll position and state survive tab switches. The others are
+  // mounted quietly in idle time after start-up, so the first visit to a tab is as instant as the rest.
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set([tab]))
   useEffect(() => {
     setVisited((v) => (v.has(tab) ? v : new Set(v).add(tab)))
   }, [tab])
+  usePrewarmTabs(ready, visited, setVisited)
 
   const [prevTab, setPrevTab] = useState(tab)
   const dir = TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(prevTab) ? 1 : -1
   useEffect(() => setPrevTab(tab), [tab])
+
+  // The tab root slides a little to the left while a screen is pushed over it (parallax).
+  const rootShift = layerShift(0)
+  const rootTransform = useTransform(() => `translate3d(${rootShift.get()}px, 0, 0)`)
+  // While it is displaced it is covered (scrim + screen above): its glass bars drop their blur, which
+  // would otherwise be recomputed on every frame of the slide.
+  const rootRef = useRef<HTMLDivElement>(null)
+  useMotionValueEvent(rootShift, 'change', (v) => rootRef.current?.toggleAttribute('data-shifted', v !== 0))
 
   if (!ready) return <div className="app" />
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="app">
-        <main className="tabs">
-          {TAB_ORDER.filter((t) => visited.has(t)).map((t) => (
-            <motion.section
-              key={t}
-              className="tab-pane"
-              initial={false}
-              animate={t === tab ? { opacity: 1, x: 0, scale: 1 } : { opacity: 0, x: dir * -24, scale: 0.995 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 42 }}
-              style={{
-                pointerEvents: t === tab ? 'auto' : 'none',
-                zIndex: t === tab ? 1 : 0,
-              }}
-              aria-hidden={t !== tab}
-              inert={t !== tab}
-            >
-              {TAB_SCREENS[t]()}
-            </motion.section>
-          ))}
-        </main>
-        <TabBar />
-        <TimerDock />
+        <motion.div ref={rootRef} className="root-layer" style={{ transform: rootTransform }}>
+          <main className="tabs">
+            {TAB_ORDER.filter((t) => visited.has(t)).map((t) => (
+              <motion.section
+                key={t}
+                className="tab-pane"
+                initial={false}
+                animate={t === tab ? { opacity: 1, x: 0 } : { opacity: 0, x: dir * -14 }}
+                transition={t === tab ? { opacity: { duration: 0.2, ease: [0.22, 1, 0.36, 1] }, x: TAB_SPRING } : { opacity: { duration: 0.12 }, x: TAB_SPRING }}
+                style={{
+                  pointerEvents: t === tab ? 'auto' : 'none',
+                  zIndex: t === tab ? 1 : 0,
+                }}
+                aria-hidden={t !== tab}
+                inert={t !== tab}
+              >
+                {TAB_SCREENS[t]}
+              </motion.section>
+            ))}
+          </main>
+          {TAB_BAR}
+        </motion.div>
+        {TIMER_DOCK}
         <AnimatePresence>
           {stack.map((item, i) => (
-            <Screen key={item.key} item={item} z={40 + i * 2} />
+            <Screen key={item.key} item={item} z={40 + i * 2} depth={i + 1} />
           ))}
         </AnimatePresence>
-        <AddSheet />
-        <Toaster />
+        {ADD_SHEET}
+        {TOASTER}
       </div>
     </MotionConfig>
   )
 }
 
-function Screen({ item, z }: { item: StackItem; z: number }) {
+const TAB_SPRING = { type: 'spring', stiffness: 520, damping: 46 } as const
+
+/** Mounts the tabs not yet visited, one per idle period, a moment after start-up. */
+function usePrewarmTabs(ready: boolean, visited: Set<Tab>, setVisited: (fn: (v: Set<Tab>) => Set<Tab>) => void) {
+  const next = TAB_ORDER.find((t) => !visited.has(t))
+  useEffect(() => {
+    if (!ready || !next) return
+    let cancel = () => {}
+    // Leave the first second to the launch animation and the user's first taps.
+    const t = window.setTimeout(() => {
+      cancel = onIdle(() => startTransition(() => setVisited((v) => (v.has(next) ? v : new Set(v).add(next)))), 2500)
+    }, visited.size === 1 ? 1200 : 250)
+    return () => {
+      window.clearTimeout(t)
+      cancel()
+    }
+  }, [ready, next, visited.size, setVisited])
+}
+
+// Memoised: pushing a screen must not re-render the screens already open underneath.
+const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: number; depth: number }) {
   const pop = useNav((s) => s.pop)
   const r = item.route
   let kind: ScreenKind = 'slide'
@@ -114,11 +153,11 @@ function Screen({ item, z }: { item: StackItem; z: number }) {
       break
   }
   return (
-    <StackScreen kind={kind} onBack={pop} swipe={swipe} z={z}>
+    <StackScreen kind={kind} onBack={pop} swipe={swipe} z={z} depth={depth}>
       {body}
     </StackScreen>
   )
-}
+})
 
 function useTheme(theme: 'system' | 'light' | 'dark') {
   useEffect(() => {

@@ -1,7 +1,6 @@
 // Shared motion vocabulary: spring presets, gesture maths, and the small registries that let screens
 // talk to each other during transitions (parallax under a pushed screen, live shared-element origins).
 import { motionValue, type MotionValue, type Transition } from 'motion/react'
-import { useLayoutEffect } from 'react'
 
 /* ------------------------------------------------------------------------------------------------
  * Springs. Pick by job, not by feel-of-the-day, so the whole app moves with one physics.
@@ -88,32 +87,22 @@ export function layerShift(depth: number): MotionValue<number> {
 export const PARALLAX = 0.28
 
 /* ------------------------------------------------------------------------------------------------
- * Shared-element origins. A card registers its layoutId while mounted, so the detail screen knows
- * on the way back whether there is a card to fly home to (it may have been unfavourited, filtered
- * out or deleted meanwhile) and can fade out gracefully instead of vanishing.
+ * Shared-element origins. Every card that can morph into the detail screen carries
+ * data-origin={layoutId} on its image. On the way back the detail screen looks it up: if the card is
+ * gone (unfavourited, deleted, filtered away) the photo fades out in place instead of vanishing, and
+ * the page body rides along with the photo using the card's position.
  * ---------------------------------------------------------------------------------------------- */
-const origins = new Map<string, number>()
-export function useOriginRegistration(layoutId: string | undefined) {
-  useLayoutEffect(() => {
-    if (!layoutId) return
-    origins.set(layoutId, (origins.get(layoutId) ?? 0) + 1)
-    return () => {
-      const n = (origins.get(layoutId) ?? 1) - 1
-      if (n > 0) origins.set(layoutId, n)
-      else origins.delete(layoutId)
-    }
-  }, [layoutId])
-}
-export function originIsLive(layoutId: string | undefined) {
-  return !!layoutId && origins.has(layoutId)
+export function originEl(layoutId: string | undefined): HTMLElement | null {
+  if (!layoutId) return null
+  return document.querySelector<HTMLElement>(`[data-origin="${CSS.escape(layoutId)}"]`)
 }
 
-/** Stagger for lists: only the first screenful animates, and only once per mount of the list. */
-export function staggerDelay(index: number, step = 0.03, max = 10) {
-  return Math.min(index, max) * step
-}
-
-/** True when the user asked the OS for less motion (read live; cheap). */
-export function prefersReducedMotion() {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Runs `cb` when the main thread is idle (or after `timeout` ms at the latest). Returns a cancel function. */
+export function onIdle(cb: () => void, timeout = 1000): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    const h = window.requestIdleCallback(() => cb(), { timeout })
+    return () => window.cancelIdleCallback(h)
+  }
+  const t = window.setTimeout(cb, Math.min(timeout, 200))
+  return () => window.clearTimeout(t)
 }

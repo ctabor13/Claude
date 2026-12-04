@@ -6,7 +6,7 @@ import {
   Plus, Search, Trash2, X,
 } from 'lucide-react'
 import {
-  memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent,
+  memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent, type ReactNode, type Ref,
 } from 'react'
 import type { Collection, Recipe } from '../types'
@@ -14,7 +14,7 @@ import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
 import { toast } from '../store/toast'
 import { Sheet } from '../components/Sheet'
-import { RecipeCard } from '../components/RecipeCard'
+import { RecipeCard, useCardEnter } from '../components/RecipeCard'
 import { RecipeImage } from '../components/RecipeImage'
 import { COLLECTION_COLORS, COLLECTION_ICONS, CollectionIcon } from '../components/CollectionIcon'
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
@@ -287,7 +287,8 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
     if (!b) return onNewRef.current()
     buzz('light')
     setLifted(b.id)
-    setTimeout(() => nav.push({ name: 'collection', id: b.id }), 170)
+    // Rendered as a transition: the volume's lift keeps its frames while the collection is built.
+    setTimeout(() => startTransition(() => nav.push({ name: 'collection', id: b.id })), 120)
     setTimeout(() => setLifted(null), 900)
   }, [])
   const menu = useCallback((b: Book) => onMenuRef.current(b), [])
@@ -1139,6 +1140,7 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
   const [sort, setSort] = useState<SortKey>('recent')
   const [sheet, setSheet] = useState<null | 'sort' | 'add' | 'edit'>(null)
   const [confirm, setConfirm] = useState<Collection | null>(null)
+  const enter = useCardEnter()
 
   const list = useMemo(() => (q.trim() ? searchRecipes(recipes, q) : sortRecipes(recipes, sort)), [recipes, q, sort])
 
@@ -1281,7 +1283,7 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
           ) : (
             <div className="cbs-grid">
               {list.map((r, i) => (
-                <RecipeCard key={r.id} recipe={r} origin={`col-${book.id}`} index={i} />
+                <RecipeCard key={r.id} recipe={r} origin={`col-${book.id}`} index={i} enter={enter} />
               ))}
             </div>
           )}

@@ -19,6 +19,9 @@
   opacity: 1;
   transform: none;
 }
+.rimg img.now {
+  transition: none;
+}
 .rimg-empty {
   position: absolute;
   inset: 0;
@@ -37,18 +40,67 @@
 .heart {
   position: relative;
 }
+.heart-icon {
+  display: grid;
+}
+.heart-pop {
+  animation: heart-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.heart-unpop {
+  animation: heart-unpop 260ms var(--ease-out);
+}
+@keyframes heart-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  70% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes heart-unpop {
+  0% {
+    transform: scale(0.8);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
 .heart-burst {
   position: absolute;
   inset: 0;
   pointer-events: none;
   display: grid;
   place-items: center;
+  animation: heart-burst-fade 600ms 250ms both;
 }
 .heart-burst i {
   position: absolute;
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  animation: heart-bit 550ms var(--ease-out) both;
+}
+@keyframes heart-bit {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0);
+  }
+}
+@keyframes heart-burst-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 /* Stars */
@@ -62,6 +114,27 @@
   place-items: center;
   width: 38px;
   height: 44px;
+}
+.star-btn > span {
+  transition: transform 260ms var(--ease-spring);
+}
+.star-btn:active > span {
+  transform: scale(0.72);
+  transition-duration: 80ms;
+}
+.star-pop {
+  animation: star-pop 340ms var(--ease-out) var(--d, 0ms) backwards;
+}
+@keyframes star-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  45% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 .star-on {
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 55%, transparent));
@@ -88,13 +161,16 @@
   max-width: 100%;
   padding: 6px 6px 6px 10px;
   border-radius: var(--r-pill);
-  background: var(--glass-sheen), color-mix(in srgb, var(--surface-2) 86%, transparent);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
+  background: var(--glass-sheen), color-mix(in srgb, var(--surface-2) 90%, transparent);
   color: var(--ink);
   box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-3);
   font-size: var(--fs-sm);
   font-weight: 650;
+}
+/* frosted only while still: blur on a moving layer is recomputed every frame */
+.toast[data-still] {
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .toast-icon {
   display: grid;
@@ -170,6 +246,25 @@
 }
 .tab-icon svg {
   position: relative;
+  transition: transform 160ms var(--ease-out);
+}
+.tab:active .tab-icon svg {
+  transform: scale(0.84);
+  transition-duration: 90ms;
+}
+.tab.pop .tab-icon svg {
+  animation: tab-pop 420ms var(--ease-out);
+}
+@keyframes tab-pop {
+  0% {
+    transform: scale(0.78);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 /* Active tab: a softly glowing violet pill, with a holographic glint on the glass edge above it. */
 .tab-pill {
@@ -220,6 +315,17 @@
   line-height: 18px;
   text-align: center;
   box-shadow: 0 0 0 2px var(--surface), 0 0 10px -2px color-mix(in srgb, var(--gold) 80%, transparent);
+}
+.tab-badge.pop {
+  animation: badge-pop 380ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes badge-pop {
+  from {
+    transform: scale(0.4);
+  }
+  to {
+    transform: scale(1);
+  }
 }
 /* The + button: a holographic glass gem. */
 .tab-add {
@@ -275,8 +381,20 @@
 /* Recipe cards: a dark glass frame around a vivid photo. No backdrop blur here (lists are long). */
 .rcard {
   position: relative;
+  transition: transform 320ms var(--ease-out);
+}
+/* Press: the whole card (heart and badge included) sinks a touch and catches a little light.
+   CSS, so it runs on the compositor and waits for Chrome to rule out a scroll (no flinch while flinging). */
+.rcard:has(> .rcard-hit:active),
+.rcard-row:has(> .rcard-row-hit:active) {
+  transform: scale(0.965);
+  transition-duration: 110ms;
+}
+.rcard-row:has(> .rcard-row-hit:active) {
+  transform: scale(0.98);
 }
 .rcard-hit {
+  position: relative;
   display: block;
   width: 100%;
   padding: 5px;
@@ -288,6 +406,45 @@
 }
 .rcard-hit:active {
   box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-1);
+}
+/* State layer: a faint wash of light over the pressed card (opacity only). */
+.press::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.07);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms var(--ease-out);
+}
+.press:active::after {
+  opacity: 1;
+  transition-duration: 60ms;
+}
+:root[data-theme='light'] .press::after {
+  background: rgba(70, 40, 200, 0.06);
+}
+/* Entrances (compositor-only). Staggered once with the first screenful; later arrivals just fade up. */
+.enter-stagger {
+  animation: card-in 480ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 32ms);
+}
+.enter-fade {
+  animation: card-fade 220ms var(--ease-out) backwards;
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.975);
+  }
+}
+@keyframes card-fade {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 .rcard-img {
   position: relative;
@@ -363,6 +520,8 @@
 }
 
 .rcard-row {
+  position: relative;
+  transition: transform 320ms var(--ease-out);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -373,6 +532,7 @@
   box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
 }
 .rcard-row-hit {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -411,20 +571,16 @@
   font-weight: 600;
 }
 
-/* Stack screens */
-.stack-scrim-wrap {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
+/* Stack screens. Each screen and its scrim are compositor layers: they move by transform/opacity only. */
 .stack-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(4, 3, 10, 0.5);
+  background: rgba(4, 3, 10, 0.52);
   pointer-events: none;
+  will-change: opacity;
 }
 :root[data-theme='light'] .stack-scrim {
-  background: rgba(22, 16, 50, 0.22);
+  background: rgba(22, 16, 50, 0.24);
 }
 :root[data-theme='light'] .stack-screen:not(.morph) {
   box-shadow: -10px 0 40px rgba(30, 16, 90, 0.16);
@@ -437,6 +593,21 @@
   box-shadow: -10px 0 40px rgba(0, 0, 0, 0.45);
   touch-action: pan-y;
 }
+/* Scrollers inside a screen would otherwise claim horizontal pans for themselves and cancel the
+   swipe-back gesture. Horizontal carousels (.scroll-x) keep their own panning. */
+.stack-screen .scroll-y {
+  touch-action: pan-y;
+}
+.stack-screen[data-dragging] {
+  cursor: grabbing;
+}
+/* A backdrop-filter that moves is re-blurred on every frame. Layers that are sliding (or parked under a
+   pushed screen, covered by it) show their glass without the blur; it comes back when they settle. */
+.root-layer[data-shifted] :is(.tabbar, .lib-bar, .gro-bar, .cb-bar, .plan-strip, .icon-btn.glass, .glass-blur),
+.stack-screen[data-moving] :is(.set-bar-bg, .cbs-bar-bg, .d-bar-bg, .ed-bar, .icon-btn.glass, .glass-blur) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 .stack-screen.morph {
   background: transparent;
   box-shadow: none;
@@ -445,6 +616,7 @@
   position: absolute;
   inset: 0;
   background: var(--grain), var(--atmosphere), var(--bg);
+  will-change: opacity;
 }
 
 /* Menus (sheets of actions / options) */
@@ -518,6 +690,12 @@
 }
 .seg button span:not(.seg-pill) {
   position: relative;
+  display: inline-block;
+  transition: transform 200ms var(--ease-out);
+}
+.seg button:active span:not(.seg-pill) {
+  transform: scale(0.92);
+  transition-duration: 80ms;
 }
 .seg button.on {
   color: var(--ink);

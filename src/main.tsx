@@ -9,7 +9,6 @@ import { useData } from './store/data'
 import { useNav } from './store/nav'
 import { handleBack, initBackHistory } from './lib/back'
 import { hideSplash, isNative, onBackButton, onSharedContent, registerServiceWorker } from './lib/platform'
-import { primeAudio } from './store/timers'
 import './lib/aiImport'
 
 // Back: Android hardware/gesture back in the native app, browser history on the web.
@@ -29,8 +28,6 @@ onSharedContent((p) => {
   const text = [p.title, p.text, p.url].filter(Boolean).join('\n')
   if (text) useNav.getState().openImport(text)
 })
-
-window.addEventListener('pointerdown', primeAudio, { once: true })
 
 void useData
   .getState()
