@@ -100,7 +100,7 @@ const JUNK: RegExp[] = [
   /^(?:scale|units?|servings?|yield)\s*:?$/i,
   /^(?:@[\w.]+\s*)+$/,
   /^(?:shop|buy)\s+(?:the|this|my)\b/i,
-  /^(?:author|course|cuisine|keyword|keywords|category|diet|method)$/i,
+  /^(?:author|course|cuisine|keyword|keywords|category|diet)$/i,
   /^(?:homepage|home|menu|search|log\s*in|sign\s*up|newsletter|about|contact)$/i,
   /^(?:as\s+an\s+amazon\s+associate|this\s+post\s+(?:may\s+)?contains?\s+affiliate)/i,
 ]
@@ -110,7 +110,7 @@ function isJunk(clean: string): boolean {
 }
 
 /** "1.", "1)", "Step 1:", "(1)", "1️⃣", "#1" at the start of a line. */
-const STEP_NUMBER = /^\s*(?:step\s*\d{1,2}\s*[:.)\-–]?|\d{1,2}\s*[.):](?!\d)|\(\d{1,2}\)|\d{1,2}\ufe0f?\u20e3|#\d{1,2}\b[.:)]?)\s*/i
+const STEP_NUMBER = /^\s*(?:step\s*\d{1,2}\s*[:.)\-–]?|\d{1,2}\s*[.):](?!\d)|\d{1,2}\s+[-–]\s+(?=[A-Za-z])|\(\d{1,2}\)|\d{1,2}\ufe0f?\u20e3|#\d{1,2}\b[.:)]?)\s*/i
 /** A line that is nothing but a step number ("Step 1", "2.", "3️⃣"). */
 const STEP_MARKER = /^\s*(?:step\s*\d{1,2}|\d{1,2}\s*[.):]?|\(\d{1,2}\)|\d{1,2}\ufe0f?\u20e3)\s*[:.\-–]?\s*$/i
 const BULLET_START = /^\s*(?:[-–—•*·▪●◦‣⁃○■□▢☐➤►▶→✓✔]|\p{Extended_Pictographic})/u
@@ -244,7 +244,7 @@ function readMetaSegment(seg: string, meta: Meta): boolean {
 function readMetaLine(clean: string): Meta | null {
   if (clean.length > 160) return null
   const segments = clean
-    .split(/\s*(?:\||•|·|;|\t|\s{3,}|,\s+(?=(?:prep|cook|total|bake|serves|servings|yield|makes)\b))\s*|\s+(?=(?:prep|cook|total|bake|baking|chill|resting?)(?:\s+time)?\s*:|(?:serves|servings|yield|makes)\b)/i)
+    .split(/\s*(?:\||•|·|;|\t|\s{3,}|,\s+(?=(?:prep|cook|total|bake|serves|servings|yield|makes)\b))\s*|\s+(?=(?:prep|cook|total|bake|baking|chill|resting?)(?:\s+time)?\s*:|(?:serves|servings|yield|makes)\s*:?\s*\d)/i)
     .map((s) => s.trim())
     .filter(Boolean)
   if (!segments.length) return null
@@ -370,7 +370,6 @@ function buildSteps(entries: Entry[], startGroup: string | null, allowAllCaps: b
       if (itemStarts) join = true
       else if (!e.blankBefore && /[,;:(\-–—]$|\b(?:and|or|the|a|an|to|of|with|until|into|in|on|for)$/i.test(prev.text)) join = true
       else if (!e.blankBefore && usesPunctuation && !/[.!?)]["”']?$/.test(prev.text)) join = true
-      else if (!e.blankBefore && /^[a-z]/.test(text) && !/[.!?]$/.test(prev.text)) join = true
     }
     if (join && prev) prev.text = `${prev.text} ${text}`
     else steps.push({ text, group })
@@ -538,6 +537,8 @@ export function parseRecipeText(input: string): ParsedRecipe {
   // Pass 3: regions split at main headings.
   const regions: Region[] = [{ section: 'intro', entries: [], group: null }]
   for (const e of entries.slice(start)) {
+    // "Note: any tea works" inside a list is a remark, not a section or an ingredient.
+    if (/^(?:notes?|tips?|hint|psst)\s*[:\-–]\s*\S/i.test(e.clean)) continue
     const h = readHeading(e.clean)
     if (h) {
       if (h.meta) {

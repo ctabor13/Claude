@@ -61,11 +61,34 @@ Destructive actions return an undo function; pair them with `toast({ text, icon:
 
 ## Shared CSS classes (styles/global.css, components/components.css)
 
-`.display` (Fraunces titles), `.muted`, `.faint`, `.nowrap`, `.scroll-y`, `.scroll-x`, `.btn` + `.btn-primary|.btn-soft|.btn-ghost|.btn-block`,
-`.icon-btn` (+ `.glass`), `.chip` (+ `.on`, `.dot`), `.field` (icon + input row), `.textarea`, `.label`, `.section-title` (h2 + `.link`),
-`.screen-pad`, `.tab-scroll`, `.empty` (+ `.art`, h3, p), `.menu` / `.menu-item` / `.menu-icon` (+ `.danger`, `.sel` + `.menu-radio`),
-`.seg` / `.seg-pill` (segmented control), `.stepper`. Tokens: `--bg --surface --surface-2 --surface-3 --ink --ink-2 --ink-3 --line
---accent --accent-ink --accent-soft --paprika --basil --basil-soft --saffron --r-sm..--r-xl --r-pill --shadow-1..3 --pad --safe-top
---safe-bottom --tabbar-h --font-display --font-ui`.
+`.display` (Sora titles), `.kicker` (tiny tracked uppercase label in violet), `.muted`, `.faint`, `.nowrap`, `.scroll-y`, `.scroll-x`,
+`.btn` + `.btn-primary|.btn-soft|.btn-ghost|.btn-block`, `.icon-btn` (+ `.glass` frosted, for a few buttons over photos/bars;
+`.glass-lite` same look without blur, for buttons repeated in lists), `.chip` (+ `.on`, `.dot`), `.field` (icon + input row),
+`.textarea`, `.label`, `.section-title` (h2 + `.link`), `.screen-pad`, `.tab-scroll`, `.empty` (+ `.art`, h3, p),
+`.menu` / `.menu-item` / `.menu-icon` (+ `.danger`, `.sel` + `.menu-radio`), `.seg` / `.seg-pill` (segmented control), `.stepper`,
+`.timer-chip`, `.glass-panel` (cheap glass card: sheen + hairline + top highlight, no blur), `.glass-blur` (real frosted glass:
+bars, sheets, a few large panels only), `.holo-ring` (iridescent hairline rim for the one special thing on screen; host needs
+`position: relative`).
+
+Design: dark first (tokens on `:root` are the dark theme; `[data-theme='light']` overrides them). Violet-black ground with a fixed
+atmosphere layer, layered violet glass, violet accent, gold for ratings/timers, mint for done. Holographic sheen only on special
+things (the + gem, the active-tab glint, a featured card), never under text. Blur is expensive on Android WebViews: never put
+`backdrop-filter` on list items.
+
+Tokens (styles/tokens.css):
+- Ground and surfaces: `--bg` (violet-black), `--surface` / `--surface-2` / `--surface-3` (solid, rising elevation), `--scrim`,
+  `--atmosphere` (background-image stack: violet glow up top + faint haze; use as `background: var(--atmosphere), var(--bg)`).
+- Ink: `--ink`, `--ink-2`, `--ink-3` (all >= 4.5:1 on bg/surface), `--line` (hairline).
+- Accent: `--accent` (violet, also fine as text/icon on dark), `--accent-ink` (violet for text), `--accent-soft` (tint),
+  `--on-accent` (text on `--accent` fills), `--accent-fill` (lit gradient for primary fills), `--violet`, `--violet-deep`, `--violet-glow`.
+- Complements: `--gold` + `--gold-ink` (gold text) + `--gold-soft` (ratings, timers, small highlights), `--basil` + `--basil-soft`
+  (done/success, a soft mint), `--heart` (favourites), `--danger`. Legacy names still work: `--paprika*` map to violet, `--saffron` to gold.
+- Glass: `--glass` (translucent panel fill, use with blur), `--glass-strong` (bars/sheets), `--glass-border` (1px hairline, as
+  `inset 0 0 0 1px`), `--glass-highlight` (top edge, as `inset 0 1px 0`), `--glass-sheen` (gradient laid over a surface),
+  `--glow` (soft violet glow box-shadow), `--blur` (backdrop-filter value), `--holo` / `--holo-conic` (iridescent gradients).
+- Type: `--font-display` (Sora), `--font-ui` (Plus Jakarta Sans), `--fs-xs..--fs-2xl`. Shape: `--r-sm..--r-xl`, `--r-pill`.
+  Depth: `--shadow-1..3`. Motion: `--ease-out`, `--ease-spring`, `--t-fast`, `--t-med`.
+- Layout: `--pad`, `--safe-top`, `--safe-bottom` (Capacitor `--safe-area-inset-*` first, then `env()`), `--tabbar-h` (space the
+  floating tab bar takes above the safe area, gap included).
 
 Each screen owns its own CSS file with a short, unique class prefix (e.g. `.cook-`, `.plan-`, `.gro-`, `.ed-`, `.cb-`, `.set-`).

@@ -187,6 +187,7 @@ export function Plan() {
   // Horizontal pan on the agenda (ignoring rows, which have their own swipe).
   const pan = useRef<{ ok: boolean; axis: 'x' | 'y' | null }>({ ok: false, axis: null })
   const panOrigin = useRef<EventTarget | null>(null)
+  const panned = useRef(false)
 
   const goToday = () => {
     const t = today
@@ -242,7 +243,7 @@ export function Plan() {
     toast({
       text: `${plural(n, 'item')} added to your list`,
       icon: 'cart',
-      action: { label: 'View list', run: () => useNav.getState().setTab('groceries') },
+      action: { label: 'View', run: () => useNav.getState().setTab('groceries') },
     })
   }
 
@@ -274,7 +275,7 @@ export function Plan() {
             </AnimatePresence>
           </div>
           <div className="plan-nav">
-            <AnimatePresence initial={false}>
+            <AnimatePresence initial={false} presenceAffectsLayout={false}>
               {offset !== 0 && (
                 <motion.button
                   key="today"
@@ -364,7 +365,18 @@ export function Plan() {
         onPanEnd={(_, info) => {
           const p = pan.current
           pan.current = { ok: false, axis: null }
-          if (p.ok && p.axis === 'x') swipeEnd(info)
+          if (p.ok && p.axis === 'x') {
+            panned.current = true
+            setTimeout(() => (panned.current = false), 80)
+            swipeEnd(info)
+          }
+        }}
+        onClickCapture={(e) => {
+          // a sideways swipe that ends over a card must not also open it
+          if (panned.current) {
+            e.preventDefault()
+            e.stopPropagation()
+          }
         }}
       >
         <AnimatePresence initial={false} mode="wait">
@@ -544,7 +556,7 @@ function DaySection({
         <div className="plan-dayblock-name">
           <h2 className="display">{rel ?? fmtWeekdayLong(date)}</h2>
           <span>
-            {rel ? `${fmtWeekdayLong(date)}, ` : ''}
+            {rel && !compact ? `${fmtWeekdayLong(date)}, ` : ''}
             {fmtMonthDay(date)}
             {compact ? ' · nothing planned' : ''}
           </span>
@@ -561,7 +573,7 @@ function DaySection({
         </motion.button>
       </div>
       <div className="plan-meals">
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} presenceAffectsLayout={false}>
           {entries.map((e) => (
             <MealRow key={e.id} entry={e} recipe={e.recipeId ? recipes[e.recipeId] : undefined} fresh={fresh === e.id} />
           ))}

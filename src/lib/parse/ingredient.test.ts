@@ -38,6 +38,8 @@ describe('parseIngredient', () => {
     expect(p('2 x 400g tins chopped tomatoes')).toMatchObject({ q: 2, unit: 'can', name: 'chopped tomatoes', note: '400g' })
     expect(p('1 package (8 oz) cream cheese, softened')).toMatchObject({ q: 1, unit: 'package', name: 'cream cheese', note: '8 oz, softened' })
     expect(p('2 (6-ounce) salmon fillets')).toMatchObject({ q: 2, unit: null, name: 'salmon fillets', note: '6-ounce' })
+    expect(p('One 2-pound butternut squash')).toMatchObject({ q: 1, unit: null, name: 'butternut squash', note: '2-pound' })
+    expect(p('2 6-oz salmon fillets, skin on')).toMatchObject({ q: 2, unit: null, name: 'salmon fillets' })
   })
 
   it('keeps size words with unitless items', () => {

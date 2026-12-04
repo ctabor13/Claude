@@ -48,6 +48,10 @@
   padding: 0 4px;
   font-size: 13.5px;
 }
+/* .seg button span (position: relative) would otherwise win over .seg-pill */
+.rp-slots .seg-pill {
+  position: absolute;
+}
 
 .rp-list {
   display: grid;

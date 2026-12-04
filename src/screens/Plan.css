@@ -296,6 +296,11 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
+  white-space: nowrap;
+}
+.plan-dayblock.compact .plan-dayblock-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .plan-dayblock.compact .plan-dayblock-name h2 {
   font-size: 16px;

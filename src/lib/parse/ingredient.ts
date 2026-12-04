@@ -146,6 +146,10 @@ function parseCore(input: string): Core {
       if (after && CONTAINER_UNITS.has(after.unit)) {
         core.notes.push(size.text)
         pos = size.end
+      } else if (!after && /^\S+-/.test(size.text.trim())) {
+        // "One 2-pound butternut squash", "2 6-ounce salmon fillets": a hyphenated size on a counted item.
+        core.notes.push(size.text.trim())
+        pos = size.end
       }
     }
   }

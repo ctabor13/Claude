@@ -44,7 +44,7 @@ type Mode = 'menu' | 'link' | 'text' | 'ai'
 type LinkState =
   | { s: 'idle' }
   | { s: 'loading'; host: string }
-  | { s: 'error'; kind: ImportErrorKind; message: string }
+  | { s: 'error'; kind: ImportErrorKind; message: string; title?: string }
   | { s: 'done'; draft: ParsedRecipe }
 
 const spring = { type: 'spring', stiffness: 460, damping: 38 } as const
@@ -149,7 +149,12 @@ export function AddSheet() {
     } catch (e) {
       if (token !== run.current) return
       buzz('warning')
-      setAi({ s: 'error', kind: 'unreachable', message: e instanceof Error && e.message ? e.message : "That didn't work this time. Try again in a moment." })
+      setAi({
+        s: 'error',
+        kind: 'unreachable',
+        title: "That didn't work",
+        message: e instanceof Error && e.message ? e.message : 'Try again in a moment.',
+      })
     }
   }
 
@@ -367,6 +372,7 @@ export function AddSheet() {
                 <WorkState
                   state={ai}
                   stages={AI_STAGES}
+                  textLabel={lastAi?.text ? 'Back to the text' : undefined}
                   onCancel={() => {
                     run.current++
                     go(lastAi?.text ? 'text' : 'menu')
@@ -565,7 +571,7 @@ function LinkPane({
 }
 
 /** Progress, success and failure states shared by link and AI import. */
-function WorkState({ state, stages, onCancel, onText, onRetry }: { state: LinkState; stages: string[]; onCancel: () => void; onText: () => void; onRetry: () => void }) {
+function WorkState({ state, stages, textLabel = 'Paste the text instead', onCancel, onText, onRetry }: { state: LinkState; stages: string[]; textLabel?: string; onCancel: () => void; onText: () => void; onRetry: () => void }) {
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {(state.s === 'loading' || state.s === 'done') && (
@@ -584,12 +590,12 @@ function WorkState({ state, stages, onCancel, onText, onRetry }: { state: LinkSt
           <span className="add-error-icon">
             {state.kind === 'offline' ? <CloudOff size={26} /> : state.kind === 'notfound' ? <SearchX size={26} /> : <Globe size={26} />}
           </span>
-          <h3 className="display">{ERROR_TITLES[state.kind]}</h3>
+          <h3 className="display">{state.title ?? ERROR_TITLES[state.kind]}</h3>
           <p className="muted">{state.message}</p>
           {state.kind !== 'invalid' && (
             <div className="add-error-actions">
               <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={onText}>
-                <TextQuote size={18} strokeWidth={2.4} /> Paste the text instead
+                <TextQuote size={18} strokeWidth={2.4} /> {textLabel}
               </motion.button>
               <button type="button" className="btn btn-ghost btn-block" onClick={onRetry}>
                 Try again

@@ -150,7 +150,9 @@ describe('importFromUrl', () => {
   })
 
   it('falls back to the caption of a social post', async () => {
-    const caption = `1,234 likes, 56 comments - lemonkitchen on March 3, 2025: "${INSTAGRAM_CAPTION.replace(/"/g, '&quot;').replace(/\n/g, '&#10;')}"`
+    // As Instagram serves it: the caption in quotes, HTML-escaped inside the attribute.
+    const escaped = `"${INSTAGRAM_CAPTION}"`.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;')
+    const caption = `1,234 likes, 56 comments - lemonkitchen on March 3, 2025: ${escaped}`
     platform.fetchText.mockResolvedValue(
       `<html><head>
         <meta property="og:title" content="Lemon Kitchen on Instagram: &quot;Lemon pasta&quot;">
@@ -163,7 +165,7 @@ describe('importFromUrl', () => {
     expect(r.steps.length).toBeGreaterThanOrEqual(3)
     expect(r.image).toBe('https://cdn.example.com/p.jpg')
     expect(r.sourceUrl).toBe('https://www.instagram.com/p/C1abc/')
-    expect(r.sourceName).toBeTruthy()
+    expect(r.sourceName).toBe('@lemonkitchen')
   })
 })
 

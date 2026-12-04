@@ -2,7 +2,7 @@
 // conversions the editor uses (one ingredient per line, one step per line, "Heading:" lines as groups).
 import type { Ingredient, Step } from '../types'
 import type { RecipeDraft } from '../store/data'
-import { extractRecipeFromHtml, parseIngredient, parseRecipeText, type ParsedRecipe } from './parse'
+import { extractRecipeFromHtml, isSectionHeader, parseIngredient, parseRecipeText, type ParsedRecipe } from './parse'
 import { fetchText, isNative } from './platform'
 import { uid } from './id'
 
@@ -144,7 +144,7 @@ export function recipeFromHtml(html: string, url: string): ParsedRecipe | null {
   return withSource(parsed, url)
 }
 
-function hasRecipe(p: ParsedRecipe | null | undefined): p is ParsedRecipe {
+function hasRecipe(p: ParsedRecipe | null | undefined): boolean {
   return !!p && (p.ingredients?.length ?? 0) + (p.steps?.length ?? 0) > 0
 }
 
@@ -232,7 +232,7 @@ export function decodeEntities(s: string): string {
  * Throws ImportError('empty') for blank text.
  */
 export function importFromText(text: string, opts: { sourceUrl?: string | null } = {}): ParsedRecipe {
-  const clean = (text ?? '').replace(/\r\n?/g, '\n').replace(/[​-‍﻿]/g, '')
+  const clean = (text ?? '').replace(/\r\n?/g, '\n').replace(/[\u200B-\u200D\uFEFF]/g, '')
   if (!clean.trim()) throw importError('empty')
   const link = firstUrl(clean)
   // Don't let a link line become the title or an ingredient.
@@ -286,6 +286,7 @@ export function draftToRecipe(d: ParsedRecipe): RecipeDraft {
     sourceName: d.sourceName || sourceNameFor(d.sourceUrl) || null,
     author: d.author || null,
     servings: d.servings && d.servings > 0 ? Math.round(d.servings) : 4,
+    servingsLabel: d.servingsLabel || undefined,
     prepMinutes: d.prepMinutes ?? null,
     cookMinutes: d.cookMinutes ?? null,
     totalMinutes: d.totalMinutes ?? null,
@@ -293,6 +294,7 @@ export function draftToRecipe(d: ParsedRecipe): RecipeDraft {
     steps,
     tags,
     cuisine: d.cuisine || null,
+    course: d.course ?? null,
     nutrition: d.nutrition ?? null,
     collectionIds: [],
     favorite: false,
@@ -303,11 +305,20 @@ export function draftToRecipe(d: ParsedRecipe): RecipeDraft {
 
 /* ------------------------------------------------- editor text <-> lists */
 
-const BULLET_RE = /^\s*(?:[-–—•*·▪▫◦‣⁃●○■□▢☐✓✔︎✅➤➜→>]+|\d️⃣|🔸|🔹|👉|▶️?)\s*/u
-const STEP_NUM_RE = /^\s*(?:step\s*)?\d{1,2}\s*[.):–-]\s+|^\s*step\s*\d{1,2}\b\s*[:.-]?\s*|^\s*\d️⃣\s*/iu
+const BULLET_RE = /^\s*(?:[-–—•*·▪▫◦‣⁃●○■□▢☐✓✔✅➤➜→>]+|\d\uFE0F?\u20E3|🔸|🔹|👉|▶\uFE0F?)\s*/u
+const STEP_NUM_RE = /^\s*(?:step\s*)?\d{1,2}\s*[.):–-]\s+|^\s*step\s*\d{1,2}\b\s*[:.-]?\s*|^\s*\d\uFE0F?\u20E3\s*/iu
 
 /** "For the sauce:", "Sauce:", "## Topping", "FOR THE DOUGH" style lines that start a group. */
 export function groupHeading(line: string): string | null {
+  // Same rules as the importer, minus "ALL CAPS line" (people type in caps in the editor).
+  try {
+    return isSectionHeader(line, { allowAllCaps: false })
+  } catch {
+    return simpleHeading(line)
+  }
+}
+
+function simpleHeading(line: string): string | null {
   let s = line.trim()
   if (!s || s.length > 64) return null
   const md = /^#{1,4}\s+(.+)$/.exec(s)

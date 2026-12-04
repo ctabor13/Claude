@@ -443,7 +443,7 @@ function GrocerySheet({ open, onClose, recipe, factor, system, onAdd }: { open: 
       }
     >
       <p className="muted" style={{ marginBottom: 12, fontSize: 14 }}>Untick what you already have.</p>
-      <ul className="ing-list">
+      <ul className="ing-list ing-pick">
         {recipe.ingredients.map((ing) => (
           <IngredientRow
             key={ing.id}

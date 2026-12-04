@@ -124,6 +124,7 @@
 .stat {
   display: grid;
   gap: 3px;
+  align-content: end;
   justify-items: center;
   text-align: center;
   padding: 0 4px;
@@ -137,7 +138,8 @@
   gap: 4px;
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.07em;
+  line-height: 1.25;
   text-transform: uppercase;
   color: var(--ink-3);
 }
@@ -312,6 +314,17 @@
   text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
+/* Picking ingredients (Add to list): ticked = included, so no strike-through; unticked ones dim. */
+.ing-pick .ing.done .ing-amt,
+.ing-pick .ing.done .ing-name {
+  opacity: 1;
+  text-decoration: none;
+}
+.ing-pick .ing:not(.done) .ing-amt,
+.ing-pick .ing:not(.done) .ing-name {
+  opacity: 0.45;
+}
+
 .step-list {
   list-style: none;
   margin: 0;
@@ -407,9 +420,12 @@
   position: absolute;
   inset: 0;
   background: var(--glass-sheen), var(--glass-strong);
+  box-shadow: inset 0 -1px 0 var(--glass-border), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+}
+/* blur only once the bar is (nearly) opaque, so the hero parallax is not re-blurred every frame */
+.d-bar.solid .d-bar-bg {
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  box-shadow: inset 0 -1px 0 var(--glass-border), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
 }
 .d-bar .icon-btn {
   position: relative;

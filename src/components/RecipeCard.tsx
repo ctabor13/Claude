@@ -26,26 +26,25 @@ export function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid' }: P
 
   if (variant === 'row') {
     return (
-      <motion.button
-        type="button"
+      <motion.div
         className="rcard-row"
-        onClick={open}
-        whileTap={{ scale: 0.98 }}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: Math.min(index, 10) * 0.03, type: 'spring', stiffness: 400, damping: 34 }}
       >
-        <motion.div layoutId={`img-${origin}-${r.id}`} className="rcard-row-img" style={{ borderRadius: 14 }}>
-          <RecipeImage image={r.image} color={r.imageColor} />
-        </motion.div>
-        <div className="rcard-row-text">
-          <h3>{r.title}</h3>
-          <p className="faint">
-            {[t, r.sourceName, r.cuisine].filter(Boolean).join(' · ')}
-          </p>
-        </div>
-        <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} size={20} />
-      </motion.button>
+        <motion.button type="button" className="rcard-row-hit" onClick={open} whileTap={{ scale: 0.98 }}>
+          <motion.div layoutId={`img-${origin}-${r.id}`} className="rcard-row-img" style={{ borderRadius: 16 }}>
+            <RecipeImage image={r.image} color={r.imageColor} />
+          </motion.div>
+          <div className="rcard-row-text">
+            <h3>{r.title}</h3>
+            <p className="faint">
+              {[t, r.sourceName, r.cuisine].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        </motion.button>
+        <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} size={20} className="icon-btn rcard-row-heart" />
+      </motion.div>
     )
   }
 

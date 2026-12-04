@@ -114,10 +114,10 @@
   --gold: #e0a43a;
   --gold-ink: #8a5a00;
   --gold-soft: rgba(224, 164, 58, 0.16);
-  --basil: #0b7d66;
+  --basil: #097360;
   --basil-soft: #dcf2ea;
   --heart: #e0468f;
-  --danger: #d1344f;
+  --danger: #c22c47;
 
   --bg: #f4f2fa;
   --surface: #ffffff;
@@ -133,7 +133,7 @@
 
   --accent-ink: #5431d8;
   --accent-soft: rgba(106, 70, 240, 0.1);
-  --accent-fill: linear-gradient(180deg, #8466ff 0%, #6a46f0 60%, #5f3be6 100%);
+  --accent-fill: linear-gradient(180deg, #7a5af8 0%, #6a46f0 55%, #5d39e4 100%);
 
   --glass: rgba(255, 255, 255, 0.62);
   --glass-strong: rgba(251, 250, 255, 0.86);

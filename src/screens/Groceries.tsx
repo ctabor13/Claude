@@ -394,7 +394,7 @@ export function Groceries() {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Add items: 2 lb chicken, milk, 3 lemons"
+            placeholder="2 lb chicken, milk, 3 lemons…"
             enterKeyHint="done"
             autoComplete="off"
             aria-label="Add items"
@@ -436,11 +436,11 @@ export function Groceries() {
         <EmptyList />
       ) : (
         <>
-          <AnimatePresence initial={false}>
+          <AnimatePresence initial={false} presenceAffectsLayout={false}>
             {allDone && <AllDone key="all-done" onClear={clearChecked} />}
           </AnimatePresence>
 
-          <AnimatePresence initial={false}>
+          <AnimatePresence initial={false} presenceAffectsLayout={false}>
             {groups.map(([aisle, list]) => {
               const Icon = AISLE_ICONS[aisle] ?? ShoppingBasket
               return (
@@ -460,7 +460,7 @@ export function Groceries() {
                     <span className="gro-aisle-n">{list.length}</span>
                   </h2>
                   <div className="gro-card">
-                    <AnimatePresence initial={false}>
+                    <AnimatePresence initial={false} presenceAffectsLayout={false}>
                       {list.map((g) => (
                         <GroceryRow key={g.id} item={g} fresh={fresh.has(g.id)} onToggle={toggle} onDelete={remove} />
                       ))}
@@ -471,7 +471,7 @@ export function Groceries() {
             })}
           </AnimatePresence>
 
-          <AnimatePresence initial={false}>
+          <AnimatePresence initial={false} presenceAffectsLayout={false}>
             {done.length > 0 && (
               <motion.section
                 key="checked"
@@ -501,7 +501,7 @@ export function Groceries() {
                     Clear
                   </button>
                 </div>
-                <AnimatePresence initial={false}>
+                <AnimatePresence initial={false} presenceAffectsLayout={false}>
                   {showChecked && (
                     <motion.div
                       key="body"
@@ -511,7 +511,7 @@ export function Groceries() {
                       exit={{ height: 0, opacity: 0 }}
                       transition={COLLAPSE}
                     >
-                      <AnimatePresence initial={false}>
+                      <AnimatePresence initial={false} presenceAffectsLayout={false}>
                         {done.map((g) => (
                           <GroceryRow key={g.id} item={g} fresh={false} onToggle={toggle} onDelete={remove} />
                         ))}
