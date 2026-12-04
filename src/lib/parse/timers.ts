@@ -110,3 +110,30 @@ export function findTimers(text: string): FoundTimer[] {
   }
   return out
 }
+
+/** Cooking actions a timer can belong to. Matched as whole words, nearest to the duration first. */
+const COOK_VERBS = new Set([
+  'bake', 'boil', 'simmer', 'cook', 'roast', 'fry', 'saute', 'sauté', 'sear', 'brown', 'grill', 'broil', 'toast', 'rest',
+  'chill', 'cool', 'marinate', 'rise', 'proof', 'prove', 'steam', 'poach', 'braise', 'stew', 'reduce', 'whisk', 'beat',
+  'mix', 'knead', 'blend', 'soak', 'steep', 'freeze', 'refrigerate', 'microwave', 'heat', 'warm', 'melt', 'caramelize',
+  'caramelise', 'char', 'blanch', 'stir', 'toss', 'set', 'sit', 'stand', 'drain', 'dry', 'smoke', 'infuse', 'thicken',
+  'bubble', 'crisp', 'flip', 'turn', 'cover', 'preheat', 'air-fry', 'deep-fry', 'stir-fry', 'pan-fry',
+])
+const HEAT_LEVELS = new Set(['low', 'medium', 'high', 'medium-high', 'medium-low', 'moderate', 'gentle', 'full'])
+
+/**
+ * The action a timer belongs to, for labelling it ("Simmer", "Bake"): the nearest cooking verb before the duration at
+ * `start`, within the same sentence. "Add the onion and cook, stirring, until soft, 8-10 minutes" gives "Cook".
+ * Null when the sentence has no such verb before the duration.
+ */
+export function timerAction(text: string, start: number): string | null {
+  const sentence = text.slice(0, start).split(/[.;!?]\s/).pop() ?? ''
+  const words = sentence.toLowerCase().match(/[a-zé]+(?:-[a-z]+)*/g) ?? []
+  for (let i = words.length - 1; i >= 0; i--) {
+    const w = words[i]
+    if (!COOK_VERBS.has(w)) continue
+    if (w === 'heat' && i > 0 && HEAT_LEVELS.has(words[i - 1])) continue // "over medium heat"
+    return w[0].toUpperCase() + w.slice(1)
+  }
+  return null
+}

@@ -15,7 +15,7 @@ import { Stars } from '../components/Stars'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { AddToPlanSheet } from '../components/AddToPlanSheet'
 import { CookbookPickerSheet } from '../components/CookbookPickerSheet'
-import { findTimers, formatIngredient } from '../lib/parse'
+import { findTimers, timerAction, formatIngredient } from '../lib/parse'
 import { hostname, minutesLabel, noteSuffix, plural, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { share } from '../lib/platform'
@@ -520,8 +520,10 @@ export function StepText({ text, recipeId, large }: { text: string; recipeId: st
           className={`timer-chip ${large ? 'lg' : ''}`}
           onClick={(e) => {
             e.stopPropagation()
-            start(capital(t.label), t.seconds, recipeId)
-            toast({ text: `Timer started: ${t.label}`, icon: 'check' }, 1800)
+            const action = timerAction(text, t.start)
+            const label = action ? `${action} · ${t.label}` : capital(t.label)
+            start(label, t.seconds, recipeId)
+            toast({ text: `Timer started: ${label}`, icon: 'check' }, 1800)
           }}
         >
           <Timer size={large ? 18 : 14} strokeWidth={2.6} />

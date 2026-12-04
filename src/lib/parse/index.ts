@@ -23,7 +23,7 @@ export type { ParsedIngredient, HeaderOptions } from './ingredient'
 
 export { parseIsoDuration, parseHumanDuration, parseDuration, formatMinutes } from './duration'
 
-export { findTimers } from './timers'
+export { findTimers, timerAction } from './timers'
 export type { FoundTimer } from './timers'
 
 export { ingredientsInStep } from './match'

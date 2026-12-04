@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findTimers } from './timers'
+import { findTimers, timerAction } from './timers'
 
 const secs = (text: string) => findTimers(text).map((t) => t.seconds)
 const labels = (text: string) => findTimers(text).map((t) => t.label)
@@ -64,5 +64,28 @@ describe('findTimers', () => {
     expect(findTimers('Marinate for 2 days')).toEqual([])
     expect(findTimers('Cook often, about 3 minutes')).toMatchObject([{ seconds: 180 }])
     expect(findTimers('')).toEqual([])
+  })
+})
+
+describe('timerAction', () => {
+  const action = (text: string) => timerAction(text, findTimers(text)[0].start)
+  it('finds the cooking verb nearest the duration', () => {
+    expect(action('Simmer for 10 minutes.')).toBe('Simmer')
+    expect(action('Bring to a boil, then simmer for 20 minutes, stirring.')).toBe('Simmer')
+    expect(action('Preheat the oven. Bake for 25 minutes until golden.')).toBe('Bake')
+    expect(action('Cover and cook 5 minutes more.')).toBe('Cook')
+    expect(action('Add the onion and bell pepper with a pinch of salt and cook, stirring, until soft, 8-10 minutes.')).toBe('Cook')
+    expect(action('Add the garlic and cumin and cook until fragrant, about 1 minute.')).toBe('Cook')
+  })
+  it('looks past let / leave / allow', () => {
+    expect(action('Let rest for 10 minutes.')).toBe('Rest')
+    expect(action('Leave to marinate for 2 hours.')).toBe('Marinate')
+  })
+  it('does not take "heat" from "over medium heat"', () => {
+    expect(action('Fry the onions over medium heat for 5 minutes.')).toBe('Fry')
+  })
+  it('stays within the sentence and gives up without a verb', () => {
+    expect(action('Bake the cake. After 10 minutes, check it.')).toBeNull()
+    expect(action('10 minutes later, flip.')).toBeNull()
   })
 })
