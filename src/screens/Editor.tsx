@@ -136,15 +136,19 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
   const dirty = changed || (isNew && hasContent)
   const canSave = form.title.trim().length > 0
 
-  // Android back: ask before throwing work away. Registered a tick late so it sits above the
-  // screen's own back entry (child effects run before the parent StackScreen's).
+  // Android back: ask before throwing work away. Registered in a microtask so it sits above the
+  // screen's own back entry (child effects run before the parent StackScreen's) while still landing
+  // in the same history sync as that entry; a later timer would race the browser's history.go().
   const guard = dirty && !confirm && !leaving
   useEffect(() => {
     if (!guard) return
+    let live = true
     let undo: (() => void) | null = null
-    const t = setTimeout(() => (undo = pushBack(() => setConfirm(true))), 0)
+    queueMicrotask(() => {
+      if (live) undo = pushBack(() => setConfirm(true))
+    })
     return () => {
-      clearTimeout(t)
+      live = false
       undo?.()
     }
   }, [guard])

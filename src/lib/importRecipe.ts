@@ -268,13 +268,13 @@ export function previewText(text: string): { title: string | null; ingredients: 
 
 /* ---------------------------------------------------------- AI import seam
  * Optional "read it with AI" path (Claude reading messy captions and photos of cookbook pages), wired
- * from src/lib/ai.ts. Off by default. To turn it on: set AI_IMPORT_ENABLED to true and call
- * registerAiImport(handler) at startup. The add sheet then shows a "Read it with AI" tile (photo) and a
+ * from src/lib/aiImport.ts, which registers a handler at startup and reports it ready once the user has saved an
+ * Anthropic API key in Settings. The add sheet then shows a "Read it with AI" tile (photo) and a
  * "Tidy up with AI" button under pasted text, with the same progress / found / error states as link
  * import. The handler resolves to a ParsedRecipe or rejects with an Error whose message is shown to
  * the user as is.
  */
-export const AI_IMPORT_ENABLED = false
+export const AI_IMPORT_ENABLED = true
 
 export interface AiImportInput {
   text?: string
@@ -284,11 +284,14 @@ export interface AiImportInput {
 export type AiImportHandler = (input: AiImportInput) => Promise<ParsedRecipe>
 
 let aiHandler: AiImportHandler | null = null
-export function registerAiImport(handler: AiImportHandler | null) {
+let aiReady: () => boolean = () => true
+/** `isReady` is checked each time the add sheet renders (e.g. "has the user saved an API key?"). */
+export function registerAiImport(handler: AiImportHandler | null, isReady: () => boolean = () => true) {
   aiHandler = handler
+  aiReady = isReady
 }
 export const aiImportHandler = () => aiHandler
-export const aiImportAvailable = () => AI_IMPORT_ENABLED && aiHandler !== null
+export const aiImportAvailable = () => AI_IMPORT_ENABLED && aiHandler !== null && aiReady()
 
 /* ----------------------------------------------------------------- drafts */
 

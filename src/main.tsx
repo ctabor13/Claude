@@ -10,6 +10,7 @@ import { useNav } from './store/nav'
 import { handleBack, initBackHistory } from './lib/back'
 import { hideSplash, isNative, onBackButton, onSharedContent, registerServiceWorker } from './lib/platform'
 import { primeAudio } from './store/timers'
+import './lib/aiImport'
 
 // Back: Android hardware/gesture back in the native app, browser history on the web.
 initBackHistory(!isNative)
