@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../lib/images', () => ({ deleteImage: vi.fn(async () => {}) }))
+
+import { deleteImage } from '../lib/images'
+import { defaultSettings, useData } from './data'
+
+const st = () => useData.getState()
+
+beforeEach(() => {
+  useData.setState({ recipes: {}, collections: {}, plan: [], groceries: [], settings: defaultSettings, ready: true })
+  vi.mocked(deleteImage).mockClear()
+})
+
+describe('groceries', () => {
+  it('merges a typed line into an unchecked item with the same name and unit', () => {
+    const [a] = st().addGroceryText('1 lb chicken thighs')
+    const touched = st().addGroceryText('2 lb chicken thighs, 3 lemons')
+    expect(touched[0]).toBe(a)
+    expect(st().groceries).toHaveLength(2)
+    expect(st().groceries.find((g) => g.id === a)?.quantity).toBe(3)
+  })
+
+  it('does not merge into a checked item', () => {
+    const [a] = st().addGroceryText('2 lemons')
+    st().toggleGrocery(a)
+    st().addGroceryText('1 lemon')
+    expect(st().groceries).toHaveLength(2)
+  })
+
+  it('undo of a removal puts back only that item and keeps later changes', () => {
+    st().addGroceryText('milk\neggs\nbread')
+    const eggs = st().groceries.find((g) => g.name === 'eggs')!
+    const undo = st().removeGrocery(eggs.id)
+    const milk = st().groceries.find((g) => g.name === 'milk')!
+    st().toggleGrocery(milk.id)
+    st().addGroceryText('butter')
+    undo()
+    const names = st().groceries.map((g) => g.name)
+    expect(names).toContain('eggs')
+    expect(names).toContain('butter')
+    expect(st().groceries.find((g) => g.id === milk.id)?.checked).toBe(true)
+  })
+
+  it('undo of clear checked restores the cleared items only', () => {
+    st().addGroceryText('milk\neggs')
+    const milk = st().groceries.find((g) => g.name === 'milk')!
+    st().toggleGrocery(milk.id)
+    const undo = st().clearCheckedGroceries()
+    expect(st().groceries.map((g) => g.name)).toEqual(['eggs'])
+    st().addGroceryText('rice')
+    undo()
+    expect(st().groceries.map((g) => g.name).sort()).toEqual(['eggs', 'milk', 'rice'])
+  })
+})
+
+describe('cookbooks', () => {
+  it('puts a new cookbook after the highest order, even after a delete', () => {
+    const a = st().addCollection('A', '#fff')
+    st().addCollection('B', '#fff')
+    st().deleteCollection(a)
+    const c = st().addCollection('C', '#fff')
+    const orders = Object.values(st().collections).map((x) => x.order)
+    expect(new Set(orders).size).toBe(orders.length)
+    expect(st().collections[c].order).toBe(Math.max(...orders))
+  })
+
+  it('undo of a delete restores the cookbook and its recipes', () => {
+    const c = st().addCollection('Soups', '#fff')
+    const r = st().addRecipe({ title: 'Soup', collectionIds: [c] })
+    const undo = st().deleteCollection(c)
+    expect(st().recipes[r].collectionIds).toEqual([])
+    undo()
+    expect(st().collections[c]?.name).toBe('Soups')
+    expect(st().recipes[r].collectionIds).toEqual([c])
+  })
+})
+
+describe('recipe photos', () => {
+  it('keeps a photo that a duplicate still uses', () => {
+    vi.useFakeTimers()
+    try {
+      const a = st().addRecipe({ title: 'Original', image: 'img:abc' })
+      st().addRecipe({ title: 'Copy', image: 'img:abc' })
+      st().deleteRecipe(a)
+      vi.advanceTimersByTime(9000)
+      expect(deleteImage).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('deletes a photo nobody uses once undo has expired', () => {
+    vi.useFakeTimers()
+    try {
+      const a = st().addRecipe({ title: 'Only', image: 'img:solo' })
+      st().deleteRecipe(a)
+      vi.advanceTimersByTime(9000)
+      expect(deleteImage).toHaveBeenCalledWith('img:solo')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

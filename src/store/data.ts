@@ -159,8 +159,12 @@ export const useData = create<Store>()((set, get) => {
         return { recipes, plan: st.plan.filter((p) => p.recipeId !== id) }
       })
       let undone = false
-      // Delete the stored photo only if the user doesn't undo.
-      const t = setTimeout(() => !undone && void deleteImage(recipe.image), 8000)
+      // Delete the stored photo only if the user doesn't undo and no other recipe (e.g. a duplicate) still uses it.
+      const t = setTimeout(() => {
+        if (undone || !recipe.image) return
+        if (Object.values(get().recipes).some((o) => o.image === recipe.image)) return
+        void deleteImage(recipe.image)
+      }, 8000)
       return () => {
         undone = true
         clearTimeout(t)
