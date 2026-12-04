@@ -361,8 +361,13 @@ export function ingredientsToText(ings: Pick<Ingredient, 'raw' | 'group' | 'quan
   return out.join('\n')
 }
 
+/** An ingredient line without list decoration ("• 2 eggs" -> "2 eggs"). */
+function bare(line: string): string {
+  return line.trim().replace(BULLET_RE, '').trim()
+}
+
 function ingredientLine(i: Pick<Ingredient, 'raw' | 'quantity' | 'unit' | 'name' | 'note'>): string {
-  if (i.raw?.trim()) return i.raw.trim()
+  if (i.raw && bare(i.raw)) return bare(i.raw)
   return [i.quantity ?? '', i.unit ?? '', i.name, i.note ? ', ' + i.note : ''].join(' ').replace(/\s+,/g, ',').replace(/\s+/g, ' ').trim()
 }
 
@@ -370,7 +375,7 @@ function ingredientLine(i: Pick<Ingredient, 'raw' | 'quantity' | 'unit' | 'name'
 export function textToIngredients(text: string, previous: Ingredient[] = []): Ingredient[] {
   const pool = new Map<string, Ingredient[]>()
   for (const p of previous) {
-    const k = p.raw.trim()
+    const k = bare(p.raw ?? '')
     pool.set(k, [...(pool.get(k) ?? []), p])
   }
   const out: Ingredient[] = []
@@ -383,7 +388,7 @@ export function textToIngredients(text: string, previous: Ingredient[] = []): In
       group = h
       continue
     }
-    const clean = line.replace(BULLET_RE, '').trim()
+    const clean = bare(line)
     if (!clean) continue
     const prev = pool.get(clean)?.shift()
     if (prev) {

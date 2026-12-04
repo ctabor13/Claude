@@ -263,6 +263,14 @@ describe('editor text <-> lists', () => {
     expect(dup[0].id).not.toBe(dup[1].id)
   })
 
+  it('hides list bullets from imported lines but keeps their ids', () => {
+    const imported = importFromText(INSTAGRAM_CAPTION).ingredients.map((i, n) => ({ ...i, id: 'i' + n }))
+    const text = ingredientsToText(imported)
+    expect(text.split('\n')[0]).toBe('250g spaghetti')
+    expect(text).not.toMatch(/•/)
+    expect(textToIngredients(text, imported).map((i) => i.id)).toEqual(imported.map((i) => i.id))
+  })
+
   it('round-trips ingredients through text', () => {
     const ings = textToIngredients('2 cups flour\n\nFor the glaze:\n1 cup icing sugar')
     const text = ingredientsToText(ings)

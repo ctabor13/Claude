@@ -430,7 +430,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--atmosphere), var(--bg);
+  background: var(--grain), var(--atmosphere), var(--bg);
   box-shadow: -10px 0 40px rgba(0, 0, 0, 0.45);
   touch-action: pan-y;
 }
@@ -441,7 +441,7 @@
 .stack-bg {
   position: absolute;
   inset: 0;
-  background: var(--atmosphere), var(--bg);
+  background: var(--grain), var(--atmosphere), var(--bg);
 }
 
 /* Menus (sheets of actions / options) */

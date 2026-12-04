@@ -211,7 +211,18 @@ export function Groceries() {
   const scroller = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
   const [compact, setCompact] = useState(false)
-  useMotionValueEvent(scrollY, 'change', (v) => setCompact(v > 64))
+  const barRef = useRef<HTMLDivElement>(null)
+  useMotionValueEvent(scrollY, 'change', (v) => {
+    setCompact(v > 64)
+    // Aisle headers only get a backdrop while pinned, so they never band the atmosphere behind the list.
+    const sc = scroller.current
+    const bar = barRef.current
+    if (!sc || !bar) return
+    const line = bar.getBoundingClientRect().bottom + 0.5
+    sc.querySelectorAll<HTMLElement>('.gro-aisle-head').forEach((h) => {
+      h.classList.toggle('stuck', h.getBoundingClientRect().top <= line)
+    })
+  })
 
   useEffect(() => {
     const t = timers.current
@@ -363,7 +374,7 @@ export function Groceries() {
 
   return (
     <div className="tab-scroll scroll-y gro" ref={scroller} data-tab-scroll="groceries">
-      <div className={`gro-bar ${compact ? 'show' : ''}`}>
+      <div className={`gro-bar ${compact ? 'show' : ''}`} ref={barRef}>
         <span className="display">Shopping list</span>
         {remaining > 0 && <span className="gro-bar-n">{remaining}</span>}
       </div>
