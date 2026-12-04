@@ -172,42 +172,47 @@
   height: var(--vol-h);
   scroll-snap-align: center;
   scroll-snap-stop: normal;
+}
+.arc-vol[data-lifted] {
+  z-index: 2;
+}
+/* The volume's layer: the coverflow transforms this, never .arc-vol (the snap area). */
+.arc-vol-flow {
+  width: 100%;
+  height: 100%;
   transform-origin: 50% 100%;
   /* press: the volume settles onto the shelf (the layer is already on the compositor, so this is free) */
   transition: scale var(--t-fast) var(--ease-out);
 }
-.arc-vol:active {
+.arc-vol-flow:active {
   scale: 0.96;
-}
-.arc-vol[data-dof="0"] {
-  z-index: 2;
-}
-.arc-vol[data-lifted] {
-  z-index: 3;
 }
 /* Reflection and depth of field live inside the volume's layer: painted once, not redrawn per frame. */
 .arc-vol-body {
   width: 100%;
   height: 100%;
   -webkit-box-reflect: below 3px linear-gradient(transparent 62%, rgba(255, 255, 255, var(--a-reflect)));
+  transition: filter 240ms var(--ease-out);
 }
 /*
-  Depth of field: only the nearest neighbours are blurred. Discrete on purpose: the compositor cannot
-  animate a blur (filters that move pixels stay on the main thread), so the bucket changes only when the
-  focus does, and each change is one re-raster of the volumes it touches.
+  Depth of field, at rest: the nearest neighbours soften once the shelf settles (a focus pull), and the
+  whole shelf is sharp while it moves (data-moving, from the first volume that crosses the centre until
+  scrollend). The compositor cannot animate a blur, and each blur change re-rasters a volume, so this
+  keeps that work out of the scroll: one change when motion starts, one when it ends.
 */
-.arc-vol[data-dof="1"] .arc-vol-body {
+.arc-shelf:not([data-moving]) .arc-vol[data-dof="1"] .arc-vol-body {
   filter: blur(0.7px) saturate(0.85);
 }
-.arc-vol[data-dof="2"] .arc-vol-body {
+.arc-shelf:not([data-moving]) .arc-vol[data-dof="2"] .arc-vol-body {
   filter: blur(1.6px) saturate(0.7);
 }
-.arc-vol[data-dof="3"] .arc-vol-body {
-  -webkit-box-reflect: unset;
+.arc-shelf[data-moving] .arc-vol-body {
+  transition: none;
 }
 
 /*
-  Coverflow. Each volume is the subject of its own view timeline on the shelf. Its animation range is
+  Coverflow. Each volume (.arc-vol) is the subject of its own view timeline on the shelf, which drives its
+  layer (.arc-vol-flow). The animation range is
   six volumes wide and centred on "cover 50%" (the volume dead centre), so progress maps linearly to
   d = distance from the centre in volumes: 0% is d = +3 (three to the right), 50% centre, 100% d = -3.
   Keyframes sit at every kink of the curves (d = 0 and the tilt clamp at |d| = 1.583), so linear
@@ -224,11 +229,13 @@
   }
   .arc-vol {
     view-timeline: --vol inline;
+  }
+  .arc-vol-flow {
     animation-name: arc-flow;
   }
-  .arc-vol,
-  .arc-vol[data-dof="0"] .vol-sheen,
-  .arc-vol[data-dof="0"] .vol::before {
+  .arc-vol-flow,
+  .arc-vol[data-focus] .vol-sheen,
+  .arc-vol[data-focus] .vol::before {
     animation-duration: auto;
     animation-timing-function: linear;
     animation-fill-mode: both;
@@ -241,17 +248,17 @@
   .arc-vol .vol-sheen {
     display: none;
   }
-  .arc-vol[data-dof="0"] .vol-sheen {
+  .arc-vol[data-focus] .vol-sheen {
     display: block;
     animation-name: arc-sheen;
   }
-  .arc-vol[data-dof="0"] .vol::before {
+  .arc-vol[data-focus] .vol::before {
     animation-name: arc-rim;
   }
 }
 @supports not (animation-timeline: view()) {
   /* moved by motion values from JS: keep its layer while it lives on the shelf */
-  .arc-vol {
+  .arc-vol-flow {
     will-change: transform, opacity;
   }
 }
@@ -366,7 +373,7 @@
   transform: translateZ(0);
 }
 /* The volume in focus gets an iridescent rim (on the shelf, the coverflow fades it in; see above). */
-.arc-vol[data-dof="0"] .vol::before,
+.arc-vol[data-focus] .vol::before,
 .cb-ed-vol .vol::before,
 .cbs-artifact .vol::before {
   content: '';
@@ -1337,7 +1344,7 @@ button.arc-row-more:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arc-vol[data-dof] .arc-vol-body {
+  .arc-shelf .arc-vol[data-dof] .arc-vol-body {
     filter: none;
   }
 }

@@ -104,6 +104,24 @@ function deleteCookbook(c: Collection) {
   toast({ text: `Deleted “${c.name}”`, icon: 'trash', action: { label: 'Undo', run: undo } })
 }
 
+/**
+ * The release that ends a long press can still produce a click, and by then the menu's scrim covers the
+ * finger, so that click would close the menu it just opened. Swallow it (one click, briefly).
+ */
+function swallowNextClick() {
+  const stop = (e: Event) => {
+    e.stopPropagation()
+    e.preventDefault()
+    done()
+  }
+  const done = () => {
+    clearTimeout(t)
+    window.removeEventListener('click', stop, true)
+  }
+  window.addEventListener('click', stop, true)
+  const t = setTimeout(done, 350)
+}
+
 /** Long-press (and right-click) handlers for a pressable; `consume()` swallows the click that follows a long press. */
 function useLongPress(onLong: () => void, ms = 460) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -135,7 +153,10 @@ function useLongPress(onLong: () => void, ms = 460) {
         const o = origin.current
         if (o && Math.hypot(e.clientX - o.x, e.clientY - o.y) > 10) clear()
       },
-      onPointerUp: clear,
+      onPointerUp: () => {
+        clear()
+        if (fired.current) swallowNextClick()
+      },
       onPointerCancel: clear,
       onPointerLeave: clear,
       onContextMenu: (e: ReactMouseEvent) => {
@@ -310,7 +331,8 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
   const onNewRef = useRef(onNew)
   onNewRef.current = onNew
 
-  // Depth of field: 0 = in focus .. 3 = far, written straight to each volume (no render).
+  // Written straight to the volumes, never through React: data-focus marks the centred volume (its rim
+  // and sheen), data-dof its depth-of-field bucket (0 = in focus .. 3 = far; blur at rest).
   const applyDof = useCallback(() => {
     const kids = ref.current?.children
     if (!kids) return
@@ -319,25 +341,49 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
       const el = kids[i] as HTMLElement
       const b = String(Math.min(3, Math.abs(i - f)))
       if (el.dataset.dof !== b) el.dataset.dof = b
+      el.toggleAttribute('data-focus', i === f)
     }
   }, [])
   // Volumes added or removed shift the buckets.
   useLayoutEffect(applyDof, [applyDof, count])
 
-  // The one scroll listener: passive, and it only does work when the centred volume changes.
+  // The one scroll listener: passive, and it only works when a different volume reaches the centre. Then
+  // it moves the focus marker (two attributes), the caption and the detent haptic. The first change of a
+  // gesture also marks the shelf as moving, which drops the blur (Cookbooks.css); when the scroll ends,
+  // the depth-of-field buckets catch up in one go.
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const onScroll = () => {
-      const i = Math.max(0, Math.min(countRef.current - 1, Math.round(el.scrollLeft / stepRef.current)))
-      if (i === focusRef.current) return
-      focusRef.current = i
+    let idle: ReturnType<typeof setTimeout> | undefined
+    const settle = () => {
+      clearTimeout(idle)
+      if (!el.hasAttribute('data-moving')) return
       applyDof()
+      el.removeAttribute('data-moving')
+    }
+    const hasScrollEnd = 'onscrollend' in window
+    const onScroll = () => {
+      if (!hasScrollEnd && el.hasAttribute('data-moving')) {
+        clearTimeout(idle)
+        idle = setTimeout(settle, 160)
+      }
+      const i = Math.max(0, Math.min(countRef.current - 1, Math.round(el.scrollLeft / stepRef.current)))
+      const prev = focusRef.current
+      if (i === prev) return
+      focusRef.current = i
+      if (!el.hasAttribute('data-moving')) el.setAttribute('data-moving', '')
+      el.children[prev]?.removeAttribute('data-focus')
+      el.children[i]?.setAttribute('data-focus', '')
       onFocusRef.current(i)
       buzz('selection')
     }
     el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
+    if (hasScrollEnd) el.addEventListener('scrollend', settle)
+    return () => {
+      clearTimeout(idle)
+      el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('scrollend', settle)
+    }
   }, [applyDof])
 
   // Glide to a volume that was just created.
@@ -390,8 +436,10 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
 })
 
 /*
-  A volume is one compositor layer: .arc-vol, which the coverflow moves. Everything inside it is painted
-  into that layer once, including the reflection and the depth-of-field blur on .arc-vol-body, so a
+  A volume is one compositor layer: .arc-vol-flow, which the coverflow moves. Its parent .arc-vol is the
+  scroll-snap area and the view-timeline subject, and never transformed: Chromium measures snap areas
+  through transforms, so a tilted volume would snap off centre. Everything inside the layer is painted
+  into it once, including the reflection and the depth-of-field blur on .arc-vol-body, so a
   scroll frame only re-composites a few textured quads. (A composited child would turn the reflection
   and blur into render surfaces redrawn every frame; that is why press, lift and the entry rise are CSS
   on the layer or transient, and the sliding sheen and rim exist only on the volume in focus.)
@@ -410,24 +458,26 @@ const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX
   const flow = useFlow(scrollX, index, step)
   const press = useLongPress(() => onMenu?.(book))
   return (
-    <motion.div className="arc-vol" style={flow.style} data-lifted={lifted || undefined}>
-      <div className="arc-vol-body">
-        <button
-          type="button"
-          className="arc-vol-hit"
-          style={{ '--i': Math.min(index, 6) } as CSSProperties}
-          aria-label={`${book.name}, ${plural(recipes.length, 'recipe')}`}
-          {...(onMenu ? press.handlers : {})}
-          onClick={() => {
-            if (press.consume()) return
-            onOpen(book, index)
-          }}
-        >
-          <VolumeFace book={book} recipes={recipes} label={label} sheen={flow.sheen} sheenX={flow.sheenX} />
-          <span className="vol-lift" style={tint(book.color)} />
-        </button>
-      </div>
-    </motion.div>
+    <div className="arc-vol" data-lifted={lifted || undefined}>
+      <motion.div className="arc-vol-flow" style={flow.style}>
+        <div className="arc-vol-body">
+          <button
+            type="button"
+            className="arc-vol-hit"
+            style={{ '--i': Math.min(index, 6) } as CSSProperties}
+            aria-label={`${book.name}, ${plural(recipes.length, 'recipe')}`}
+            {...(onMenu ? press.handlers : {})}
+            onClick={() => {
+              if (press.consume()) return
+              onOpen(book, index)
+            }}
+          >
+            <VolumeFace book={book} recipes={recipes} label={label} sheen={flow.sheen} sheenX={flow.sheenX} />
+            <span className="vol-lift" style={tint(book.color)} />
+          </button>
+        </div>
+      </motion.div>
+    </div>
   )
 })
 
@@ -439,16 +489,18 @@ const ShelfSlot = memo(function ShelfSlot({ index, step, scrollX, onOpen }: {
 }) {
   const flow = useFlow(scrollX, index, step)
   return (
-    <motion.div className="arc-vol" style={flow.style}>
-      <div className="arc-vol-body">
-        <button type="button" className="arc-vol-hit arc-slot" onClick={() => onOpen(null, index)} aria-label="New cookbook">
-          <span className="arc-slot-plus">
-            <Plus size={24} strokeWidth={2.2} />
-          </span>
-          <span>New volume</span>
-        </button>
-      </div>
-    </motion.div>
+    <div className="arc-vol">
+      <motion.div className="arc-vol-flow" style={flow.style}>
+        <div className="arc-vol-body">
+          <button type="button" className="arc-vol-hit arc-slot" onClick={() => onOpen(null, index)} aria-label="New cookbook">
+            <span className="arc-slot-plus">
+              <Plus size={24} strokeWidth={2.2} />
+            </span>
+            <span>New volume</span>
+          </button>
+        </div>
+      </motion.div>
+    </div>
   )
 })
 
