@@ -1,0 +1,63 @@
+/* ---------- Swipe row (shared with the planner) ---------- */
+.swipe {
+  --swipe-go: var(--basil);
+  --swipe-danger: var(--danger, #e5484d);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.swipe-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 22px;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  transition: background-color 160ms;
+}
+.swipe-bg-r {
+  justify-content: flex-start;
+}
+.swipe-bg-l {
+  justify-content: flex-end;
+}
+.swipe-bg.tone-basil {
+  /* --bg reads well on --basil in both themes (dark green on light, light green on dark) */
+  color: var(--bg);
+  background: color-mix(in srgb, var(--swipe-go) 60%, var(--surface));
+}
+.swipe-bg.tone-basil.armed {
+  background: var(--swipe-go);
+}
+.swipe-bg.tone-danger {
+  background: color-mix(in srgb, var(--swipe-danger) 58%, var(--surface));
+}
+.swipe-bg.tone-danger.armed {
+  background: var(--swipe-danger);
+}
+.swipe-icon,
+.swipe-icon > span {
+  display: grid;
+  place-items: center;
+}
+.swipe-label {
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 140ms, transform 200ms var(--ease-out);
+}
+.swipe-bg-l .swipe-label {
+  transform: translateX(4px);
+}
+.swipe-bg.armed .swipe-label {
+  opacity: 1;
+  transform: none;
+}
+.swipe-fg {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+}

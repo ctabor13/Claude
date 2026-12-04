@@ -19,7 +19,6 @@ import { RecipeImage } from '../components/RecipeImage'
 import { COLLECTION_COLORS, COLLECTION_ICONS, CollectionIcon } from '../components/CollectionIcon'
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
 import { plural, shortMinutes, totalMinutes } from '../lib/format'
-import { dataOf } from '../lib/backup'
 import { buzz } from '../lib/haptics'
 import './Cookbooks.css'
 
@@ -95,36 +94,14 @@ const IDEAS: { name: string; icon: string; color: string }[] = [
 ]
 
 function createCookbook(name: string, color: string, icon: string): string {
-  const st = useData.getState()
-  const top = Math.max(-1, ...Object.values(st.collections).map((c) => c.order))
-  const id = st.addCollection(name, color, icon)
-  // addCollection uses the count as the order, which can collide after a delete: always put new ones last.
-  if (useData.getState().collections[id]?.order !== top + 1) st.updateCollection(id, { order: top + 1 })
-  return id
+  return useData.getState().addCollection(name, color, icon)
 }
 
 /** Deletes a cookbook (its recipes stay) with an Undo toast that restores it and its memberships. */
 function deleteCookbook(c: Collection) {
-  const st = useData.getState()
-  const members = Object.values(st.recipes).filter((r) => r.collectionIds.includes(c.id)).map((r) => r.id)
-  st.deleteCollection(c.id)
+  const undo = useData.getState().deleteCollection(c.id)
   buzz('warning')
-  toast({
-    text: `Deleted “${c.name}”`,
-    icon: 'trash',
-    action: {
-      label: 'Undo',
-      run: () => {
-        const now = useData.getState()
-        const recipes = { ...now.recipes }
-        for (const id of members) {
-          const r = recipes[id]
-          if (r && !r.collectionIds.includes(c.id)) recipes[id] = { ...r, collectionIds: [...r.collectionIds, c.id] }
-        }
-        now.replaceAll({ ...dataOf(now), recipes, collections: { ...now.collections, [c.id]: c } })
-      },
-    },
-  })
+  toast({ text: `Deleted “${c.name}”`, icon: 'trash', action: { label: 'Undo', run: undo } })
 }
 
 /** Long-press (and right-click) handlers for a pressable; `consume()` swallows the click that follows a long press. */

@@ -12,7 +12,7 @@ export const COLLECTION_ICONS: Record<string, LucideIcon> = {
 }
 
 export const COLLECTION_COLORS = [
-  '#ef5130', '#f08a24', '#e7b416', '#5f9e3d', '#1f7a5a', '#2a8fa3', '#3a63c9', '#6b4fc4', '#b4448f', '#d64560', '#7a5c45', '#3d3d3d',
+  '#9d7fff', '#6f8cff', '#4fc3ee', '#3fcfa6', '#9ccc65', '#f2c879', '#f0a35e', '#ff8a7a', '#ff7ab8', '#c879ff', '#8f93b8', '#5d4b9e',
 ]
 
 export function CollectionIcon({ name, size = 20, strokeWidth = 2 }: { name?: string; size?: number; strokeWidth?: number }) {

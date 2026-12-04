@@ -47,7 +47,7 @@ interface Actions {
   // collections
   addCollection(name: string, color: string, icon?: string): ID
   updateCollection(id: ID, patch: Partial<Collection>): void
-  deleteCollection(id: ID): void
+  deleteCollection(id: ID): () => void
   setRecipeCollections(recipeId: ID, ids: ID[]): void
   // plan
   addPlanEntry(date: string, slot: MealSlot, recipeId: ID | null, note?: string | null): ID
@@ -56,7 +56,8 @@ interface Actions {
   // groceries
   addRecipeToGroceries(recipeId: ID, factor?: number, ingredientIds?: ID[]): number
   addPlanToGroceries(fromKey: string, toKey: string): number
-  addGroceryText(text: string): void
+  /** Adds typed lines; a line matching an unchecked item (same name + unit) adds to it. Returns the ids touched. */
+  addGroceryText(text: string): ID[]
   toggleGrocery(id: ID): void
   updateGrocery(id: ID, patch: Partial<GroceryItem>): void
   removeGrocery(id: ID): () => void
@@ -183,7 +184,7 @@ export const useData = create<Store>()((set, get) => {
 
     addCollection(name, color, icon) {
       const id = uid('c')
-      const order = Object.keys(get().collections).length
+      const order = Math.max(-1, ...Object.values(get().collections).map((c) => c.order)) + 1
       commit((s) => ({
         collections: { ...s.collections, [id]: { id, name, color, icon, order, createdAt: Date.now() } },
       }))
@@ -195,6 +196,11 @@ export const useData = create<Store>()((set, get) => {
     },
 
     deleteCollection(id) {
+      const collection = get().collections[id]
+      if (!collection) return () => {}
+      const members = Object.values(get().recipes)
+        .filter((r) => r.collectionIds.includes(id))
+        .map((r) => r.id)
       commit((s) => {
         const collections = { ...s.collections }
         delete collections[id]
@@ -206,6 +212,15 @@ export const useData = create<Store>()((set, get) => {
         }
         return { collections, recipes }
       })
+      return () =>
+        commit((s) => {
+          const recipes = { ...s.recipes }
+          for (const rid of members) {
+            const r = recipes[rid]
+            if (r && !r.collectionIds.includes(id)) recipes[rid] = { ...r, collectionIds: [...r.collectionIds, id] }
+          }
+          return { collections: { ...s.collections, [id]: collection }, recipes }
+        })
     },
 
     setRecipeCollections(recipeId, ids) {
@@ -258,13 +273,28 @@ export const useData = create<Store>()((set, get) => {
     addGroceryText(text) {
       const lines = text.split(/\n|,(?![^(]*\))/).map((l) => l.trim()).filter(Boolean)
       const now = Date.now()
+      const touched: ID[] = []
       commit((s) => {
         const items = [...s.groceries]
         for (const line of lines) {
           const p = parseIngredient(line)
           const name = p.name || line
+          const key = groceryKey(name)
+          const hit = items.findIndex(
+            (g) => !g.checked && groceryKey(g.name) === key && (g.unit ?? null) === (p.unit ?? null),
+          )
+          if (hit !== -1) {
+            const g = items[hit]
+            const quantity =
+              g.quantity != null && p.quantity != null ? g.quantity + p.quantity : (g.quantity ?? p.quantity)
+            items[hit] = { ...g, quantity }
+            touched.push(g.id)
+            continue
+          }
+          const id = uid('g')
+          touched.push(id)
           items.unshift({
-            id: uid('g'),
+            id,
             name,
             quantity: p.quantity,
             unit: p.unit,
@@ -278,6 +308,7 @@ export const useData = create<Store>()((set, get) => {
         }
         return { groceries: items }
       })
+      return touched
     },
 
     toggleGrocery(id) {
@@ -289,21 +320,15 @@ export const useData = create<Store>()((set, get) => {
     },
 
     removeGrocery(id) {
-      const before = get().groceries
-      commit((s) => ({ groceries: s.groceries.filter((g) => g.id !== id) }))
-      return () => commit(() => ({ groceries: before }))
+      return removeGroceriesWhere((g) => g.id === id)
     },
 
     clearCheckedGroceries() {
-      const before = get().groceries
-      commit((s) => ({ groceries: s.groceries.filter((g) => !g.checked) }))
-      return () => commit(() => ({ groceries: before }))
+      return removeGroceriesWhere((g) => g.checked)
     },
 
     clearGroceries() {
-      const before = get().groceries
-      commit(() => ({ groceries: [] }))
-      return () => commit(() => ({ groceries: before }))
+      return removeGroceriesWhere(() => true)
     },
 
     setSettings(patch) {
@@ -318,6 +343,22 @@ export const useData = create<Store>()((set, get) => {
       const seed = buildSeed(get().settings)
       commit(() => seed)
     },
+  }
+
+  /** Removes matching grocery items. The undo puts back only those items, at their old positions,
+   *  so anything ticked or added in the meantime survives. */
+  function removeGroceriesWhere(match: (g: GroceryItem) => boolean): () => void {
+    const before = get().groceries
+    const removed = before.map((g, index) => ({ g, index })).filter(({ g }) => match(g))
+    if (!removed.length) return () => {}
+    const ids = new Set(removed.map(({ g }) => g.id))
+    commit((s) => ({ groceries: s.groceries.filter((g) => !ids.has(g.id)) }))
+    return () =>
+      commit((s) => {
+        const items = s.groceries.filter((g) => !ids.has(g.id))
+        for (const { g, index } of removed) items.splice(Math.min(index, items.length), 0, g)
+        return { groceries: items }
+      })
   }
 
   /** Aggregates new ingredient lines and merges them into the unchecked grocery list. Returns lines touched. */

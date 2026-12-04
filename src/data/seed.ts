@@ -41,7 +41,7 @@ export interface SeedCollection {
 }
 
 export const seedCollections: SeedCollection[] = [
-  { key: 'weeknight', name: 'Weeknight', color: '#ef5130', icon: 'Zap' },
+  { key: 'weeknight', name: 'Weeknight', color: '#f0a35e', icon: 'Zap' },
   { key: 'comfort', name: 'Comfort food', color: '#c9762c', icon: 'Soup' },
   { key: 'meal-prep', name: 'Meal prep', color: '#1f4d36', icon: 'Package' },
   { key: 'sweet', name: 'Sweet things', color: '#e0607e', icon: 'Cake' },

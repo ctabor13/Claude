@@ -516,7 +516,7 @@
   color: var(--ink-3);
   transition: color var(--t-fast);
 }
-.seg button span {
+.seg button span:not(.seg-pill) {
   position: relative;
 }
 .seg button.on {

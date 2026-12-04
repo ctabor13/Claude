@@ -396,7 +396,7 @@ function normCollection(v: unknown, i: number, now: number): Collection | null {
   return compact({
     id: str(v.id) ?? uid('c'),
     name,
-    color: str(v.color) ?? '#ef5130',
+    color: str(v.color) ?? '#9d7fff',
     icon: str(v.icon) ?? undefined,
     order: num(v.order) ?? i,
     createdAt: num(v.createdAt) ?? now,

@@ -87,17 +87,26 @@ jobs:
 
           Direct link: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/latest-apk/Mise.apk
           NOTES
-          # Replace the previous rolling release so the tag moves to this commit.
-          gh release delete latest-apk --yes --cleanup-tag || true
-          for attempt in 1 2 3; do
-            if gh release create latest-apk Mise.apk \
+          # Update the release in place (move the tag, swap the APK) so the download link never goes dead.
+          # Only the very first build creates it.
+          publish() {
+            if gh release view latest-apk >/dev/null 2>&1; then
+              gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/latest-apk" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
+                || echo "::warning::Could not move the latest-apk tag; the APK is still replaced."
+              gh release upload latest-apk Mise.apk --clobber &&
+                gh release edit latest-apk --prerelease --title "Mise (latest build)" --notes-file notes.md
+            else
+              gh release create latest-apk Mise.apk \
                 --prerelease \
                 --target "$GITHUB_SHA" \
                 --title "Mise (latest build)" \
-                --notes-file notes.md; then
-              exit 0
+                --notes-file notes.md
             fi
-            echo "Release create failed (attempt $attempt), retrying..."
-            sleep 5
+          }
+          for attempt in 1 2 3 4; do
+            if publish; then exit 0; fi
+            echo "Publishing failed (attempt $attempt), retrying..."
+            sleep $((attempt * 10))
           done
+          echo "::error title=Release::Could not publish the latest-apk release. The APK is still attached to this run as the mise-debug-apk artifact."
           exit 1

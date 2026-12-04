@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-const BRAND_BG = '#f5f3f0' // --bg (light) from src/styles/tokens.css
+const BRAND_BG = '#0b0a12' // --bg (dark, the default theme) from src/styles/tokens.css
 
 // Relative base so the same build runs from file://, Capacitor, a sub-path, or the preview host.
 export default defineConfig({

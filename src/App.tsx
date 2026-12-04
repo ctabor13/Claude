@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useData } from './store/data'
 import { useNav, type StackItem, type Tab } from './store/nav'
@@ -50,33 +50,38 @@ export default function App() {
   if (!ready) return <div className="app" />
 
   return (
-    <div className="app">
-      <main className="tabs">
-        {TAB_ORDER.filter((t) => visited.has(t)).map((t) => (
-          <motion.section
-            key={t}
-            className="tab-pane"
-            initial={false}
-            animate={t === tab ? { opacity: 1, x: 0, scale: 1 } : { opacity: 0, x: dir * -24, scale: 0.995 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 42 }}
-            style={{ pointerEvents: t === tab ? 'auto' : 'none', zIndex: t === tab ? 1 : 0 }}
-            aria-hidden={t !== tab}
-            inert={t !== tab}
-          >
-            {TAB_SCREENS[t]()}
-          </motion.section>
-        ))}
-      </main>
-      <TabBar />
-      <TimerDock />
-      <AnimatePresence>
-        {stack.map((item, i) => (
-          <Screen key={item.key} item={item} z={40 + i * 2} />
-        ))}
-      </AnimatePresence>
-      <AddSheet />
-      <Toaster />
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="app">
+        <main className="tabs">
+          {TAB_ORDER.filter((t) => visited.has(t)).map((t) => (
+            <motion.section
+              key={t}
+              className="tab-pane"
+              initial={false}
+              animate={t === tab ? { opacity: 1, x: 0, scale: 1 } : { opacity: 0, x: dir * -24, scale: 0.995 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 42 }}
+              style={{
+                pointerEvents: t === tab ? 'auto' : 'none',
+                zIndex: t === tab ? 1 : 0,
+              }}
+              aria-hidden={t !== tab}
+              inert={t !== tab}
+            >
+              {TAB_SCREENS[t]()}
+            </motion.section>
+          ))}
+        </main>
+        <TabBar />
+        <TimerDock />
+        <AnimatePresence>
+          {stack.map((item, i) => (
+            <Screen key={item.key} item={item} z={40 + i * 2} />
+          ))}
+        </AnimatePresence>
+        <AddSheet />
+        <Toaster />
+      </div>
+    </MotionConfig>
   )
 }
 
@@ -121,7 +126,7 @@ function useTheme(theme: 'system' | 'light' | 'dark') {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      const bg = dark ? '#100e0c' : '#f5f3f0'
+      const bg = dark ? '#0b0a12' : '#f4f2fa'
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
       setStatusBar(dark ? 'dark' : 'light', bg)
     }

@@ -140,7 +140,6 @@
 }
 .tdock-head h3 {
   font-family: var(--font-display);
-  font-variation-settings: 'SOFT' 100;
   font-size: 21px;
   font-weight: 620;
   letter-spacing: -0.01em;
