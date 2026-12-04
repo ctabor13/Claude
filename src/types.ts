@@ -1,0 +1,168 @@
+// Core data model for Mise. Every module (parser, store, UI) speaks these types.
+
+export type ID = string
+
+/** One ingredient line of a recipe, parsed into parts. */
+export interface Ingredient {
+  id: ID
+  /** Original text exactly as written, e.g. "2 1/2 cups all-purpose flour, sifted". */
+  raw: string
+  /** Numeric amount, e.g. 2.5. null when the line has no amount ("salt to taste"). */
+  quantity: number | null
+  /** Upper bound for ranges like "2-3 cloves". */
+  quantityMax?: number | null
+  /** Canonical unit key (see lib/parse/units.ts), e.g. "cup", "tbsp", "g". null when unitless ("3 eggs"). */
+  unit: string | null
+  /** The ingredient itself, e.g. "all-purpose flour". */
+  name: string
+  /** Prep note, e.g. "sifted", "finely chopped". */
+  note?: string | null
+  /** Section heading this line sits under, e.g. "For the sauce". */
+  group?: string | null
+  optional?: boolean
+}
+
+export interface Step {
+  id: ID
+  text: string
+  /** Section heading, e.g. "Make the dough". */
+  group?: string | null
+}
+
+/** Per-serving nutrition. Mass in grams, sodium in milligrams. */
+export interface Nutrition {
+  calories?: number
+  protein?: number
+  carbs?: number
+  fat?: number
+  fiber?: number
+  sugar?: number
+  sodium?: number
+}
+
+export type Course =
+  | 'breakfast'
+  | 'lunch'
+  | 'dinner'
+  | 'dessert'
+  | 'snack'
+  | 'side'
+  | 'drink'
+
+export interface Recipe {
+  id: ID
+  title: string
+  description?: string
+  /**
+   * Cover image. One of:
+   *  - "cover:<key>"  a bundled illustration (src/data/covers.ts)
+   *  - "img:<id>"     a user photo stored in IndexedDB (lib/images.ts)
+   *  - "data:..." / "https://..." a direct URL
+   */
+  image?: string | null
+  /** Dominant colour of the cover, used for placeholders and transitions. */
+  imageColor?: string
+  sourceUrl?: string | null
+  /** Human name of the source: "Serious Eats", "@grandmaskitchen", "Mom". */
+  sourceName?: string | null
+  author?: string | null
+  servings: number
+  /** What a serving is called: "servings", "cookies", "slices". */
+  servingsLabel?: string
+  prepMinutes?: number | null
+  cookMinutes?: number | null
+  totalMinutes?: number | null
+  ingredients: Ingredient[]
+  steps: Step[]
+  /** Free-form lowercase tags: "vegetarian", "weeknight", "one-pot". */
+  tags: string[]
+  cuisine?: string | null
+  course?: Course | null
+  collectionIds: ID[]
+  favorite: boolean
+  /** 0 to 5, null when unrated. */
+  rating?: number | null
+  notes?: string
+  nutrition?: Nutrition | null
+  timesCooked: number
+  lastCookedAt?: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Collection {
+  id: ID
+  name: string
+  /** Hex colour for the collection's chip and cover tint. */
+  color: string
+  /** lucide-react icon name, e.g. "Soup", "Cake". */
+  icon?: string
+  order: number
+  createdAt: number
+}
+
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack'
+
+export interface PlanEntry {
+  id: ID
+  /** Local calendar date, "YYYY-MM-DD". */
+  date: string
+  slot: MealSlot
+  /** The planned recipe, or null for a free-text meal ("Leftovers", "Pizza night out"). */
+  recipeId: ID | null
+  note?: string | null
+  /** Servings to cook; defaults to the recipe's own servings. */
+  servings?: number | null
+  order: number
+}
+
+export type AisleKey =
+  | 'produce'
+  | 'meat'
+  | 'seafood'
+  | 'dairy'
+  | 'bakery'
+  | 'pantry'
+  | 'spices'
+  | 'canned'
+  | 'condiments'
+  | 'frozen'
+  | 'beverages'
+  | 'household'
+  | 'other'
+
+export interface GrocerySource {
+  recipeId: ID
+  title: string
+}
+
+export interface GroceryItem {
+  id: ID
+  /** Display name, e.g. "yellow onions". */
+  name: string
+  quantity: number | null
+  unit: string | null
+  aisle: AisleKey
+  checked: boolean
+  /** Recipes that contributed to this line. Empty for manual items. */
+  sources: GrocerySource[]
+  manual: boolean
+  order: number
+  createdAt: number
+}
+
+export type UnitSystem = 'original' | 'us' | 'metric'
+
+export interface Settings {
+  theme: 'system' | 'light' | 'dark'
+  units: UnitSystem
+  haptics: boolean
+  /** Keep the screen on in cook mode. */
+  keepAwake: boolean
+  /** Optional Anthropic API key for AI import. Stored only on this device. */
+  aiKey?: string
+  /** Optional CORS proxy prefix for importing from links in the browser build. */
+  corsProxy?: string
+  /** Days shown in the planner start on this weekday (0 = Sunday, 1 = Monday). */
+  weekStart: 0 | 1
+}

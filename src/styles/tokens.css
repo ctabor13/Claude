@@ -1,0 +1,97 @@
+/*
+  VOICE   warm, appetising, quick. A kitchen tool that feels like a good cookbook.
+  IDEA    the recipe card box: cards you flip through, pull out, and pin to the fridge.
+  PICTURE food covers fill each card edge to edge; everything else stays quiet around them.
+  COLOUR  white plates, paprika red as the one brand colour, basil green support, saffron for stars.
+  TYPE    Fraunces (soft, cookbook titles) + Plus Jakarta Sans (fast, legible UI).
+*/
+
+:root {
+  color-scheme: light;
+
+  /* Brand */
+  --paprika: #ef5130;
+  --paprika-deep: #c93a1d;
+  --paprika-soft: #fde6df;
+  --basil: #1f4d36;
+  --basil-soft: #e1efe6;
+  --saffron: #ffb81f;
+
+  /* Surfaces */
+  --bg: #f5f3f0;
+  --surface: #ffffff;
+  --surface-2: #efebe6;
+  --surface-3: #e5e0d9;
+  --scrim: rgba(20, 16, 12, 0.45);
+
+  /* Ink */
+  --ink: #1b1714;
+  --ink-2: #5d554d;
+  --ink-3: #958b80;
+  --line: rgba(27, 23, 20, 0.09);
+  --on-accent: #ffffff;
+
+  --accent: var(--paprika);
+  --accent-ink: var(--paprika-deep);
+  --accent-soft: var(--paprika-soft);
+
+  /* Type */
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-ui: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xs: 12.5px;
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 28px;
+  --fs-2xl: 36px;
+
+  /* Shape */
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 30px;
+  --r-pill: 999px;
+
+  /* Depth */
+  --shadow-1: 0 1px 2px rgba(40, 25, 10, 0.06), 0 2px 8px rgba(40, 25, 10, 0.05);
+  --shadow-2: 0 4px 14px rgba(40, 25, 10, 0.1), 0 1px 3px rgba(40, 25, 10, 0.08);
+  --shadow-3: 0 18px 50px rgba(40, 25, 10, 0.22), 0 4px 12px rgba(40, 25, 10, 0.1);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --t-fast: 140ms;
+  --t-med: 260ms;
+
+  /* Layout */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar-h: 68px;
+  --pad: 18px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paprika: #ff6a48;
+  --paprika-deep: #ff8a6e;
+  --paprika-soft: #3a1d15;
+  --basil: #7fc79c;
+  --basil-soft: #16281e;
+  --saffron: #ffc443;
+
+  --bg: #100e0c;
+  --surface: #1b1815;
+  --surface-2: #25211d;
+  --surface-3: #312c27;
+  --scrim: rgba(0, 0, 0, 0.6);
+
+  --ink: #f6f0e9;
+  --ink-2: #b9afa4;
+  --ink-3: #7d746a;
+  --line: rgba(246, 240, 233, 0.09);
+  --on-accent: #1b0d08;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
