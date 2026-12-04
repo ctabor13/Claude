@@ -35,8 +35,9 @@ export function AddToPlanSheet({ open, onClose, recipe, servings }: { open: bool
     if (servings && servings !== recipe.servings) updatePlanEntry(id, { servings })
     buzz('success')
     onClose()
-    const when = relativeDay(toKey(d)) ?? fmtWeekdayLong(d)
-    toast({ text: `Planned for ${when.toLowerCase() === 'today' ? 'today' : when}, ${slot}`, icon: 'calendar' })
+    const rel = relativeDay(toKey(d))
+    const when = rel ? rel.toLowerCase() : fmtWeekdayLong(d)
+    toast({ text: `Planned for ${when}, ${slot}`, icon: 'calendar' })
   }
 
   return (

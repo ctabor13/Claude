@@ -101,6 +101,33 @@ describe('platform (web)', () => {
     expect(got).toHaveLength(1)
   })
 
+  it('holds one screen wake lock even when requests overlap, and releases it', async () => {
+    const p = await freshPlatform()
+    const held = new Set<{ released: boolean }>()
+    const request = vi.fn(async () => {
+      await tick()
+      const lock = Object.assign(new EventTarget(), {
+        released: false,
+        release: async () => {
+          lock.released = true
+          held.delete(lock)
+        },
+      })
+      held.add(lock)
+      return lock
+    })
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+    // React StrictMode runs an effect, its cleanup and the effect again before the first request lands.
+    void p.keepAwake(true)
+    void p.keepAwake(false)
+    await p.keepAwake(true)
+    await settle()
+    expect(held.size).toBe(1)
+    await p.keepAwake(false)
+    expect(held.size).toBe(0)
+    delete (navigator as { wakeLock?: unknown }).wakeLock
+  })
+
   it('no-ops the native-only helpers', async () => {
     const p = await freshPlatform()
     const off = p.onBackButton(() => true)

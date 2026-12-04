@@ -186,7 +186,7 @@ export function Groceries() {
       text:
         fresh.length === 1
           ? `Added ${fresh[0].name} to ${aisleLabel(fresh[0].aisle)}`
-          : `Added ${fresh.length} items`,
+          : `Added ${plural(fresh.length, 'item')}`,
     })
   }
 

@@ -13,6 +13,7 @@ import { RecipeImage } from '../components/RecipeImage'
 import { COLLECTION_COLORS } from '../components/CollectionIcon'
 import { pushBack } from '../lib/back'
 import { buzz } from '../lib/haptics'
+import { noteSuffix, plural } from '../lib/format'
 import { deleteImage, storeImage } from '../lib/images'
 import { findTimers, formatIngredient, type ParsedRecipe } from '../lib/parse'
 import { draftToRecipe, ingredientsToText, stepsToText, textToIngredients, textToSteps } from '../lib/importRecipe'
@@ -535,7 +536,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
           <section className="ed-section ed-pad">
             <div className="ed-section-head">
               <h2 className="display">Method</h2>
-              {parsedSteps.length > 0 && <span className="faint ed-count">{parsedSteps.length} steps</span>}
+              {parsedSteps.length > 0 && <span className="faint ed-count">{plural(parsedSteps.length, 'step')}</span>}
             </div>
             <p className="ed-hint faint">One step per line. Numbers are added for you. Times like “10 minutes” become timers.</p>
             <AutoTextarea
@@ -925,7 +926,7 @@ function IngredientPreview({ items }: { items: Ingredient[] }) {
         </span>
         <span className="ed-pv-name">
           {f.name || <span className="faint">{ing.raw}</span>}
-          {f.note ? <span className="faint">, {f.note}</span> : null}
+          {f.note ? <span className="faint">{noteSuffix(f.note)}</span> : null}
           {ing.optional ? <span className="faint"> (optional)</span> : null}
         </span>
       </li>,

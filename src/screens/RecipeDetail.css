@@ -173,6 +173,10 @@
   gap: 10px;
   margin-top: 12px;
 }
+/* no times or calories to show: the actions take the stats' place */
+.d-head + .d-actions {
+  margin-top: 20px;
+}
 .d-action {
   position: relative;
   display: grid;
@@ -412,6 +416,9 @@
 
 .d-notes {
   min-height: 96px;
+  /* grows with the note, so a long one is read in full */
+  field-sizing: content;
+  resize: none;
 }
 
 .nutri {

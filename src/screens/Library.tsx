@@ -1,8 +1,8 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react'
-import { ArrowDownUp, LayoutGrid, Rows3, Search, Settings2, X } from 'lucide-react'
+import { ArrowDownUp, ChefHat, Heart, LayoutGrid, Plus, Rows3, Search, Settings2, X } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useData } from '../store/data'
-import { nav } from '../store/nav'
+import { nav, useNav } from '../store/nav'
 import { RecipeCard, useCardEnter } from '../components/RecipeCard'
 import { RecipeImage } from '../components/RecipeImage'
 import { Sheet } from '../components/Sheet'
@@ -137,11 +137,15 @@ export function Library() {
         <section>
           <div className="section-title">
             <h2>Tonight</h2>
-            <button type="button" className="link" onClick={() => nav.push({ name: 'cook', id: tonight.recipe.id })}>
+            <button
+              type="button"
+              className="link"
+              onClick={() => nav.push({ name: 'cook', id: tonight.recipe.id, servings: tonight.entry.servings ?? undefined })}
+            >
               Start cooking
             </button>
           </div>
-          <TonightCard id={tonight.recipe.id} slot={tonight.entry.slot} />
+          <TonightCard id={tonight.recipe.id} slot={tonight.entry.slot} servings={tonight.entry.servings} />
         </section>
       )}
 
@@ -185,13 +189,7 @@ export function Library() {
         </div>
 
         {results.length === 0 ? (
-          <div className="empty">
-            <div className="art">
-              <Search size={36} />
-            </div>
-            <h3>Nothing matches yet</h3>
-            <p>Try another word, or tap + to add a recipe.</p>
-          </div>
+          <EmptyResults none={all.length === 0} query={q.trim()} filter={filter} onClear={() => { setQuery(''); setFilter({ kind: 'all' }) }} />
         ) : view === 'grid' ? (
           <div className="lib-grid">
             {results.map((r, i) => (
@@ -230,6 +228,48 @@ export function Library() {
   )
 }
 
+/** What an empty list says depends on why it's empty: no recipes at all, a search, or a filter. */
+function EmptyResults({ none, query, filter, onClear }: { none: boolean; query: string; filter: Filter; onClear: () => void }) {
+  if (none) {
+    return (
+      <div className="empty">
+        <div className="art">
+          <ChefHat size={36} />
+        </div>
+        <h3>Your recipe box is empty</h3>
+        <p>Save one from a link, paste a caption, or write down a family favourite.</p>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            buzz('medium')
+            useNav.getState().setAddOpen(true)
+          }}
+        >
+          <Plus size={18} strokeWidth={2.6} /> Add a recipe
+        </button>
+      </div>
+    )
+  }
+  const [icon, title, body] = query
+    ? [<Search size={36} key="i" />, `Nothing matches “${query}”`, 'Try another word: a dish, an ingredient or a tag.']
+    : filter.kind === 'fav'
+      ? [<Heart size={36} key="i" />, 'No favourites yet', 'Tap the heart on a recipe to keep it here.']
+      : [<Search size={36} key="i" />, 'Nothing here yet', 'No recipes fit this filter.']
+  return (
+    <div className="empty">
+      <div className="art">{icon}</div>
+      <h3>{title}</h3>
+      <p>{body}</p>
+      {(query || filter.kind !== 'all') && (
+        <button type="button" className="btn btn-soft" onClick={onClear}>
+          Show all recipes
+        </button>
+      )}
+    </div>
+  )
+}
+
 function filterTitle(f: Filter, collections: Record<string, { name: string }>) {
   switch (f.kind) {
     case 'fav':
@@ -245,7 +285,7 @@ function filterTitle(f: Filter, collections: Record<string, { name: string }>) {
   }
 }
 
-function TonightCard({ id, slot }: { id: string; slot: string }) {
+function TonightCard({ id, slot, servings }: { id: string; slot: string; servings?: number | null }) {
   const r = useData((s) => s.recipes[id])
   if (!r) return null
   const t = shortMinutes(totalMinutes(r))
@@ -257,7 +297,7 @@ function TonightCard({ id, slot }: { id: string; slot: string }) {
         whileTap={{ scale: 0.97 }}
         onClick={() => {
           buzz('light')
-          nav.openRecipe(r.id, 'tonight')
+          nav.openRecipe(r.id, 'tonight', servings)
         }}
       >
         <motion.div layoutId={`img-tonight-${r.id}`} data-origin={`img-tonight-${r.id}`} className="tonight-img" style={{ borderRadius: 20 }} transition={spring.morph}>

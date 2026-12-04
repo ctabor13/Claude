@@ -450,6 +450,10 @@ p {
   text-align: center;
   color: var(--ink-2);
 }
+/* an action under the message sits a little apart from it */
+.empty .btn {
+  margin-top: 8px;
+}
 .empty h3 {
   font-family: var(--font-display);
   font-size: 20px;

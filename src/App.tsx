@@ -133,12 +133,12 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
   switch (r.name) {
     case 'recipe':
       kind = r.origin ? 'morph' : 'slide'
-      body = <RecipeDetail id={r.id} origin={r.origin} />
+      body = <RecipeDetail id={r.id} origin={r.origin} servings={r.servings} />
       break
     case 'cook':
       kind = 'up'
       swipe = false
-      body = <CookMode id={r.id} servings={r.servings} />
+      body = <CookMode id={r.id} servings={r.servings} system={r.system} />
       break
     case 'edit':
       kind = 'up'

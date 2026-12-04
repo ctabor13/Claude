@@ -6,7 +6,8 @@
   flex: none;
   color: var(--saffron);
 }
-.tring svg {
+/* the ring itself (direct child), not the icon inside it */
+.tring > svg {
   position: absolute;
   inset: 0;
 }

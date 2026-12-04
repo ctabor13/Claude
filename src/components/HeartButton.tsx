@@ -35,11 +35,11 @@ export function HeartButton({ on, onToggle, size = 22, className = 'icon-btn', l
         onToggle()
       }}
     >
-      <span key={taps} className={taps ? (on ? 'heart-icon heart-pop' : 'heart-icon heart-unpop') : 'heart-icon'}>
+      <span key={`icon-${taps}`} className={taps ? (on ? 'heart-icon heart-pop' : 'heart-icon heart-unpop') : 'heart-icon'}>
         <Heart size={size} strokeWidth={2.2} fill={on ? 'var(--heart)' : 'transparent'} color={on ? 'var(--heart)' : 'currentColor'} />
       </span>
       {burst > 0 && (
-        <span key={burst} className="heart-burst" aria-hidden>
+        <span key={`burst-${burst}`} className="heart-burst" aria-hidden>
           {BITS.map((a, i) => (
             <i
               key={i}

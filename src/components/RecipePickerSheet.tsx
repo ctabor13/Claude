@@ -8,6 +8,7 @@ import { RecipeImage } from './RecipeImage'
 import { searchRecipes } from '../lib/search'
 import { shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
+import { useBackHandler } from '../lib/back'
 import './RecipePickerSheet.css'
 
 export const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
@@ -75,6 +76,8 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
   const [touched, setTouched] = useState(!!defaultSlot)
   const [mode, setMode] = useState<'recipes' | 'note'>('recipes')
   const [note, setNote] = useState('')
+  // Android back / browser back steps out of the note form before closing the sheet.
+  useBackHandler(mode === 'note', () => setMode('recipes'))
 
   const all = useMemo(() => Object.values(recipesMap), [recipesMap])
   const results = useMemo(() => {
@@ -112,7 +115,7 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${all.length} recipes`}
+                placeholder={all.length === 1 ? 'Search 1 recipe' : `Search ${all.length} recipes`}
                 enterKeyHint="search"
                 type="search"
                 aria-label="Search recipes"

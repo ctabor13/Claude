@@ -21,6 +21,20 @@ describe('groceries', () => {
     expect(st().groceries.find((g) => g.id === a)?.quantity).toBe(3)
   })
 
+  it('keeps a merged count in the right number', () => {
+    st().addGroceryText('1 lemon')
+    st().addGroceryText('1 lemon')
+    expect(st().groceries.map((g) => [g.name, g.quantity])).toEqual([['lemons', 2]])
+    useData.setState({
+      recipes: {
+        r: { id: 'r', title: 'Tart', ingredients: [{ id: 'i', raw: '1 egg', name: 'egg', quantity: 1, unit: null }] } as never,
+      },
+    })
+    st().addRecipeToGroceries('r')
+    st().addRecipeToGroceries('r')
+    expect(st().groceries.find((g) => g.name.startsWith('egg'))).toMatchObject({ name: 'eggs', quantity: 2 })
+  })
+
   it('does not merge into a checked item', () => {
     const [a] = st().addGroceryText('2 lemons')
     st().toggleGrocery(a)

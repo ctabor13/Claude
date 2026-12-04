@@ -1,14 +1,21 @@
 // Navigation: a tab root plus a stack of pushed screens. Screens animate in/out; every push registers a back entry.
 import { create } from 'zustand'
-import type { ID } from '../types'
+import type { ID, UnitSystem } from '../types'
 import type { ParsedRecipe } from '../lib/parse'
 import { uid } from '../lib/id'
 
 export type Tab = 'recipes' | 'cookbooks' | 'plan' | 'groceries'
 
 export type Route =
-  | { name: 'recipe'; id: ID; /** layoutId prefix of the element that opened it, for the shared-element morph */ origin?: string }
-  | { name: 'cook'; id: ID; servings?: number }
+  | {
+      name: 'recipe'
+      id: ID
+      /** layoutId prefix of the element that opened it, for the shared-element morph */
+      origin?: string
+      /** servings to open at (a planned meal's), instead of the recipe's own */
+      servings?: number
+    }
+  | { name: 'cook'; id: ID; servings?: number; /** units chosen on the recipe page */ system?: UnitSystem }
   | { name: 'edit'; id?: ID; draft?: ParsedRecipe }
   | { name: 'collection'; id: ID | 'favorites' | 'all' }
   | { name: 'settings' }
@@ -62,6 +69,7 @@ export const useNav = create<Nav>()((set) => ({
 export const nav = {
   push: (r: Route) => useNav.getState().push(r),
   pop: () => useNav.getState().pop(),
-  openRecipe: (id: ID, origin?: string) => useNav.getState().push({ name: 'recipe', id, origin }),
+  openRecipe: (id: ID, origin?: string, servings?: number | null) =>
+    useNav.getState().push({ name: 'recipe', id, origin, servings: servings || undefined }),
   replaceTop: (r: Route) => useNav.getState().replaceTop(r),
 }

@@ -11,7 +11,7 @@ import { RecipePickerSheet, SLOT_LABELS } from '../components/RecipePickerSheet'
 import { SwipeRow } from '../components/SwipeRow'
 import { addDays, fmtMonthDay, fmtRange, fmtWeekday, fmtWeekdayLong, fromKey, relativeDay, startOfWeek, toKey, todayKey, weekDays } from '../lib/dates'
 import { plural, shortMinutes, totalMinutes } from '../lib/format'
-import { groceryKey } from '../lib/parse'
+import { aggregateGroceries } from '../lib/parse'
 import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import './Plan.css'
@@ -81,14 +81,15 @@ export function Plan() {
     const entries = plan
       .filter((p) => p.date >= from && p.date <= last && p.recipeId && recipes[p.recipeId])
       .sort((a, b) => a.date.localeCompare(b.date) || SLOT_RANK[a.slot] - SLOT_RANK[b.slot])
-    const names = new Set<string>()
+    // Counted the way the list will be built (merged, water skipped), so the card and the list agree.
+    const inputs: Parameters<typeof aggregateGroceries>[0] = []
     const thumbs: Recipe[] = []
     for (const p of entries) {
       const r = recipes[p.recipeId!]
-      for (const i of r.ingredients) names.add(groceryKey(i.name))
+      for (const ingredient of r.ingredients) inputs.push({ ingredient, factor: 1, recipeId: r.id, title: r.title })
       if (!thumbs.includes(r)) thumbs.push(r)
     }
-    return { from, meals: entries.length, ingredients: names.size, thumbs: thumbs.slice(0, 3) }
+    return { from, meals: entries.length, ingredients: aggregateGroceries(inputs).length, thumbs: thumbs.slice(0, 3) }
   }, [plan, recipes, first, last, today])
 
   useEffect(() => setShopped(false), [offset, shop.meals])
@@ -629,7 +630,7 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
               whileTap={{ scale: 0.98 }}
               onClick={() => {
                 buzz('light')
-                nav.openRecipe(recipe.id, `plan-${entry.id}`)
+                nav.openRecipe(recipe.id, `plan-${entry.id}`, entry.servings)
               }}
             >
               <motion.div layoutId={`img-plan-${entry.id}-${recipe.id}`} data-origin={`img-plan-${entry.id}-${recipe.id}`} className="plan-meal-img" style={{ borderRadius: 13 }} transition={spring.morph}>

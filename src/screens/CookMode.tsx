@@ -17,6 +17,7 @@ import { StepText } from './RecipeDetail'
 import { formatIngredient, ingredientsInStep } from '../lib/parse'
 import { keepAwake, setStatusBar } from '../lib/platform'
 import { buzz } from '../lib/haptics'
+import { noteSuffix } from '../lib/format'
 import './CookMode.css'
 
 /** Status-bar colour while cook mode is open (matches the violet-black ground). */
@@ -29,7 +30,7 @@ const memory = new Map<string, { step: number; checked: string[] }>()
 /** The swipe hint nudge plays once per session. */
 let hinted = false
 
-export function CookMode({ id, servings }: { id: string; servings?: number }) {
+export function CookMode({ id, servings, system }: { id: string; servings?: number; system?: UnitSystem }) {
   const recipe = useData((s) => s.recipes[id])
   // Keep the last known recipe while the screen animates out (e.g. after a delete elsewhere).
   const last = useRef(recipe)
@@ -38,7 +39,7 @@ export function CookMode({ id, servings }: { id: string; servings?: number }) {
   useCookChrome()
   if (!r) return <div className="cook cook-theme" />
   if (r.steps.length === 0) return <NoSteps r={r} />
-  return <Cook r={r} servings={servings} />
+  return <Cook r={r} servings={servings} system={system} />
 }
 
 /** Screen stays on (if enabled) and the system bars go dark while cook mode is open. */
@@ -60,8 +61,10 @@ function useCookChrome() {
   }, [])
 }
 
-function Cook({ r, servings }: { r: Recipe; servings?: number }) {
-  const units = useData((s) => s.settings.units)
+function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: UnitSystem }) {
+  const defaultUnits = useData((s) => s.settings.units)
+  // The units picked on the recipe page carry over, like its servings.
+  const units = system ?? defaultUnits
   const reduce = useReducedMotion()
   const n = r.steps.length
   const pages = n + 1 // steps + the finale
@@ -496,7 +499,7 @@ function UsedRow({ ing, factor, system }: { ing: Ingredient; factor: number; sys
       </span>
       <span className="cook-use-name">
         {f.name}
-        {f.note ? <span className="cook-faint">, {f.note}</span> : null}
+        {f.note ? <span className="cook-faint">{noteSuffix(f.note)}</span> : null}
       </span>
     </li>
   )
@@ -825,7 +828,7 @@ function SheetRow({ ing, factor, system, on, onToggle }: { ing: Ingredient; fact
         </span>
         <span className="cook-ing-name">
           {f.name}
-          {f.note ? <span className="cook-faint">, {f.note}</span> : null}
+          {f.note ? <span className="cook-faint">{noteSuffix(f.note)}</span> : null}
           {ing.optional ? <span className="cook-faint"> (optional)</span> : null}
         </span>
       </button>

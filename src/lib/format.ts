@@ -30,3 +30,9 @@ export function hostname(url?: string | null): string | null {
 export function plural(n: number, one: string, many = one + 's') {
   return `${n} ${n === 1 ? one : many}`
 }
+
+/** An ingredient's prep note as it follows the name: ", finely chopped", or " (280 g)" for an aside. */
+export function noteSuffix(note?: string | null): string {
+  if (!note) return ''
+  return /^[(\[]/.test(note) ? ' ' + note : ', ' + note
+}

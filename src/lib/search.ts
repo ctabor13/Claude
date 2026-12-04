@@ -10,7 +10,11 @@ function norm(s: string) {
 
 /** Every word of the query must appear somewhere; title hits rank highest. */
 export function searchRecipes(recipes: Recipe[], query: string): Recipe[] {
-  const words = norm(query).split(/\s+/).filter(Boolean)
+  // "#vegan" finds the tag "vegan" (tags are shown with a # everywhere)
+  const words = norm(query)
+    .split(/\s+/)
+    .map((w) => w.replace(/^#+/, ''))
+    .filter(Boolean)
   if (!words.length) return recipes
   const scored: [Recipe, number][] = []
   for (const r of recipes) {

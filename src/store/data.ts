@@ -13,6 +13,7 @@ import type {
 import { uid } from '../lib/id'
 import { debouncedSaver, load } from '../lib/persist'
 import { aggregateGroceries, aisleFor, groceryKey, parseIngredient } from '../lib/parse'
+import { setPhrasePlural } from '../lib/parse/util'
 import { buildSeed } from '../data/load'
 import { deleteImage } from '../lib/images'
 
@@ -291,7 +292,7 @@ export const useData = create<Store>()((set, get) => {
             const g = items[hit]
             const quantity =
               g.quantity != null && p.quantity != null ? g.quantity + p.quantity : (g.quantity ?? p.quantity)
-            items[hit] = { ...g, quantity }
+            items[hit] = { ...g, quantity, name: countName(g.name, g.unit, quantity) }
             touched.push(g.id)
             continue
           }
@@ -381,6 +382,7 @@ export const useData = create<Store>()((set, get) => {
         if (hit) {
           if (hit.quantity != null && d.quantity != null) hit.quantity += d.quantity
           else hit.quantity = hit.quantity ?? d.quantity
+          hit.name = countName(hit.name, hit.unit, hit.quantity)
           for (const src of d.sources) {
             if (!hit.sources.some((x) => x.recipeId === src.recipeId)) hit.sources = [...hit.sources, src]
           }
@@ -394,5 +396,10 @@ export const useData = create<Store>()((set, get) => {
     return touched
   }
 })
+
+/** A counted item with no unit reads with the right number after a merge: "1 lemon" + "1 lemon" -> "2 lemons". */
+function countName(name: string, unit: string | null | undefined, quantity: number | null | undefined): string {
+  return unit == null && quantity != null ? setPhrasePlural(name, quantity > 1) : name
+}
 
 export const recipeList = (s: Data) => Object.values(s.recipes)

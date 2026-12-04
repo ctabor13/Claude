@@ -3,7 +3,7 @@ import {
   ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, ExternalLink, Flame, Minus, MoreHorizontal,
   Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users,
 } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Ingredient, Recipe, UnitSystem } from '../types'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
@@ -16,7 +16,7 @@ import { OnDemand, Sheet } from '../components/Sheet'
 import { AddToPlanSheet } from '../components/AddToPlanSheet'
 import { CookbookPickerSheet } from '../components/CookbookPickerSheet'
 import { findTimers, formatIngredient } from '../lib/parse'
-import { hostname, minutesLabel, totalMinutes } from '../lib/format'
+import { hostname, minutesLabel, noteSuffix, plural, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { share } from '../lib/platform'
 import { appWidth, fade, originEl, spring as springs } from '../lib/motion'
@@ -24,22 +24,28 @@ import './RecipeDetail.css'
 
 const spring = springs.settle
 
-export function RecipeDetail({ id, origin }: { id: string; origin?: string }) {
+export function RecipeDetail({ id, origin, servings }: { id: string; origin?: string; servings?: number }) {
   const recipe = useData((s) => s.recipes[id])
   // Keep rendering the last known recipe while the screen animates out after a delete.
   const last = useRef(recipe)
   if (recipe) last.current = recipe
   const r = recipe ?? last.current
   if (!r) return null
-  return <Detail r={r} origin={origin} />
+  return <Detail r={r} origin={origin} initialServings={servings} />
 }
 
-function Detail({ r, origin }: { r: Recipe; origin?: string }) {
+function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; initialServings?: number }) {
   const settings = useData((s) => s.settings)
-  const { toggleFavorite, setRating, updateRecipe, addRecipeToGroceries, deleteRecipe, addRecipe, markCooked } = useData.getState()
+  const { toggleFavorite, setRating, addRecipeToGroceries, deleteRecipe, addRecipe, markCooked } = useData.getState()
   const collections = useData((s) => s.collections)
 
-  const [servings, setServings] = useState(r.servings || 1)
+  const [servings, setServings] = useState(initialServings || r.servings || 1)
+  // The recipe's own yield changed (edited): start over from it, or every amount would be scaled wrongly.
+  const [baseServings, setBaseServings] = useState(r.servings)
+  if (r.servings !== baseServings) {
+    setBaseServings(r.servings)
+    setServings(r.servings || 1)
+  }
   const [system, setSystem] = useState<UnitSystem>(settings.units)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
   const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries'>(null)
@@ -169,12 +175,14 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
             {r.description && <p className="d-desc muted">{r.description}</p>}
           </header>
 
-          <div className="d-stats">
-            {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
-            {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
-            {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
-            {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories * 1)} kcal`} /> : null}
-          </div>
+          {(total || r.prepMinutes || r.cookMinutes || r.nutrition?.calories) ? (
+            <div className="d-stats">
+              {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
+              {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
+              {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
+              {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories)} kcal`} /> : null}
+            </div>
+          ) : null}
 
           <div className="d-actions">
             <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
@@ -241,7 +249,7 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
           <section className="d-section">
             <div className="d-section-head">
               <h2 className="display">Method</h2>
-              <span className="faint d-count">{r.steps.length} steps</span>
+              {r.steps.length > 0 && <span className="faint d-count">{plural(r.steps.length, 'step')}</span>}
             </div>
             {stepGroups.map(([g, steps]) => (
               <div key={g ?? '_'} className="d-group">
@@ -266,12 +274,7 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
             <div className="d-section-head">
               <h2 className="display">My notes</h2>
             </div>
-            <textarea
-              className="textarea d-notes"
-              placeholder="Swaps, tweaks, what to try next time…"
-              defaultValue={r.notes ?? ''}
-              onBlur={(e) => e.target.value !== (r.notes ?? '') && updateRecipe(r.id, { notes: e.target.value })}
-            />
+            <NotesField id={r.id} notes={r.notes ?? ''} />
           </section>
 
           {r.nutrition && (
@@ -346,7 +349,7 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
           disabled={r.steps.length === 0}
           onClick={() => {
             buzz('medium')
-            useNav.getState().push({ name: 'cook', id: r.id, servings })
+            useNav.getState().push({ name: 'cook', id: r.id, servings, system })
           }}
         >
           <Play size={18} fill="currentColor" /> Start cooking
@@ -370,7 +373,19 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
           const n = addRecipeToGroceries(r.id, factor, ids)
           setSheet(null)
           buzz('success')
-          toast({ text: `${n} item${n === 1 ? '' : 's'} added to your list`, icon: 'cart' })
+          toast({
+            text: `${plural(n, 'item')} added to your list`,
+            icon: 'cart',
+            // Same as the planner's: jump to the list (closing the screens on top of it).
+            action: {
+              label: 'View',
+              run: () => {
+                const { stack, popTo, setTab } = useNav.getState()
+                setTab('groceries')
+                if (stack.length) popTo(stack[0].key)
+              },
+            },
+          })
         }}
       />
       </OnDemand>
@@ -385,7 +400,7 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
               markCooked(r.id)
               setSheet(null)
               buzz('success')
-              toast({ text: 'Nice. Logged it.', icon: 'check' })
+              toast({ text: 'Nice. Logged as cooked.', icon: 'check' })
             }}
           />
           <MenuItem
@@ -418,6 +433,41 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
   )
 }
 
+/**
+ * Uncontrolled (typing never re-renders the page), saved on blur and when the screen goes away mid-edit
+ * (a back swipe doesn't always blur). Follows edits made elsewhere, e.g. in the editor.
+ */
+function NotesField({ id, notes }: { id: string; notes: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const saved = useRef(notes)
+  useEffect(() => {
+    saved.current = notes
+    const el = ref.current
+    if (el && document.activeElement !== el && el.value !== notes) el.value = notes
+  }, [notes])
+  const commit = (value: string) => {
+    if (value === saved.current) return
+    saved.current = value
+    useData.getState().updateRecipe(id, { notes: value })
+  }
+  useEffect(() => {
+    const el = ref.current
+    return () => {
+      if (el) commit(el.value)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <textarea
+      ref={ref}
+      className="textarea d-notes"
+      placeholder="Swaps, tweaks, what to try next time…"
+      defaultValue={notes}
+      onBlur={(e) => commit(e.target.value)}
+    />
+  )
+}
+
 function IngredientRow({ ing, factor, system, checked, onToggle }: { ing: Ingredient; factor: number; system: UnitSystem; checked: boolean; onToggle: () => void }) {
   const f = formatIngredient(ing, { factor, system })
   return (
@@ -435,7 +485,7 @@ function IngredientRow({ ing, factor, system, checked, onToggle }: { ing: Ingred
         </span>
         <span className="ing-name">
           {f.name}
-          {f.note ? <span className="faint">, {f.note}</span> : null}
+          {f.note ? <span className="faint">{noteSuffix(f.note)}</span> : null}
           {ing.optional ? <span className="faint"> (optional)</span> : null}
         </span>
       </button>
@@ -477,6 +527,12 @@ export function StepText({ text, recipeId, large }: { text: string; recipeId: st
 
 function GrocerySheet({ open, onClose, recipe, factor, system, onAdd }: { open: boolean; onClose: () => void; recipe: Recipe; factor: number; system: UnitSystem; onAdd: (ids: string[]) => void }) {
   const [sel, setSel] = useState<Set<string>>(() => new Set(recipe.ingredients.map((i) => i.id)))
+  // Every opening starts with everything ticked (the recipe may have been edited since last time).
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setSel(new Set(recipe.ingredients.map((i) => i.id)))
+  }
   const all = sel.size === recipe.ingredients.length
   return (
     <Sheet

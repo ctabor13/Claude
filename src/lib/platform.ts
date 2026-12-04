@@ -75,6 +75,8 @@ export function haptic(kind: HapticKind): void {
   if (!isNative) {
     try {
       // Unsupported on iOS Safari and refused in cross-origin iframes until the user taps; both no-op.
+      // Skipped before the first tap (e.g. a share opening the import sheet), which only logs a warning.
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return
       navigator.vibrate?.(VIBRATION[kind])
     } catch {
       /* ignore */
@@ -118,7 +120,9 @@ async function acquireWakeLock(): Promise<void> {
   if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
   if (document.visibilityState !== 'visible') return // re-acquired on visibilitychange
   const lock = await navigator.wakeLock.request('screen')
-  if (!wakeWanted) {
+  // Turned off meanwhile, or a request that overlapped this one already holds the lock: one is enough
+  // (a second, unreleased lock would keep the screen on after cook mode closes).
+  if (!wakeWanted || (wakeLock && !wakeLock.released)) {
     await lock.release().catch(ignore)
     return
   }

@@ -202,13 +202,18 @@
     var(--cook-glass);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cook-gold) 26%, transparent);
   flex: none;
+  /* never wider than the screen: a long label ellipsizes, the +1 and dismiss buttons stay on screen,
+     and with several timers the next one peeks in */
+  max-width: calc(100% - 28px);
   scroll-snap-align: start;
 }
 .cook-timers.single .cook-timer {
   flex: 1;
+  max-width: 100%;
 }
 .cook-timer-main {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -225,6 +230,7 @@
 .cook-timer-text {
   display: grid;
   flex: 1;
+  min-width: 0;
 }
 .cook-timer-text b {
   font-size: 27px;
