@@ -145,7 +145,18 @@ export const useData = create<Store>()((set, get) => {
       commit((s) => {
         const r = s.recipes[id]
         if (!r) return {}
-        return { recipes: { ...s.recipes, [id]: { ...r, ...patch, updatedAt: Date.now() } } }
+        const recipes = { ...s.recipes, [id]: { ...r, ...patch, updatedAt: Date.now() } }
+        const title = patch.title?.trim()
+        if (!title || title === r.title || !s.groceries.some((g) => g.sources.some((x) => x.recipeId === id))) {
+          return { recipes }
+        }
+        // Keep "for <recipe>" on the shopping list in step with a renamed recipe.
+        const groceries = s.groceries.map((g) =>
+          g.sources.some((x) => x.recipeId === id)
+            ? { ...g, sources: g.sources.map((x) => (x.recipeId === id ? { ...x, title } : x)) }
+            : g,
+        )
+        return { recipes, groceries }
       })
     },
 

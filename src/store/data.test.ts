@@ -116,3 +116,12 @@ describe('recipe photos', () => {
     }
   })
 })
+
+describe('renaming a recipe', () => {
+  it('updates the recipe name shown on its grocery items', () => {
+    const r = st().addRecipe({ title: 'Soup', ingredients: [{ raw: '2 carrots', quantity: 2, unit: null, name: 'carrots' }] as never })
+    st().addRecipeToGroceries(r)
+    st().updateRecipe(r, { title: 'Carrot soup' })
+    expect(st().groceries[0].sources[0]).toMatchObject({ recipeId: r, title: 'Carrot soup' })
+  })
+})
