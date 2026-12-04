@@ -1,0 +1,353 @@
+// App data: recipes, cookbooks, plan, groceries, settings. One zustand store, persisted as one document.
+import { create } from 'zustand'
+import type {
+  Collection,
+  GroceryItem,
+  ID,
+  Ingredient,
+  MealSlot,
+  PlanEntry,
+  Recipe,
+  Settings,
+} from '../types'
+import { uid } from '../lib/id'
+import { debouncedSaver, load } from '../lib/persist'
+import { aggregateGroceries, aisleFor, groceryKey, parseIngredient } from '../lib/parse'
+import { buildSeed } from '../data/load'
+import { deleteImage } from '../lib/images'
+
+export interface Data {
+  version: 1
+  recipes: Record<ID, Recipe>
+  collections: Record<ID, Collection>
+  plan: PlanEntry[]
+  groceries: GroceryItem[]
+  settings: Settings
+}
+
+export const defaultSettings: Settings = {
+  theme: 'system',
+  units: 'original',
+  haptics: true,
+  keepAwake: true,
+  weekStart: 1,
+}
+
+export type RecipeDraft = Partial<Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'>> & { title: string }
+
+interface Actions {
+  hydrate(): Promise<void>
+  // recipes
+  addRecipe(draft: RecipeDraft): ID
+  updateRecipe(id: ID, patch: Partial<Recipe>): void
+  deleteRecipe(id: ID): () => void
+  toggleFavorite(id: ID): void
+  setRating(id: ID, rating: number | null): void
+  markCooked(id: ID): void
+  // collections
+  addCollection(name: string, color: string, icon?: string): ID
+  updateCollection(id: ID, patch: Partial<Collection>): void
+  deleteCollection(id: ID): void
+  setRecipeCollections(recipeId: ID, ids: ID[]): void
+  // plan
+  addPlanEntry(date: string, slot: MealSlot, recipeId: ID | null, note?: string | null): ID
+  updatePlanEntry(id: ID, patch: Partial<PlanEntry>): void
+  removePlanEntry(id: ID): () => void
+  // groceries
+  addRecipeToGroceries(recipeId: ID, factor?: number, ingredientIds?: ID[]): number
+  addPlanToGroceries(fromKey: string, toKey: string): number
+  addGroceryText(text: string): void
+  toggleGrocery(id: ID): void
+  updateGrocery(id: ID, patch: Partial<GroceryItem>): void
+  removeGrocery(id: ID): () => void
+  clearCheckedGroceries(): () => void
+  clearGroceries(): () => void
+  // settings & data
+  setSettings(patch: Partial<Settings>): void
+  replaceAll(data: Data): void
+  resetToSamples(): void
+}
+
+export type Store = Data & { ready: boolean } & Actions
+
+const saveData = debouncedSaver('data')
+
+function snapshot(s: Store): Data {
+  return {
+    version: 1,
+    recipes: s.recipes,
+    collections: s.collections,
+    plan: s.plan,
+    groceries: s.groceries,
+    settings: s.settings,
+  }
+}
+
+function newIngredient(i: Omit<Ingredient, 'id'> | Ingredient): Ingredient {
+  return { ...i, id: 'id' in i && i.id ? i.id : uid('i') }
+}
+
+export const useData = create<Store>()((set, get) => {
+  // wrap set so every change persists
+  const commit = (fn: (s: Store) => Partial<Store>) => {
+    set((s) => fn(s))
+    saveData(snapshot(get()))
+  }
+
+  return {
+    version: 1,
+    ready: false,
+    recipes: {},
+    collections: {},
+    plan: [],
+    groceries: [],
+    settings: defaultSettings,
+
+    async hydrate() {
+      let data: Data | undefined
+      try {
+        data = await load<Data>('data')
+      } catch {
+        data = undefined
+      }
+      if (!data || !data.recipes) {
+        data = buildSeed(defaultSettings)
+        saveData(data)
+      }
+      set({ ...data, settings: { ...defaultSettings, ...data.settings }, ready: true })
+    },
+
+    addRecipe(draft) {
+      const id = uid('r')
+      const now = Date.now()
+      const recipe: Recipe = {
+        servings: 4,
+        ingredients: [],
+        steps: [],
+        tags: [],
+        collectionIds: [],
+        favorite: false,
+        timesCooked: 0,
+        ...draft,
+        id,
+        createdAt: now,
+        updatedAt: now,
+      }
+      recipe.ingredients = recipe.ingredients.map(newIngredient)
+      recipe.steps = recipe.steps.map((st) => ({ ...st, id: st.id || uid('s') }))
+      commit((s) => ({ recipes: { ...s.recipes, [id]: recipe } }))
+      return id
+    },
+
+    updateRecipe(id, patch) {
+      commit((s) => {
+        const r = s.recipes[id]
+        if (!r) return {}
+        return { recipes: { ...s.recipes, [id]: { ...r, ...patch, updatedAt: Date.now() } } }
+      })
+    },
+
+    deleteRecipe(id) {
+      const s = get()
+      const recipe = s.recipes[id]
+      const plan = s.plan
+      if (!recipe) return () => {}
+      commit((st) => {
+        const recipes = { ...st.recipes }
+        delete recipes[id]
+        return { recipes, plan: st.plan.filter((p) => p.recipeId !== id) }
+      })
+      let undone = false
+      // Delete the stored photo only if the user doesn't undo.
+      const t = setTimeout(() => !undone && void deleteImage(recipe.image), 8000)
+      return () => {
+        undone = true
+        clearTimeout(t)
+        commit((st) => ({ recipes: { ...st.recipes, [id]: recipe }, plan }))
+      }
+    },
+
+    toggleFavorite(id) {
+      const r = get().recipes[id]
+      if (r) get().updateRecipe(id, { favorite: !r.favorite })
+    },
+
+    setRating(id, rating) {
+      get().updateRecipe(id, { rating })
+    },
+
+    markCooked(id) {
+      const r = get().recipes[id]
+      if (r) get().updateRecipe(id, { timesCooked: (r.timesCooked || 0) + 1, lastCookedAt: Date.now() })
+    },
+
+    addCollection(name, color, icon) {
+      const id = uid('c')
+      const order = Object.keys(get().collections).length
+      commit((s) => ({
+        collections: { ...s.collections, [id]: { id, name, color, icon, order, createdAt: Date.now() } },
+      }))
+      return id
+    },
+
+    updateCollection(id, patch) {
+      commit((s) => ({ collections: { ...s.collections, [id]: { ...s.collections[id], ...patch } } }))
+    },
+
+    deleteCollection(id) {
+      commit((s) => {
+        const collections = { ...s.collections }
+        delete collections[id]
+        const recipes: Record<ID, Recipe> = {}
+        for (const r of Object.values(s.recipes)) {
+          recipes[r.id] = r.collectionIds.includes(id)
+            ? { ...r, collectionIds: r.collectionIds.filter((c) => c !== id) }
+            : r
+        }
+        return { collections, recipes }
+      })
+    },
+
+    setRecipeCollections(recipeId, ids) {
+      get().updateRecipe(recipeId, { collectionIds: ids })
+    },
+
+    addPlanEntry(date, slot, recipeId, note) {
+      const id = uid('p')
+      commit((s) => ({
+        plan: [
+          ...s.plan,
+          { id, date, slot, recipeId, note: note ?? null, order: s.plan.filter((p) => p.date === date).length },
+        ],
+      }))
+      return id
+    },
+
+    updatePlanEntry(id, patch) {
+      commit((s) => ({ plan: s.plan.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
+    },
+
+    removePlanEntry(id) {
+      const entry = get().plan.find((p) => p.id === id)
+      commit((s) => ({ plan: s.plan.filter((p) => p.id !== id) }))
+      return () => entry && commit((s) => ({ plan: [...s.plan, entry] }))
+    },
+
+    addRecipeToGroceries(recipeId, factor = 1, ingredientIds) {
+      const r = get().recipes[recipeId]
+      if (!r) return 0
+      const ings = ingredientIds ? r.ingredients.filter((i) => ingredientIds.includes(i.id)) : r.ingredients
+      return mergeIntoGroceries(
+        ings.map((ingredient) => ({ ingredient, factor, recipeId: r.id, title: r.title })),
+      )
+    },
+
+    addPlanToGroceries(fromKey, toKey) {
+      const s = get()
+      const inputs: Parameters<typeof aggregateGroceries>[0] = []
+      for (const p of s.plan) {
+        if (p.date < fromKey || p.date > toKey || !p.recipeId) continue
+        const r = s.recipes[p.recipeId]
+        if (!r) continue
+        const factor = p.servings && r.servings ? p.servings / r.servings : 1
+        for (const ingredient of r.ingredients) inputs.push({ ingredient, factor, recipeId: r.id, title: r.title })
+      }
+      return mergeIntoGroceries(inputs)
+    },
+
+    addGroceryText(text) {
+      const lines = text.split(/\n|,(?![^(]*\))/).map((l) => l.trim()).filter(Boolean)
+      const now = Date.now()
+      commit((s) => {
+        const items = [...s.groceries]
+        for (const line of lines) {
+          const p = parseIngredient(line)
+          const name = p.name || line
+          items.unshift({
+            id: uid('g'),
+            name,
+            quantity: p.quantity,
+            unit: p.unit,
+            aisle: aisleFor(name),
+            checked: false,
+            sources: [],
+            manual: true,
+            order: 0,
+            createdAt: now,
+          })
+        }
+        return { groceries: items }
+      })
+    },
+
+    toggleGrocery(id) {
+      commit((s) => ({ groceries: s.groceries.map((g) => (g.id === id ? { ...g, checked: !g.checked } : g)) }))
+    },
+
+    updateGrocery(id, patch) {
+      commit((s) => ({ groceries: s.groceries.map((g) => (g.id === id ? { ...g, ...patch } : g)) }))
+    },
+
+    removeGrocery(id) {
+      const before = get().groceries
+      commit((s) => ({ groceries: s.groceries.filter((g) => g.id !== id) }))
+      return () => commit(() => ({ groceries: before }))
+    },
+
+    clearCheckedGroceries() {
+      const before = get().groceries
+      commit((s) => ({ groceries: s.groceries.filter((g) => !g.checked) }))
+      return () => commit(() => ({ groceries: before }))
+    },
+
+    clearGroceries() {
+      const before = get().groceries
+      commit(() => ({ groceries: [] }))
+      return () => commit(() => ({ groceries: before }))
+    },
+
+    setSettings(patch) {
+      commit((s) => ({ settings: { ...s.settings, ...patch } }))
+    },
+
+    replaceAll(data) {
+      commit(() => ({ ...data, settings: { ...defaultSettings, ...data.settings } }))
+    },
+
+    resetToSamples() {
+      const seed = buildSeed(get().settings)
+      commit(() => seed)
+    },
+  }
+
+  /** Aggregates new ingredient lines and merges them into the unchecked grocery list. Returns lines touched. */
+  function mergeIntoGroceries(inputs: Parameters<typeof aggregateGroceries>[0]): number {
+    if (!inputs.length) return 0
+    const drafts = aggregateGroceries(inputs)
+    const now = Date.now()
+    let touched = 0
+    commit((s) => {
+      const items = s.groceries.map((g) => ({ ...g }))
+      for (const d of drafts) {
+        const key = groceryKey(d.name)
+        const hit = items.find(
+          (g) => !g.checked && groceryKey(g.name) === key && (g.unit ?? null) === (d.unit ?? null),
+        )
+        if (hit) {
+          if (hit.quantity != null && d.quantity != null) hit.quantity += d.quantity
+          else hit.quantity = hit.quantity ?? d.quantity
+          for (const src of d.sources) {
+            if (!hit.sources.some((x) => x.recipeId === src.recipeId)) hit.sources = [...hit.sources, src]
+          }
+        } else {
+          items.push({ ...d, id: uid('g'), checked: false, manual: false, order: items.length, createdAt: now })
+        }
+        touched++
+      }
+      return { groceries: items }
+    })
+    return touched
+  }
+})
+
+export const recipeList = (s: Data) => Object.values(s.recipes)

@@ -1,0 +1,60 @@
+// Navigation: a tab root plus a stack of pushed screens. Screens animate in/out; every push registers a back entry.
+import { create } from 'zustand'
+import type { ID } from '../types'
+import type { ParsedRecipe } from '../lib/parse'
+import { uid } from '../lib/id'
+
+export type Tab = 'recipes' | 'cookbooks' | 'plan' | 'groceries'
+
+export type Route =
+  | { name: 'recipe'; id: ID; /** layoutId prefix of the element that opened it, for the shared-element morph */ origin?: string }
+  | { name: 'cook'; id: ID; servings?: number }
+  | { name: 'edit'; id?: ID; draft?: ParsedRecipe }
+  | { name: 'collection'; id: ID | 'favorites' | 'all' }
+  | { name: 'settings' }
+
+export interface StackItem {
+  key: string
+  route: Route
+}
+
+interface Nav {
+  tab: Tab
+  stack: StackItem[]
+  /** set while the add/import sheet is open */
+  addOpen: boolean
+  /** text or link shared into the app, waiting in the import sheet */
+  importText: string | null
+  setTab(t: Tab): void
+  push(r: Route): void
+  pop(): void
+  popTo(key: string): void
+  replaceTop(r: Route): void
+  setAddOpen(open: boolean): void
+  openImport(text: string): void
+}
+
+export const useNav = create<Nav>()((set) => ({
+  tab: 'recipes',
+  stack: [],
+  addOpen: false,
+  importText: null,
+  setTab: (tab) => set({ tab }),
+  push: (route) => set((s) => ({ stack: [...s.stack, { key: uid('k'), route }] })),
+  pop: () => set((s) => ({ stack: s.stack.slice(0, -1) })),
+  popTo: (key) =>
+    set((s) => {
+      const i = s.stack.findIndex((x) => x.key === key)
+      return i === -1 ? {} : { stack: s.stack.slice(0, i) }
+    }),
+  replaceTop: (route) =>
+    set((s) => ({ stack: [...s.stack.slice(0, -1), { key: uid('k'), route }] })),
+  setAddOpen: (addOpen) => set(addOpen ? { addOpen } : { addOpen, importText: null }),
+  openImport: (importText) => set({ addOpen: true, importText }),
+}))
+
+export const nav = {
+  push: (r: Route) => useNav.getState().push(r),
+  pop: () => useNav.getState().pop(),
+  openRecipe: (id: ID, origin?: string) => useNav.getState().push({ name: 'recipe', id, origin }),
+}

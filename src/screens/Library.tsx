@@ -1,0 +1,271 @@
+import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react'
+import { ArrowDownUp, LayoutGrid, Rows3, Search, Settings2, X } from 'lucide-react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useData } from '../store/data'
+import { nav } from '../store/nav'
+import { RecipeCard } from '../components/RecipeCard'
+import { RecipeImage } from '../components/RecipeImage'
+import { Sheet } from '../components/Sheet'
+import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
+import { shortMinutes, totalMinutes } from '../lib/format'
+import { todayKey } from '../lib/dates'
+import { buzz } from '../lib/haptics'
+import './Library.css'
+
+type Filter = { kind: 'all' } | { kind: 'fav' } | { kind: 'quick' } | { kind: 'collection'; id: string } | { kind: 'tag'; tag: string }
+
+function greeting() {
+  const h = new Date().getHours()
+  if (h < 5) return 'Late night snack?'
+  if (h < 11) return 'Good morning'
+  if (h < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
+export function Library() {
+  const recipesMap = useData((s) => s.recipes)
+  const collections = useData((s) => s.collections)
+  const plan = useData((s) => s.plan)
+  const [query, setQuery] = useState('')
+  const q = useDeferredValue(query)
+  const [filter, setFilter] = useState<Filter>({ kind: 'all' })
+  const [sort, setSort] = useState<SortKey>('recent')
+  const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [sortOpen, setSortOpen] = useState(false)
+
+  const scroller = useRef<HTMLDivElement>(null)
+  const { scrollY } = useScroll({ container: scroller })
+  const [compact, setCompact] = useState(false)
+  useMotionValueEvent(scrollY, 'change', (v) => setCompact(v > 64))
+
+  const all = useMemo(() => Object.values(recipesMap), [recipesMap])
+  const cols = useMemo(() => Object.values(collections).sort((a, b) => a.order - b.order), [collections])
+
+  const results = useMemo(() => {
+    let list = all
+    if (filter.kind === 'fav') list = list.filter((r) => r.favorite)
+    else if (filter.kind === 'quick') list = list.filter((r) => (totalMinutes(r) ?? 999) <= 30)
+    else if (filter.kind === 'collection') list = list.filter((r) => r.collectionIds.includes(filter.id))
+    else if (filter.kind === 'tag') list = list.filter((r) => r.tags.includes(filter.tag))
+    return q.trim() ? searchRecipes(list, q) : sortRecipes(list, sort)
+  }, [all, filter, q, sort])
+
+  // "Tonight": today's planned dinner (or the next meal planned today)
+  const tonight = useMemo(() => {
+    const t = todayKey()
+    const order = { dinner: 0, lunch: 1, breakfast: 2, snack: 3 }
+    const entry = plan
+      .filter((p) => p.date === t && p.recipeId && recipesMap[p.recipeId])
+      .sort((a, b) => order[a.slot] - order[b.slot])[0]
+    return entry ? { entry, recipe: recipesMap[entry.recipeId!] } : null
+  }, [plan, recipesMap])
+
+  const favs = useMemo(() => all.filter((r) => r.favorite), [all])
+  const browsing = !q.trim() && filter.kind === 'all'
+
+  const chip = (key: string, label: string, f: Filter, dot?: string) => {
+    const on = JSON.stringify(f) === JSON.stringify(filter)
+    return (
+      <button
+        key={key}
+        type="button"
+        className={`chip ${on ? 'on' : ''}`}
+        onClick={() => {
+          buzz('selection')
+          setFilter(on ? { kind: 'all' } : f)
+        }}
+      >
+        {dot && <span className="dot" style={{ background: dot }} />}
+        {label}
+      </button>
+    )
+  }
+
+  return (
+    <div className="tab-scroll scroll-y lib" ref={scroller} data-tab-scroll="recipes">
+      <div className={`lib-bar ${compact ? 'show' : ''}`}>
+        <span className="display">Recipes</span>
+      </div>
+
+      <header className="screen-pad lib-head">
+        <div className="lib-title-row">
+          <div>
+            <p className="lib-greet muted">{greeting()}</p>
+            <h1 className="display lib-title">What are we cooking?</h1>
+          </div>
+          <button type="button" className="icon-btn lib-settings" aria-label="Settings" onClick={() => nav.push({ name: 'settings' })}>
+            <Settings2 size={22} />
+          </button>
+        </div>
+
+        <label className="field lib-search">
+          <Search size={19} strokeWidth={2.4} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${all.length} recipes, ingredients, tags`}
+            enterKeyHint="search"
+            type="search"
+          />
+          <AnimatePresence>
+            {query && (
+              <motion.button
+                type="button"
+                className="lib-clear"
+                aria-label="Clear search"
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0 }}
+                onClick={() => setQuery('')}
+              >
+                <X size={14} strokeWidth={3} />
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </label>
+      </header>
+
+      <div className="scroll-x lib-chips">
+        {chip('fav', 'Favourites', { kind: 'fav' }, 'var(--paprika)')}
+        {chip('quick', 'Under 30 min', { kind: 'quick' })}
+        {cols.map((c) => chip(c.id, c.name, { kind: 'collection', id: c.id }, c.color))}
+      </div>
+
+      {browsing && tonight && (
+        <section>
+          <div className="section-title">
+            <h2>Tonight</h2>
+            <button type="button" className="link" onClick={() => nav.push({ name: 'cook', id: tonight.recipe.id })}>
+              Start cooking
+            </button>
+          </div>
+          <TonightCard id={tonight.recipe.id} slot={tonight.entry.slot} />
+        </section>
+      )}
+
+      {browsing && favs.length > 0 && (
+        <section>
+          <div className="section-title">
+            <h2>Favourites</h2>
+            <button type="button" className="link" onClick={() => setFilter({ kind: 'fav' })}>
+              See all
+            </button>
+          </div>
+          <div className="scroll-x lib-carousel">
+            {favs.map((r, i) => (
+              <div key={r.id} className="lib-carousel-item">
+                <RecipeCard recipe={r} origin="fav" index={i} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <div className="section-title">
+          <h2>{q.trim() ? `${results.length} result${results.length === 1 ? '' : 's'}` : filterTitle(filter, collections)}</h2>
+          <div className="lib-tools">
+            <button type="button" className="icon-btn" aria-label="Sort" onClick={() => setSortOpen(true)}>
+              <ArrowDownUp size={19} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={view === 'grid' ? 'List view' : 'Grid view'}
+              onClick={() => {
+                buzz('selection')
+                setView(view === 'grid' ? 'list' : 'grid')
+              }}
+            >
+              {view === 'grid' ? <Rows3 size={19} /> : <LayoutGrid size={19} />}
+            </button>
+          </div>
+        </div>
+
+        {results.length === 0 ? (
+          <div className="empty">
+            <div className="art">
+              <Search size={36} />
+            </div>
+            <h3>Nothing matches yet</h3>
+            <p>Try another word, or tap + to add a recipe.</p>
+          </div>
+        ) : view === 'grid' ? (
+          <div className="lib-grid">
+            {results.map((r, i) => (
+              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} />
+            ))}
+          </div>
+        ) : (
+          <div className="lib-list">
+            {results.map((r, i) => (
+              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} variant="row" />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title="Sort by">
+        <div className="menu">
+          {SORTS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`menu-item ${sort === s.id ? 'sel' : ''}`}
+              onClick={() => {
+                buzz('selection')
+                setSort(s.id)
+                setSortOpen(false)
+              }}
+            >
+              <span className="menu-radio" />
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </div>
+  )
+}
+
+function filterTitle(f: Filter, collections: Record<string, { name: string }>) {
+  switch (f.kind) {
+    case 'fav':
+      return 'Favourites'
+    case 'quick':
+      return 'Under 30 minutes'
+    case 'collection':
+      return collections[f.id]?.name ?? 'Cookbook'
+    case 'tag':
+      return '#' + f.tag
+    default:
+      return 'All recipes'
+  }
+}
+
+function TonightCard({ id, slot }: { id: string; slot: string }) {
+  const r = useData((s) => s.recipes[id])
+  if (!r) return null
+  const t = shortMinutes(totalMinutes(r))
+  return (
+    <div className="screen-pad" style={{ paddingTop: 0 }}>
+      <motion.button
+        type="button"
+        className="tonight"
+        whileTap={{ scale: 0.97 }}
+        onClick={() => {
+          buzz('light')
+          nav.openRecipe(r.id, 'tonight')
+        }}
+      >
+        <motion.div layoutId={`img-tonight-${r.id}`} className="tonight-img" style={{ borderRadius: 0 }}>
+          <RecipeImage image={r.image} color={r.imageColor} eager />
+        </motion.div>
+        <div className="tonight-text">
+          <span className="tonight-kicker">{slot} · {t ?? 'any time'}</span>
+          <h3 className="display">{r.title}</h3>
+        </div>
+      </motion.button>
+    </div>
+  )
+}

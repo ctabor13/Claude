@@ -1,0 +1,529 @@
+import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
+import {
+  ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, ExternalLink, Flame, Minus, MoreHorizontal,
+  Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users,
+} from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Ingredient, Recipe, UnitSystem } from '../types'
+import { useData } from '../store/data'
+import { nav, useNav } from '../store/nav'
+import { toast } from '../store/toast'
+import { useTimers } from '../store/timers'
+import { RecipeImage } from '../components/RecipeImage'
+import { HeartButton } from '../components/HeartButton'
+import { Stars } from '../components/Stars'
+import { Sheet } from '../components/Sheet'
+import { AddToPlanSheet } from '../components/AddToPlanSheet'
+import { CookbookPickerSheet } from '../components/CookbookPickerSheet'
+import { findTimers, formatIngredient } from '../lib/parse'
+import { hostname, minutesLabel, totalMinutes } from '../lib/format'
+import { buzz } from '../lib/haptics'
+import { share } from '../lib/platform'
+import './RecipeDetail.css'
+
+const spring = { type: 'spring', stiffness: 380, damping: 34 } as const
+
+export function RecipeDetail({ id, origin }: { id: string; origin?: string }) {
+  const recipe = useData((s) => s.recipes[id])
+  // Keep rendering the last known recipe while the screen animates out after a delete.
+  const last = useRef(recipe)
+  if (recipe) last.current = recipe
+  const r = recipe ?? last.current
+  if (!r) return null
+  return <Detail r={r} origin={origin} />
+}
+
+function Detail({ r, origin }: { r: Recipe; origin?: string }) {
+  const settings = useData((s) => s.settings)
+  const { toggleFavorite, setRating, updateRecipe, addRecipeToGroceries, deleteRecipe, addRecipe, markCooked } = useData.getState()
+  const collections = useData((s) => s.collections)
+
+  const [servings, setServings] = useState(r.servings || 1)
+  const [system, setSystem] = useState<UnitSystem>(settings.units)
+  const [checked, setChecked] = useState<Set<string>>(() => new Set())
+  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries'>(null)
+
+  const factor = r.servings ? servings / r.servings : 1
+  const scroller = useRef<HTMLDivElement>(null)
+  const { scrollY } = useScroll({ container: scroller })
+  const [heroH, setHeroH] = useState(() => Math.min(window.innerWidth, 560) * 1.25)
+  const barBg = useTransform(scrollY, [heroH - 150, heroH - 80], [0, 1])
+  const heroY = useTransform(scrollY, [0, heroH], [0, heroH * 0.35])
+  const [barSolid, setBarSolid] = useState(false)
+  useMotionValueEvent(barBg, 'change', (v) => setBarSolid(v > 0.6))
+
+  const total = totalMinutes(r)
+  const groups = useMemo(() => groupBy(r.ingredients), [r.ingredients])
+  const stepGroups = useMemo(() => groupBy(r.steps), [r.steps])
+  const cookbookNames = r.collectionIds.map((c) => collections[c]?.name).filter(Boolean)
+
+  const toggleIng = (iid: string) => {
+    buzz('selection')
+    setChecked((s) => {
+      const n = new Set(s)
+      if (n.has(iid)) n.delete(iid)
+      else n.add(iid)
+      return n
+    })
+  }
+
+  const doShare = async () => {
+    const lines = [
+      r.title,
+      '',
+      ...r.ingredients.map((i) => '• ' + i.raw),
+      '',
+      ...r.steps.map((s, n) => `${n + 1}. ${s.text}`),
+      r.sourceUrl ? `\n${r.sourceUrl}` : '',
+    ]
+    const res = await share({ title: r.title, text: lines.join('\n'), url: r.sourceUrl ?? undefined })
+    if (res === 'copied') toast({ text: 'Recipe copied to clipboard', icon: 'check' })
+  }
+
+  const layoutId = origin ? `img-${origin}-${r.id}` : undefined
+
+  return (
+    <>
+      <div className="d-scroll scroll-y" ref={scroller}>
+        <motion.div
+          className="d-hero"
+          style={{ y: heroY }}
+          ref={(el) => {
+            const h = el?.offsetHeight
+            if (h && Math.abs(h - heroH) > 2) setHeroH(h)
+          }}
+        >
+          <motion.div
+            layoutId={layoutId}
+            className="d-hero-img"
+            style={{ borderRadius: 0 }}
+            initial={layoutId ? undefined : { opacity: 0, scale: 1.06 }}
+            animate={layoutId ? undefined : { opacity: 1, scale: 1 }}
+            exit={layoutId ? undefined : { opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 330, damping: 36 }}
+          >
+            <RecipeImage image={r.image} color={r.imageColor} eager alt={r.title} />
+          </motion.div>
+        </motion.div>
+
+        <motion.article
+          className="d-body"
+          initial={{ y: 80, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 60, opacity: 0, transition: { duration: 0.18 } }}
+          transition={{ ...spring, delay: 0.06 }}
+        >
+          <header className="d-head">
+            {(r.sourceName || r.sourceUrl) && (
+              <p className="d-source">
+                {r.sourceName || hostname(r.sourceUrl)}
+                {r.cuisine ? <span className="faint"> · {r.cuisine}</span> : null}
+              </p>
+            )}
+            <h1 className="display d-title">{r.title}</h1>
+            <div className="d-rating">
+              <Stars value={r.rating} onChange={(v) => setRating(r.id, v)} size={20} />
+              {r.timesCooked > 0 && (
+                <span className="faint d-cooked">
+                  <ChefHat size={14} /> Cooked {r.timesCooked}×
+                </span>
+              )}
+            </div>
+            {r.description && <p className="d-desc muted">{r.description}</p>}
+          </header>
+
+          <div className="d-stats">
+            {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
+            {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
+            {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
+            {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories * 1)} kcal`} /> : null}
+          </div>
+
+          <div className="d-actions">
+            <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
+            <Action icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
+            <Action
+              icon={<BookMarked size={21} />}
+              label={cookbookNames.length ? 'Saved' : 'Save'}
+              active={cookbookNames.length > 0}
+              onClick={() => setSheet('cookbooks')}
+            />
+            <Action icon={<Share2 size={21} />} label="Share" onClick={doShare} />
+          </div>
+
+          {r.tags.length > 0 && (
+            <div className="d-tags">
+              {r.tags.map((t) => (
+                <span key={t} className="d-tag">#{t}</span>
+              ))}
+            </div>
+          )}
+
+          {/* Ingredients */}
+          <section className="d-section">
+            <div className="d-section-head">
+              <h2 className="display">Ingredients</h2>
+              <UnitToggle value={system} onChange={setSystem} />
+            </div>
+
+            <div className="d-servings">
+              <span className="d-servings-label">
+                <Users size={18} /> {r.servingsLabel && r.servingsLabel !== 'servings' ? capital(r.servingsLabel) : 'Servings'}
+              </span>
+              <div className="stepper">
+                <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="Fewer" onClick={() => { buzz('selection'); setServings((s) => Math.max(1, s - 1)) }}>
+                  <Minus size={18} strokeWidth={2.6} />
+                </motion.button>
+                <div className="stepper-val">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span key={servings} initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -14, opacity: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 34 }}>
+                      {servings}
+                    </motion.span>
+                  </AnimatePresence>
+                </div>
+                <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="More" onClick={() => { buzz('selection'); setServings((s) => s + 1) }}>
+                  <Plus size={18} strokeWidth={2.6} />
+                </motion.button>
+              </div>
+            </div>
+
+            {groups.map(([g, items]) => (
+              <div key={g ?? '_'} className="d-group">
+                {g && <h3 className="d-group-title">{g}</h3>}
+                <ul className="ing-list">
+                  {items.map((ing) => (
+                    <IngredientRow key={ing.id} ing={ing} factor={factor} system={system} checked={checked.has(ing.id)} onToggle={() => toggleIng(ing.id)} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {r.ingredients.length === 0 && <p className="faint d-none">No ingredients yet.</p>}
+          </section>
+
+          {/* Steps */}
+          <section className="d-section">
+            <div className="d-section-head">
+              <h2 className="display">Method</h2>
+              <span className="faint d-count">{r.steps.length} steps</span>
+            </div>
+            {stepGroups.map(([g, steps]) => (
+              <div key={g ?? '_'} className="d-group">
+                {g && <h3 className="d-group-title">{g}</h3>}
+                <ol className="step-list">
+                  {steps.map((s) => (
+                    <li key={s.id} className="step">
+                      <span className="step-n display">{r.steps.indexOf(s) + 1}</span>
+                      <p className="step-text">
+                        <StepText text={s.text} recipeId={r.id} />
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+            {r.steps.length === 0 && <p className="faint d-none">No steps yet.</p>}
+          </section>
+
+          {/* Notes */}
+          <section className="d-section">
+            <div className="d-section-head">
+              <h2 className="display">My notes</h2>
+            </div>
+            <textarea
+              className="textarea d-notes"
+              placeholder="Swaps, tweaks, what to try next time…"
+              defaultValue={r.notes ?? ''}
+              onBlur={(e) => e.target.value !== (r.notes ?? '') && updateRecipe(r.id, { notes: e.target.value })}
+            />
+          </section>
+
+          {r.nutrition && (
+            <section className="d-section">
+              <div className="d-section-head">
+                <h2 className="display">Nutrition</h2>
+                <span className="faint d-count">per serving</span>
+              </div>
+              <div className="nutri">
+                {(
+                  [
+                    ['Calories', r.nutrition.calories, ''],
+                    ['Protein', r.nutrition.protein, 'g'],
+                    ['Carbs', r.nutrition.carbs, 'g'],
+                    ['Fat', r.nutrition.fat, 'g'],
+                    ['Fiber', r.nutrition.fiber, 'g'],
+                    ['Sugar', r.nutrition.sugar, 'g'],
+                  ] as const
+                )
+                  .filter(([, v]) => v != null)
+                  .map(([k, v, u]) => (
+                    <div key={k} className="nutri-cell">
+                      <b>{Math.round(v as number)}<small>{u}</small></b>
+                      <span>{k}</span>
+                    </div>
+                  ))}
+              </div>
+            </section>
+          )}
+
+          {r.sourceUrl && (
+            <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">
+              <ExternalLink size={16} /> View original on {hostname(r.sourceUrl)}
+            </a>
+          )}
+          <div style={{ height: 120 }} />
+        </motion.article>
+      </div>
+
+      {/* Top bar */}
+      <motion.div
+        className={`d-bar ${barSolid ? 'solid' : ''}`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0, transition: { duration: 0.12 } }}
+        transition={{ duration: 0.2, delay: 0.1 }}
+      >
+        <motion.div className="d-bar-bg" style={{ opacity: barBg }} />
+        <button type="button" className="icon-btn glass" aria-label="Back" onClick={() => nav.pop()}>
+          <ArrowLeft size={22} strokeWidth={2.4} />
+        </button>
+        <motion.h2 className="d-bar-title" style={{ opacity: barBg }}>{r.title}</motion.h2>
+        <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} className="icon-btn glass" />
+        <button type="button" className="icon-btn glass" aria-label="More" onClick={() => setSheet('more')}>
+          <MoreHorizontal size={22} strokeWidth={2.4} />
+        </button>
+      </motion.div>
+
+      {/* Start cooking */}
+      <motion.div
+        className="d-cta"
+        initial={{ y: 120 }}
+        animate={{ y: 0 }}
+        exit={{ y: 140, transition: { duration: 0.18 } }}
+        transition={{ ...spring, delay: 0.16 }}
+      >
+        <motion.button
+          type="button"
+          className="btn btn-primary btn-block d-cta-btn"
+          whileTap={{ scale: 0.96 }}
+          disabled={r.steps.length === 0}
+          onClick={() => {
+            buzz('medium')
+            useNav.getState().push({ name: 'cook', id: r.id, servings })
+          }}
+        >
+          <Play size={18} fill="currentColor" /> Start cooking
+        </motion.button>
+      </motion.div>
+
+      <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
+      <CookbookPickerSheet open={sheet === 'cookbooks'} onClose={() => setSheet(null)} recipe={r} />
+      <GrocerySheet
+        open={sheet === 'groceries'}
+        onClose={() => setSheet(null)}
+        recipe={r}
+        factor={factor}
+        system={system}
+        onAdd={(ids) => {
+          const n = addRecipeToGroceries(r.id, factor, ids)
+          setSheet(null)
+          buzz('success')
+          toast({ text: `${n} item${n === 1 ? '' : 's'} added to your list`, icon: 'cart' })
+        }}
+      />
+      <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
+        <div className="menu">
+          <MenuItem icon={<Pencil size={20} />} label="Edit recipe" onClick={() => { setSheet(null); nav.push({ name: 'edit', id: r.id }) }} />
+          <MenuItem
+            icon={<Check size={20} />}
+            label="Mark as cooked today"
+            onClick={() => {
+              markCooked(r.id)
+              setSheet(null)
+              buzz('success')
+              toast({ text: 'Nice. Logged it.', icon: 'check' })
+            }}
+          />
+          <MenuItem
+            icon={<Copy size={20} />}
+            label="Duplicate"
+            onClick={() => {
+              const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = r
+              const nid = addRecipe({ ...rest, title: r.title + ' (copy)', timesCooked: 0 })
+              setSheet(null)
+              nav.pop()
+              setTimeout(() => nav.openRecipe(nid), 220)
+            }}
+          />
+          <MenuItem
+            icon={<Trash2 size={20} />}
+            label="Delete recipe"
+            danger
+            onClick={() => {
+              setSheet(null)
+              nav.pop()
+              const undo = deleteRecipe(r.id)
+              buzz('warning')
+              toast({ text: `Deleted “${r.title}”`, icon: 'trash', action: { label: 'Undo', run: undo } })
+            }}
+          />
+        </div>
+      </Sheet>
+    </>
+  )
+}
+
+function IngredientRow({ ing, factor, system, checked, onToggle }: { ing: Ingredient; factor: number; system: UnitSystem; checked: boolean; onToggle: () => void }) {
+  const f = formatIngredient(ing, { factor, system })
+  return (
+    <li>
+      <button type="button" className={`ing ${checked ? 'done' : ''}`} onClick={onToggle} aria-pressed={checked}>
+        <span className="ing-check">
+          <motion.svg viewBox="0 0 24 24" width="14" height="14" initial={false} animate={{ opacity: checked ? 1 : 0 }}>
+            <motion.path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" initial={false} animate={{ pathLength: checked ? 1 : 0 }} transition={{ duration: 0.22 }} />
+          </motion.svg>
+        </span>
+        <span className="ing-amt">
+          {f.amount}
+          {f.unit ? <span className="ing-unit"> {f.unit}</span> : null}
+        </span>
+        <span className="ing-name">
+          {f.name}
+          {f.note ? <span className="faint">, {f.note}</span> : null}
+          {ing.optional ? <span className="faint"> (optional)</span> : null}
+        </span>
+      </button>
+    </li>
+  )
+}
+
+/** Step text with detected durations turned into tappable timer chips. */
+export function StepText({ text, recipeId, large }: { text: string; recipeId: string; large?: boolean }) {
+  const start = useTimers((s) => s.start)
+  const parts = useMemo(() => {
+    const found = findTimers(text)
+    const out: ReactNode[] = []
+    let i = 0
+    found.forEach((t, n) => {
+      if (t.start > i) out.push(text.slice(i, t.start))
+      out.push(
+        <button
+          key={n}
+          type="button"
+          className={`timer-chip ${large ? 'lg' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation()
+            start(capital(t.label), t.seconds, recipeId)
+            toast({ text: `Timer started: ${t.label}`, icon: 'check' }, 1800)
+          }}
+        >
+          <Timer size={large ? 18 : 14} strokeWidth={2.6} />
+          {text.slice(t.start, t.end)}
+        </button>,
+      )
+      i = t.end
+    })
+    if (i < text.length) out.push(text.slice(i))
+    return out
+  }, [text, recipeId, start, large])
+  return <>{parts}</>
+}
+
+function GrocerySheet({ open, onClose, recipe, factor, system, onAdd }: { open: boolean; onClose: () => void; recipe: Recipe; factor: number; system: UnitSystem; onAdd: (ids: string[]) => void }) {
+  const [sel, setSel] = useState<Set<string>>(() => new Set(recipe.ingredients.map((i) => i.id)))
+  const all = sel.size === recipe.ingredients.length
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Add to list"
+      action={
+        <button type="button" className="btn btn-ghost" onClick={() => setSel(all ? new Set() : new Set(recipe.ingredients.map((i) => i.id)))}>
+          {all ? 'None' : 'All'}
+        </button>
+      }
+    >
+      <p className="muted" style={{ marginBottom: 12, fontSize: 14 }}>Untick what you already have.</p>
+      <ul className="ing-list">
+        {recipe.ingredients.map((ing) => (
+          <IngredientRow
+            key={ing.id}
+            ing={ing}
+            factor={factor}
+            system={system}
+            checked={sel.has(ing.id)}
+            onToggle={() => {
+              buzz('selection')
+              setSel((s) => {
+                const n = new Set(s)
+                if (n.has(ing.id)) n.delete(ing.id)
+                else n.add(ing.id)
+                return n
+              })
+            }}
+          />
+        ))}
+      </ul>
+      <div style={{ position: 'sticky', bottom: 0, paddingTop: 14, background: 'linear-gradient(transparent, var(--surface) 30%)' }}>
+        <button type="button" className="btn btn-primary btn-block" disabled={sel.size === 0} onClick={() => onAdd([...sel])}>
+          <ShoppingBasket size={18} /> Add {sel.size} item{sel.size === 1 ? '' : 's'}
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+function UnitToggle({ value, onChange }: { value: UnitSystem; onChange: (v: UnitSystem) => void }) {
+  const opts: [UnitSystem, string][] = [['original', 'Original'], ['us', 'US'], ['metric', 'Metric']]
+  return (
+    <div className="seg" role="radiogroup" aria-label="Units">
+      {opts.map(([k, l]) => (
+        <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} onClick={() => { buzz('selection'); onChange(k) }}>
+          {value === k && <motion.span layoutId="unit-seg" className="seg-pill" transition={{ type: 'spring', stiffness: 520, damping: 38 }} />}
+          <span>{l}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Stat({ icon, label, value }: { icon?: ReactNode; label: string; value: string }) {
+  return (
+    <div className="stat">
+      <span className="stat-label">{icon}{label}</span>
+      <b className="nowrap">{value}</b>
+    </div>
+  )
+}
+
+function Action({ icon, label, onClick, active }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean }) {
+  return (
+    <motion.button type="button" className={`d-action ${active ? 'on' : ''}`} whileTap={{ scale: 0.92 }} onClick={() => { buzz('light'); onClick() }}>
+      <span className="d-action-icon">{icon}</span>
+      <span>{label}</span>
+    </motion.button>
+  )
+}
+
+export function MenuItem({ icon, label, onClick, danger }: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button type="button" className={`menu-item ${danger ? 'danger' : ''}`} onClick={() => { buzz('light'); onClick() }}>
+      <span className="menu-icon">{icon}</span>
+      {label}
+    </button>
+  )
+}
+
+function groupBy<T extends { group?: string | null }>(items: T[]): [string | null, T[]][] {
+  const out: [string | null, T[]][] = []
+  for (const it of items) {
+    const g = it.group ?? null
+    const last = out[out.length - 1]
+    if (last && last[0] === g) last[1].push(it)
+    else out.push([g, [it]])
+  }
+  return out
+}
+
+function capital(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}

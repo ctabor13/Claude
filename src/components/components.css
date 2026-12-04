@@ -1,0 +1,412 @@
+/* Recipe image */
+.rimg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.rimg img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 320ms var(--ease-out), transform 520ms var(--ease-out);
+}
+.rimg img.in {
+  opacity: 1;
+  transform: none;
+}
+.rimg-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.75);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.12));
+}
+
+/* Heart */
+.heart {
+  position: relative;
+}
+.heart-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.heart-burst i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+/* Stars */
+.stars {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.star-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 44px;
+}
+
+/* Toast */
+.toaster {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 14px);
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 16px;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  max-width: 100%;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: var(--shadow-3);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+.toast-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  flex: none;
+}
+.toast-text {
+  padding-right: 8px;
+}
+.toast-action {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--bg) 16%, transparent);
+  color: var(--saffron);
+  font-weight: 800;
+}
+
+/* Tab bar */
+.tabbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr 1fr 76px 1fr 1fr;
+  align-items: center;
+  height: calc(var(--tabbar-h) + var(--safe-bottom));
+  padding: 0 6px var(--safe-bottom);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  box-shadow: 0 -1px 0 var(--line);
+}
+.tab {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  height: 100%;
+  padding-top: 8px;
+  color: var(--ink-3);
+  transition: color var(--t-fast);
+}
+.tab.on {
+  color: var(--ink);
+}
+.tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 32px;
+}
+.tab-icon svg {
+  position: relative;
+}
+.tab-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+}
+.tab.on .tab-icon {
+  color: var(--accent-ink);
+}
+.tab-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.tab-badge {
+  position: absolute;
+  top: -3px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.tab-add {
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin-top: -18px;
+  border-radius: 20px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* Recipe cards */
+.rcard {
+  position: relative;
+}
+.rcard-hit {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.rcard-img {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
+  transform: translateZ(0);
+}
+.rcard-wide .rcard-img {
+  aspect-ratio: 4 / 5;
+}
+.rcard-time {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: rgba(20, 14, 10, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 750;
+  pointer-events: none;
+}
+.rcard-heart {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 38px;
+  height: 38px;
+}
+.rcard-text {
+  padding: 10px 4px 0;
+}
+.rcard-text h3 {
+  font-size: 15.5px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rcard-text p {
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rcard-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  text-align: left;
+  box-shadow: var(--shadow-1);
+}
+.rcard-row-img {
+  width: 64px;
+  height: 80px;
+  overflow: hidden;
+  flex: none;
+}
+.rcard-row-text {
+  flex: 1;
+}
+.rcard-row-text h3 {
+  font-size: 15.5px;
+  font-weight: 750;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rcard-row-text p {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Stack screens */
+.stack-scrim-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.stack-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 6, 3, 0.28);
+  pointer-events: none;
+}
+.stack-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.12);
+  touch-action: pan-y;
+}
+.stack-screen.morph {
+  background: transparent;
+  box-shadow: none;
+}
+.stack-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+}
+
+/* Plan picker */
+.plan-days {
+  gap: 8px;
+  margin: 4px calc(var(--pad) * -1) 0;
+  padding: 4px var(--pad) 8px;
+}
+.plan-day {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 58px;
+  padding: 10px 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  flex: none;
+  scroll-snap-align: start;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.plan-day span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.plan-day b {
+  font-size: 20px;
+  font-weight: 800;
+}
+.plan-day.on {
+  background: var(--ink);
+  color: var(--bg);
+}
+.plan-day.on span {
+  color: color-mix(in srgb, var(--bg) 75%, transparent);
+}
+.plan-sub {
+  margin: 8px 2px 14px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.plan-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Cookbook picker */
+.cb-pick {
+  display: grid;
+  gap: 4px;
+}
+.cb-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  text-align: left;
+}
+.cb-pick-row:active {
+  background: var(--surface-2);
+}
+.cb-pick-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #fff;
+  flex: none;
+}
+.cb-pick-name {
+  flex: 1;
+  font-weight: 700;
+}
+.cb-pick-check {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--surface-3);
+  color: #fff;
+  transition: background var(--t-fast);
+}
+.cb-pick-row.on .cb-pick-check {
+  background: var(--accent);
+  box-shadow: none;
+}
