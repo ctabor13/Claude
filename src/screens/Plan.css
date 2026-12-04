@@ -1,0 +1,418 @@
+/* Meal planner. Colours come from tokens only so the theme can change underneath. */
+.plan {
+  --plan-gold: var(--gold, var(--saffron));
+  --plan-green: var(--basil);
+  --plan-danger: var(--danger, #e5484d);
+}
+
+.plan-head {
+  padding-top: calc(var(--safe-top) + 20px);
+  /* the sticky strip tucks its safe-area padding under this */
+  padding-bottom: var(--safe-top);
+}
+.plan-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-titles {
+  position: relative;
+  flex: 1;
+  min-height: 66px;
+}
+.plan-kicker {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.plan-title {
+  font-size: clamp(30px, 8.6vw, 38px);
+  line-height: 1.04;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.plan-nav {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 6px -10px 0 0;
+  color: var(--ink-2);
+}
+.plan-nav .icon-btn {
+  color: var(--ink-2);
+}
+.plan-today {
+  height: 34px;
+  padding: 0 13px;
+  margin-right: 4px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+/* Week strip (sticky) */
+.plan-strip {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin-top: calc(var(--safe-top) * -1);
+  padding: calc(var(--safe-top) + 10px) calc(var(--pad) - 6px) 10px;
+  overflow: hidden;
+  transition: background var(--t-med), box-shadow var(--t-med);
+}
+.plan-strip.stuck {
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 1px 0 var(--line);
+}
+.plan-strip-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.plan-pill {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 0 7px;
+  border-radius: var(--r-md);
+  color: var(--ink);
+}
+.plan-pill > span {
+  position: relative;
+}
+.plan-pill-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+}
+.plan-pill-wd {
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+.plan-pill-n {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.plan-pill.past .plan-pill-n,
+.plan-pill.past .plan-pill-wd {
+  opacity: 0.5;
+}
+.plan-pill.today .plan-pill-wd {
+  color: var(--accent-ink);
+}
+.plan-pill.today .plan-pill-n {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.plan-pill-dots {
+  display: flex;
+  gap: 3px;
+  height: 5px;
+}
+.plan-pill-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+/* Slot colours: one per meal, used by the strip dots and the row labels */
+.plan .slot-breakfast {
+  --slot: var(--plan-gold);
+}
+.plan .slot-lunch {
+  --slot: var(--plan-green);
+}
+.plan .slot-dinner {
+  --slot: var(--accent);
+}
+.plan .slot-snack {
+  --slot: var(--ink-3);
+}
+.plan-pill-dots i[class] {
+  background: var(--slot);
+}
+
+/* Body */
+.plan-body {
+  touch-action: pan-y;
+}
+
+/* Shop for this week */
+.plan-shop-wrap {
+  padding: 6px var(--pad) 4px;
+}
+.plan-shop {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 84px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 24px;
+  text-align: left;
+  color: var(--ink);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%),
+    var(--surface);
+  box-shadow: var(--shadow-2), inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, var(--line));
+}
+.plan-shop-thumbs {
+  display: flex;
+  flex: none;
+  padding-left: 2px;
+}
+.plan-shop-thumb {
+  position: relative;
+  width: 40px;
+  height: 50px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 0 0 2.5px var(--surface), var(--shadow-1);
+}
+.plan-shop-thumb + .plan-shop-thumb {
+  margin-left: -18px;
+}
+.plan-shop-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.plan-shop-title {
+  font-size: 19px;
+  line-height: 1.15;
+}
+.plan-shop-sub {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.plan-shop-btn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.plan-shop-btn > span {
+  display: grid;
+}
+
+/* Empty week */
+.plan-empty {
+  margin: 6px var(--pad) 4px;
+  padding: 30px 24px 26px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+}
+.plan-empty p {
+  max-width: 290px;
+  font-size: 15px;
+}
+.plan-empty-btn {
+  margin-top: 8px;
+}
+
+/* Days */
+.plan-day {
+  padding: 20px var(--pad) 0;
+}
+.plan-day-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.plan-day-name {
+  display: grid;
+  gap: 1px;
+}
+.plan-day-name h2 {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.plan-day-name span {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.plan-day.today .plan-day-name h2 {
+  color: var(--accent-ink);
+}
+.plan-day.past .plan-day-name,
+.plan-day.past .plan-meals {
+  opacity: 0.62;
+}
+.plan-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 13px 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 750;
+}
+.plan-day.today .plan-add {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+.plan-meal-wrap {
+  /* clip with a margin so the card shadow survives while the row collapses */
+  overflow: clip;
+  overflow-clip-margin: 10px;
+}
+.plan-meal-pad {
+  padding-bottom: 10px;
+}
+.plan-swipe {
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  --swipe-danger: var(--plan-danger);
+}
+.plan-swipe.fresh {
+  animation: plan-fresh 2.2s var(--ease-out);
+}
+@keyframes plan-fresh {
+  0%,
+  35% {
+    box-shadow: 0 0 0 2.5px var(--accent), var(--shadow-2);
+  }
+  100% {
+    box-shadow: 0 0 0 2.5px transparent, var(--shadow-1);
+  }
+}
+.plan-meal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 8px 12px 8px 8px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: left;
+}
+.plan-meal-img {
+  position: relative;
+  width: 56px;
+  height: 70px;
+  overflow: hidden;
+  flex: none;
+}
+.plan-note-tile {
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+}
+.plan-meal-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.plan-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.plan-slot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--slot);
+}
+.plan-meal-text b {
+  font-size: 15.5px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.plan-meal-text small {
+  display: flex;
+  gap: 10px;
+  margin-top: 1px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.plan-meal-text small span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.plan-meal-chev {
+  flex: none;
+  color: var(--ink-3);
+}
+.plan-meal-note {
+  min-height: 86px;
+}
+
+.plan-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 54px;
+  border-radius: var(--r-lg);
+  border: 1.5px dashed color-mix(in srgb, var(--ink-3) 45%, transparent);
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.plan-none:active {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.plan-hint {
+  margin: 18px var(--pad) 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 650;
+}

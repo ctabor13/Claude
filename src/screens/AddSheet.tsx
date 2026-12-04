@@ -547,47 +547,58 @@ function LinkPane({
       </form>
 
       <AnimatePresence mode="popLayout" initial={false}>
-        {state.s === 'idle' && (
+        {state.s === 'idle' ? (
           <motion.div key="idle" className="add-link-idle" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
             <p className="add-hint muted">Copy the link from the share menu of a post or page, then paste it here.</p>
             <motion.button type="button" className="btn btn-primary btn-block add-go" whileTap={{ scale: 0.96 }} disabled={!valid} onClick={() => onImport()}>
               <Sparkles size={18} strokeWidth={2.4} /> Import recipe
             </motion.button>
           </motion.div>
-        )}
-
-        {(state.s === 'loading' || state.s === 'done') && (
-          <motion.div key="work" className="add-work" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
-            {state.s === 'loading' ? <Progress host={state.host} /> : <Found draft={state.draft} />}
-            {state.s === 'loading' && (
-              <button type="button" className="btn btn-ghost btn-block" onClick={onCancel}>
-                Cancel
-              </button>
-            )}
-          </motion.div>
-        )}
-
-        {state.s === 'error' && (
-          <motion.div key="error" className="add-error" initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
-            <span className="add-error-icon">
-              {state.kind === 'offline' ? <CloudOff size={26} /> : state.kind === 'notfound' ? <SearchX size={26} /> : <Globe size={26} />}
-            </span>
-            <h3 className="display">{ERROR_TITLES[state.kind]}</h3>
-            <p className="muted">{state.message}</p>
-            {state.kind !== 'invalid' && (
-              <div className="add-error-actions">
-                <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={onText}>
-                  <TextQuote size={18} strokeWidth={2.4} /> Paste the text instead
-                </motion.button>
-                <button type="button" className="btn btn-ghost btn-block" onClick={() => onImport()}>
-                  Try again
-                </button>
-              </div>
-            )}
+        ) : (
+          <motion.div key="state" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
+            <WorkState state={state} stages={LINK_STAGES} onCancel={onCancel} onText={onText} onRetry={() => onImport()} />
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** Progress, success and failure states shared by link and AI import. */
+function WorkState({ state, stages, onCancel, onText, onRetry }: { state: LinkState; stages: string[]; onCancel: () => void; onText: () => void; onRetry: () => void }) {
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      {(state.s === 'loading' || state.s === 'done') && (
+        <motion.div key="work" className="add-work" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
+          {state.s === 'loading' ? <Progress host={state.host} stages={stages} /> : <Found draft={state.draft} />}
+          {state.s === 'loading' && (
+            <button type="button" className="btn btn-ghost btn-block" onClick={onCancel}>
+              Cancel
+            </button>
+          )}
+        </motion.div>
+      )}
+
+      {state.s === 'error' && (
+        <motion.div key="error" className="add-error" initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
+          <span className="add-error-icon">
+            {state.kind === 'offline' ? <CloudOff size={26} /> : state.kind === 'notfound' ? <SearchX size={26} /> : <Globe size={26} />}
+          </span>
+          <h3 className="display">{ERROR_TITLES[state.kind]}</h3>
+          <p className="muted">{state.message}</p>
+          {state.kind !== 'invalid' && (
+            <div className="add-error-actions">
+              <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={onText}>
+                <TextQuote size={18} strokeWidth={2.4} /> Paste the text instead
+              </motion.button>
+              <button type="button" className="btn btn-ghost btn-block" onClick={onRetry}>
+                Try again
+              </button>
+            </div>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
 
@@ -600,12 +611,12 @@ const ERROR_TITLES: Record<ImportErrorKind, string> = {
   empty: 'Nothing to import',
 }
 
-function Progress({ host }: { host: string }) {
+function Progress({ host, stages }: { host: string; stages: string[] }) {
   const [stage, setStage] = useState(0)
   useEffect(() => {
-    const t = setInterval(() => setStage((s) => Math.min(s + 1, STAGES.length - 1)), 1100)
+    const t = setInterval(() => setStage((s) => Math.min(s + 1, stages.length - 1)), 1100)
     return () => clearInterval(t)
-  }, [])
+  }, [stages.length])
   return (
     <div className="add-progress" role="status" aria-live="polite">
       <div className="add-skel">
@@ -623,7 +634,7 @@ function Progress({ host }: { host: string }) {
         <LoaderCircle size={17} strokeWidth={2.6} className="add-spin" />
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span key={stage} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={spring}>
-            {STAGES[stage]}…
+            {stages[stage]}…
           </motion.span>
         </AnimatePresence>
       </div>
@@ -661,7 +672,7 @@ function Found({ draft }: { draft: ParsedRecipe }) {
 /* ------------------------------------------------------------------ text */
 
 function TextPane({
-  text, inputRef, sourceUrl, onClearSource, onText, onPaste, onContinue,
+  text, inputRef, sourceUrl, onClearSource, onText, onPaste, onContinue, onAi,
 }: {
   text: string
   inputRef: RefObject<HTMLTextAreaElement | null>
@@ -670,6 +681,7 @@ function TextPane({
   onText: (v: string) => void
   onPaste: () => void
   onContinue: () => void
+  onAi?: () => void
 }) {
   const preview = useDebouncedPreview(text)
   const has = text.trim().length > 0
@@ -735,6 +747,11 @@ function TextPane({
       <motion.button type="button" className="btn btn-primary btn-block add-go" whileTap={{ scale: 0.96 }} disabled={!has} onClick={onContinue}>
         Continue <ArrowRight size={18} strokeWidth={2.4} />
       </motion.button>
+      {onAi && (
+        <button type="button" className="btn btn-ghost btn-block add-ai-btn" disabled={!has} onClick={onAi}>
+          <WandSparkles size={18} strokeWidth={2.4} /> Tidy up with AI
+        </button>
+      )}
     </div>
   )
 }

@@ -1,3 +1,800 @@
+import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
+import {
+  ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Download, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock,
+  Monitor, Moon, Palette, Replace, RotateCcw, Ruler, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import type { Settings } from '../types'
+import { useData, type Data } from '../store/data'
+import { nav } from '../store/nav'
+import { toast } from '../store/toast'
+import { Sheet } from '../components/Sheet'
+import {
+  backupFileName, collectImages, dataOf, exportBackup, imageRefs, internImages, mergeData, parseBackupFile, type ParsedBackup,
+} from '../lib/backup'
+import { storageKind } from '../lib/persist'
+import { deleteImage } from '../lib/images'
+import { isNative, share } from '../lib/platform'
+import { buzz, setHapticsEnabled } from '../lib/haptics'
+import { plural } from '../lib/format'
+import './Settings.css'
+
+const APP_VERSION = '0.1'
+const ICON_SRC = `${import.meta.env.BASE_URL}icon-192.png`
+
+const TINT = {
+  theme: '#6b4fc4',
+  units: '#1f7a5a',
+  awake: '#f08a24',
+  haptics: '#d64560',
+  week: '#3a63c9',
+  proxy: '#2a8fa3',
+  backup: '#1f7a5a',
+  restore: '#3a63c9',
+  reset: '#f08a24',
+  wipe: '#d23b2a',
+}
+
+const spring = { type: 'spring', stiffness: 420, damping: 36 } as const
+
 export function SettingsScreen() {
-  return <div className="screen-pad"><h1 className="display">Settings</h1></div>
+  const settings = useData((s) => s.settings)
+  const setSettings = useData((s) => s.setSettings)
+  const recipeCount = useData((s) => Object.keys(s.recipes).length)
+  const cookbookCount = useData((s) => Object.keys(s.collections).length)
+  const planCount = useData((s) => s.plan.length)
+
+  const [backend, setBackend] = useState<'idb' | 'local' | 'memory' | null>(null)
+  const [usage, setUsage] = useState<number | null>(null)
+  const [busy, setBusy] = useState<null | 'backup' | 'restore'>(null)
+  const [pending, setPending] = useState<(ParsedBackup & { name: string }) | null>(null)
+  const [confirm, setConfirm] = useState<null | 'reset' | 'wipe'>(null)
+  const [manual, setManual] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let live = true
+    void storageKind().then((k) => live && setBackend(k))
+    navigator.storage
+      ?.estimate?.()
+      .then((e) => live && setUsage(e.usage ?? null))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [recipeCount])
+
+  const scroller = useRef<HTMLDivElement>(null)
+  const { scrollY } = useScroll({ container: scroller })
+  const barBg = useTransform(scrollY, [30, 70], [0, 1])
+
+  const set = (patch: Partial<Settings>) => setSettings(patch)
+
+  // ---- Backup ----
+  const backup = async () => {
+    if (busy) return
+    buzz('light')
+    setBusy('backup')
+    try {
+      const data = dataOf(useData.getState())
+      const json = exportBackup(data, await collectImages(data))
+      const name = backupFileName()
+      const how = await deliverBackup(json, name)
+      if (how === 'downloaded') {
+        buzz('success')
+        toast({ text: `Saved ${name}`, icon: 'check' }, 4000)
+      } else if (how === 'shared') {
+        buzz('success')
+        toast({ text: 'Backup shared', icon: 'check' })
+      } else if (how === 'copied') {
+        buzz('success')
+        toast(
+          {
+            text: inFrame()
+              ? 'Downloads are blocked in this preview, so the backup was copied to your clipboard'
+              : 'Backup copied to your clipboard. Paste it into a note or file to keep it',
+            icon: 'info',
+          },
+          6000,
+        )
+      } else if (!isNative) {
+        // No download, no share, no clipboard: show the text so it can be copied by hand.
+        setManual(json)
+      }
+    } catch {
+      buzz('error')
+      toast({ text: 'Couldn’t make a backup. Try again.', icon: 'info' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // ---- Restore ----
+  const pickFile = () => {
+    buzz('light')
+    fileInput.current?.click()
+  }
+
+  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    let text: string
+    try {
+      text = await file.text()
+    } catch {
+      buzz('error')
+      toast({ text: 'Couldn’t read that file.', icon: 'info' })
+      return
+    }
+    try {
+      const parsed = parseBackupFile(text)
+      setPending({ ...parsed, name: file.name })
+    } catch (err) {
+      buzz('error')
+      toast({ text: err instanceof Error ? err.message : 'That file isn’t a Mise backup.', icon: 'info' }, 5000)
+    }
+  }
+
+  const restore = async (mode: 'merge' | 'replace') => {
+    if (!pending || busy) return
+    setBusy('restore')
+    try {
+      const incoming = await internImages(pending.data)
+      const before = useData.getState()
+      const beforeRecipes = before.recipes
+      swapData(() => {
+        const cur = dataOf(useData.getState())
+        const next: Data =
+          mode === 'merge'
+            ? mergeData(cur, incoming)
+            : { ...incoming, settings: { ...incoming.settings, aiKey: cur.settings.aiKey } }
+        useData.getState().replaceAll(next)
+      }, () => {
+        const after = useData.getState().recipes
+        const n = Object.keys(after).length
+        if (mode === 'replace') return `Restored ${plural(n, 'recipe')}`
+        const added = Object.keys(after).filter((id) => !beforeRecipes[id]).length
+        const updated = Object.keys(after).filter((id) => beforeRecipes[id] && beforeRecipes[id] !== after[id]).length
+        if (!added && !updated) return 'Already up to date: nothing new in that backup'
+        return `Merged: ${added} new${updated ? `, ${updated} updated` : ''}`
+      })
+      setPending(null)
+    } catch {
+      buzz('error')
+      toast({ text: 'Couldn’t restore that backup.', icon: 'info' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <>
+      <div className="set-scroll scroll-y" ref={scroller}>
+        <header className="set-head">
+          <motion.h1 className="display set-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.04 }}>
+            Settings
+          </motion.h1>
+        </header>
+
+        <Group title="Appearance" index={0}>
+          <div className="set-row stack">
+            <RowHead tint={TINT.theme} icon={<Palette size={18} />} title="Theme" />
+            <Seg
+              id="theme"
+              value={settings.theme}
+              onChange={(theme) => set({ theme })}
+              options={[
+                { v: 'system', label: 'System', icon: <Monitor size={16} /> },
+                { v: 'light', label: 'Light', icon: <Sun size={16} /> },
+                { v: 'dark', label: 'Dark', icon: <Moon size={16} /> },
+              ]}
+            />
+          </div>
+        </Group>
+
+        <Group title="Cooking" index={1}>
+          <div className="set-row stack">
+            <RowHead tint={TINT.units} icon={<Ruler size={18} />} title="Default units" sub="How ingredient amounts are shown" />
+            <Seg
+              id="units"
+              value={settings.units}
+              onChange={(units) => set({ units })}
+              options={[
+                { v: 'original', label: 'Original' },
+                { v: 'us', label: 'US' },
+                { v: 'metric', label: 'Metric' },
+              ]}
+            />
+          </div>
+          <SwitchRow
+            tint={TINT.awake}
+            icon={<Sunrise size={18} />}
+            title="Keep screen on while cooking"
+            sub="In cook mode, so it never dims mid-step"
+            on={settings.keepAwake}
+            onChange={(keepAwake) => set({ keepAwake })}
+          />
+          <SwitchRow
+            tint={TINT.haptics}
+            icon={<Vibrate size={18} />}
+            title="Haptic feedback"
+            sub="Little taps as you tick, swipe and save"
+            on={settings.haptics}
+            onChange={(haptics) => {
+              // Turn the motor on before the confirming tick, or off after it.
+              if (haptics) setHapticsEnabled(true)
+              set({ haptics })
+            }}
+          />
+          <div className="set-row stack">
+            <RowHead tint={TINT.week} icon={<CalendarDays size={18} />} title="Week starts on" />
+            <Seg
+              id="week"
+              value={settings.weekStart}
+              onChange={(weekStart) => set({ weekStart })}
+              options={[
+                { v: 0, label: 'Sunday' },
+                { v: 1, label: 'Monday' },
+              ]}
+            />
+          </div>
+        </Group>
+
+        {!isNative && (
+          <Group title="Import" index={2}>
+            <ProxyField value={settings.corsProxy ?? ''} onChange={(v) => set({ corsProxy: v.trim() || undefined })} />
+          </Group>
+        )}
+
+        <Group title="Your data" index={3}>
+          <div className="set-row stack set-storage">
+            <div className="set-stats">
+              <Stat n={recipeCount} label={recipeCount === 1 ? 'recipe' : 'recipes'} />
+              <Stat n={cookbookCount} label={cookbookCount === 1 ? 'cookbook' : 'cookbooks'} />
+              <Stat n={planCount} label={planCount === 1 ? 'planned meal' : 'planned meals'} />
+            </div>
+            <p className={`set-backend ${backend === 'memory' ? 'warn' : ''}`}>
+              {backend === 'memory' ? <TriangleAlert size={15} /> : <HardDrive size={15} />}
+              <span>{backendLabel(backend, usage)}</span>
+            </p>
+          </div>
+          <ActionRow
+            tint={TINT.backup}
+            icon={busy === 'backup' ? <Spinner /> : <Download size={18} />}
+            title="Back up recipes"
+            sub="Everything, photos included, in one .json file"
+            onClick={() => void backup()}
+          />
+          <ActionRow
+            tint={TINT.restore}
+            icon={busy === 'restore' ? <Spinner /> : <Upload size={18} />}
+            title="Restore from backup"
+            sub="Merge or replace from a .json file"
+            onClick={pickFile}
+          />
+          <ActionRow
+            tint={TINT.reset}
+            icon={<RotateCcw size={18} />}
+            title="Reset to sample recipes"
+            onClick={() => {
+              buzz('light')
+              setConfirm('reset')
+            }}
+          />
+          <ActionRow
+            tint={TINT.wipe}
+            icon={<Trash2 size={18} />}
+            title="Delete everything"
+            danger
+            onClick={() => {
+              buzz('light')
+              setConfirm('wipe')
+            }}
+          />
+        </Group>
+        <input ref={fileInput} type="file" accept=".json,application/json,text/plain" hidden onChange={(e) => void onFile(e)} />
+
+        <Group title="About" index={4}>
+          <div className="set-row set-about">
+            <AppIcon />
+            <div className="set-about-text">
+              <b className="display">Mise</b>
+              <span className="faint">Version {APP_VERSION}</span>
+            </div>
+          </div>
+          <div className="set-row stack set-about-copy">
+            <p>Your recipe box: save recipes from any link, plan the week, build the shopping list and cook step by step.</p>
+            <p className="set-private">
+              <Lock size={15} /> Everything stays on this device. No account, no tracking.
+            </p>
+          </div>
+        </Group>
+
+        <p className="set-sign faint">Mise en place: everything in its place.</p>
+      </div>
+
+      <div className="set-bar">
+        <motion.div className="set-bar-bg" style={{ opacity: barBg }} />
+        <button type="button" className="icon-btn set-back" aria-label="Back" onClick={() => nav.pop()}>
+          <ArrowLeft size={22} strokeWidth={2.4} />
+        </button>
+        <motion.h2 className="set-bar-title" style={{ opacity: barBg }}>
+          Settings
+        </motion.h2>
+        <span style={{ width: 44 }} />
+      </div>
+
+      {/* Restore: merge or replace */}
+      <Sheet open={!!pending} onClose={() => !busy && setPending(null)} title="Restore backup">
+        {pending && (
+          <div className="set-restore">
+            <div className="set-file">
+              <span className="set-tile" style={{ background: TINT.restore }}>
+                <FileJson size={18} />
+              </span>
+              <span className="set-file-text">
+                <b>{pending.name}</b>
+                <span className="faint">{pending.exportedAt ? `Made ${fmtWhen(pending.exportedAt)}` : 'Mise backup'}</span>
+              </span>
+            </div>
+            <div className="set-stats in-sheet">
+              <Stat n={Object.keys(pending.data.recipes).length} label="recipes" />
+              <Stat n={Object.keys(pending.data.collections).length} label="cookbooks" />
+              <Stat n={pending.data.plan.length} label="planned meals" />
+            </div>
+            {pending.missingPhotos > 0 && (
+              <p className="set-note">
+                {plural(pending.missingPhotos, 'photo')} weren’t in this backup, so {pending.missingPhotos === 1 ? 'that recipe shows' : 'those recipes show'} a plain cover.
+              </p>
+            )}
+            <ChoiceButton
+              icon={<GitMerge size={20} />}
+              title="Merge"
+              sub="Adds what’s new and keeps the latest copy of each recipe. Nothing here is removed."
+              primary
+              disabled={!!busy}
+              onClick={() => void restore('merge')}
+            />
+            <ChoiceButton
+              icon={<Replace size={20} />}
+              title="Replace"
+              sub={`Swaps the ${plural(recipeCount, 'recipe')} on this device for the backup’s ${Object.keys(pending.data.recipes).length}.`}
+              danger
+              disabled={!!busy}
+              onClick={() => void restore('replace')}
+            />
+            <p className="faint set-undo-hint">You can undo either for a few seconds afterwards.</p>
+          </div>
+        )}
+      </Sheet>
+
+      <ConfirmSheet
+        open={confirm === 'reset'}
+        onClose={() => setConfirm(null)}
+        title="Reset to sample recipes?"
+        body="Your recipes, cookbooks, meal plan and shopping list are swapped for the starter set. Your settings stay as they are."
+        confirmLabel="Reset"
+        icon={<RotateCcw size={18} />}
+        onConfirm={() => {
+          setConfirm(null)
+          swapData(() => useData.getState().resetToSamples(), () => 'Sample recipes are back')
+        }}
+        onBackup={() => void backup()}
+      />
+      <ConfirmSheet
+        open={confirm === 'wipe'}
+        onClose={() => setConfirm(null)}
+        title="Delete everything?"
+        body={`This removes ${plural(recipeCount, 'recipe')}, ${plural(cookbookCount, 'cookbook')}, your meal plan and your shopping list from this device. Settings stay.`}
+        confirmLabel="Delete everything"
+        danger
+        icon={<Trash2 size={18} />}
+        onConfirm={() => {
+          setConfirm(null)
+          swapData(() => {
+            const st = useData.getState()
+            st.replaceAll({ version: 1, recipes: {}, collections: {}, plan: [], groceries: [], settings: st.settings })
+          }, () => 'Everything deleted')
+        }}
+        onBackup={() => void backup()}
+      />
+
+      <Sheet open={!!manual} onClose={() => setManual(null)} title="Copy your backup" size="full">
+        <ManualBackup json={manual ?? ''} />
+      </Sheet>
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Data helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Applies a whole-data change with an Undo toast. Photos only the old data used are deleted once the
+ * undo window has passed; undoing removes photos only the new data used.
+ */
+function swapData(apply: () => void, message: () => string) {
+  const prev = dataOf(useData.getState())
+  apply()
+  const next = dataOf(useData.getState())
+  buzz('success')
+  let undone = false
+  const dropUnused = (from: Data, to: Data) => {
+    const keep = imageRefs(to)
+    for (const ref of imageRefs(from)) if (!keep.has(ref)) void deleteImage(ref)
+  }
+  const timer = setTimeout(() => !undone && dropUnused(prev, next), 10_000)
+  toast({
+    text: message(),
+    icon: 'check',
+    action: {
+      label: 'Undo',
+      run: () => {
+        undone = true
+        clearTimeout(timer)
+        useData.getState().replaceAll(prev)
+        dropUnused(next, prev)
+      },
+    },
+  })
+}
+
+function inFrame(): boolean {
+  try {
+    return window.self !== window.top
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Gets the backup off the device: a file download in a normal browser tab; in the Android app or a
+ * sandboxed preview (where downloads are refused), the share sheet or the clipboard.
+ */
+async function deliverBackup(json: string, name: string): Promise<'downloaded' | 'shared' | 'copied' | 'failed'> {
+  if (!isNative && !inFrame()) {
+    try {
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      a.rel = 'noopener'
+      a.style.display = 'none'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      return 'downloaded'
+    } catch {
+      /* fall back below */
+    }
+  }
+  // Android's share sheet can't carry very large text; the clipboard can.
+  if (isNative && json.length > 400_000) return (await copyText(json)) ? 'copied' : 'failed'
+  return share({ title: name, text: json })
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function backendLabel(b: 'idb' | 'local' | 'memory' | null, usage: number | null): string {
+  const size = usage && usage > 0 ? ` · ${fmtBytes(usage)}` : ''
+  switch (b) {
+    case 'idb':
+      return `Saved on this device (IndexedDB)${size}`
+    case 'local':
+      return `Saved on this device (browser storage)${size}`
+    case 'memory':
+      return 'This browser won’t let Mise save, so changes last until you close it. Back up to keep them.'
+    default:
+      return 'Checking storage…'
+  }
+}
+
+function fmtBytes(n: number) {
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`
+  return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`
+}
+
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+function fmtWhen(ms: number) {
+  try {
+    return WHEN.format(new Date(ms))
+  } catch {
+    return new Date(ms).toLocaleString()
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Building blocks
+// ---------------------------------------------------------------------------
+
+function Group({ title, index, children }: { title: string; index: number; children: ReactNode }) {
+  return (
+    <motion.section
+      className="set-group"
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...spring, delay: 0.06 + index * 0.04 }}
+    >
+      <h2 className="set-group-title">{title}</h2>
+      <div className="set-card">{children}</div>
+    </motion.section>
+  )
+}
+
+function Tile({ tint, children }: { tint: string; children: ReactNode }) {
+  return (
+    <span className="set-tile" style={{ background: tint }}>
+      {children}
+    </span>
+  )
+}
+
+function RowHead({ tint, icon, title, sub }: { tint: string; icon: ReactNode; title: string; sub?: string }) {
+  return (
+    <span className="set-row-head">
+      <Tile tint={tint}>{icon}</Tile>
+      <span className="set-row-text">
+        <b>{title}</b>
+        {sub && <span>{sub}</span>}
+      </span>
+    </span>
+  )
+}
+
+function ActionRow({ tint, icon, title, sub, onClick, danger }: { tint: string; icon: ReactNode; title: string; sub?: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button type="button" className={`set-row set-tap ${danger ? 'danger' : ''}`} onClick={onClick}>
+      <RowHead tint={tint} icon={icon} title={title} sub={sub} />
+      <ChevronRight size={18} className="set-chev" />
+    </button>
+  )
+}
+
+/** iOS / Material style switch: the thumb springs across and stretches while pressed. */
+function SwitchRow({ tint, icon, title, sub, on, onChange }: { tint: string; icon: ReactNode; title: string; sub?: string; on: boolean; onChange: (on: boolean) => void }) {
+  const [pressed, setPressed] = useState(false)
+  const release = () => setPressed(false)
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      className="set-row set-tap"
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
+      onClick={() => {
+        onChange(!on)
+        buzz('selection')
+      }}
+    >
+      <RowHead tint={tint} icon={icon} title={title} sub={sub} />
+      <span className={`set-switch ${on ? 'on' : ''}`} aria-hidden>
+        <motion.span
+          className="set-thumb"
+          initial={false}
+          animate={{ x: on ? (pressed ? 14 : 20) : 0, width: pressed ? 32 : 26 }}
+          transition={{ type: 'spring', stiffness: 700, damping: 32 }}
+        >
+          <AnimatePresence initial={false}>
+            {on && (
+              <motion.span
+                className="set-thumb-check"
+                initial={{ scale: 0, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0, opacity: 0 }}
+                transition={{ type: 'spring', stiffness: 700, damping: 26 }}
+              >
+                <Check size={14} strokeWidth={3.4} />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </motion.span>
+      </span>
+    </button>
+  )
+}
+
+function Seg<T extends string | number>({ id, value, options, onChange }: { id: string; value: T; options: { v: T; label: string; icon?: ReactNode }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="set-seg" role="radiogroup" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map((o) => {
+        const on = o.v === value
+        return (
+          <button
+            key={String(o.v)}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            className={on ? 'on' : ''}
+            onClick={() => {
+              if (on) return
+              buzz('selection')
+              onChange(o.v)
+            }}
+          >
+            {on && <motion.span layoutId={`set-seg-${id}`} className="set-seg-pill" transition={{ type: 'spring', stiffness: 520, damping: 38 }} />}
+            <span className="set-seg-label">
+              {o.icon}
+              {o.label}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function ProxyField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  const t = text.trim()
+  const bad = !!t && !/^https?:\/\/\S+$/i.test(t)
+  return (
+    <div className="set-row stack">
+      <RowHead tint={TINT.proxy} icon={<Globe size={18} />} title="CORS proxy for web imports" sub="Optional" />
+      <label className={`field set-field ${bad ? 'bad' : ''}`}>
+        <input
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            onChange(e.target.value)
+          }}
+          placeholder="https://corsproxy.io/?url="
+          inputMode="url"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="done"
+        />
+        {t && !bad && (
+          <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="set-field-ok">
+            <Check size={16} strokeWidth={3} />
+          </motion.span>
+        )}
+      </label>
+      <p className="set-help">
+        {bad
+          ? 'That should be a web address starting with https://'
+          : 'Only needed in a browser: the Android app fetches recipe pages directly.'}
+      </p>
+    </div>
+  )
+}
+
+function Stat({ n, label }: { n: number; label: string }) {
+  return (
+    <div className="set-stat">
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.b key={n} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 34 }}>
+          {n}
+        </motion.b>
+      </AnimatePresence>
+      <span>{label}</span>
+    </div>
+  )
+}
+
+function Spinner() {
+  return (
+    <motion.span style={{ display: 'grid' }} animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}>
+      <LoaderCircle size={18} />
+    </motion.span>
+  )
+}
+
+function AppIcon() {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return (
+      <span className="set-appicon fallback">
+        <ChefHat size={30} strokeWidth={2} />
+      </span>
+    )
+  }
+  return <img className="set-appicon" src={ICON_SRC} alt="" width={60} height={60} onError={() => setFailed(true)} />
+}
+
+function ChoiceButton({ icon, title, sub, onClick, primary, danger, disabled }: { icon: ReactNode; title: string; sub: string; onClick: () => void; primary?: boolean; danger?: boolean; disabled?: boolean }) {
+  return (
+    <motion.button
+      type="button"
+      className={`set-choice ${primary ? 'primary' : ''} ${danger ? 'danger' : ''}`}
+      whileTap={{ scale: 0.97 }}
+      disabled={disabled}
+      onClick={() => {
+        buzz('medium')
+        onClick()
+      }}
+    >
+      <span className="set-choice-icon">{icon}</span>
+      <span className="set-choice-text">
+        <b>{title}</b>
+        <span>{sub}</span>
+      </span>
+    </motion.button>
+  )
+}
+
+function ConfirmSheet({
+  open, onClose, title, body, confirmLabel, icon, danger, onConfirm, onBackup,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  body: string
+  confirmLabel: string
+  icon: ReactNode
+  danger?: boolean
+  onConfirm: () => void
+  onBackup?: () => void
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <div className="set-confirm">
+        <p className="muted">{body}</p>
+        <motion.button
+          type="button"
+          className={`btn btn-block ${danger ? 'set-danger' : 'btn-primary'}`}
+          whileTap={{ scale: 0.96 }}
+          onClick={() => {
+            buzz(danger ? 'warning' : 'medium')
+            onConfirm()
+          }}
+        >
+          {icon} {confirmLabel}
+        </motion.button>
+        {onBackup && (
+          <button
+            type="button"
+            className="btn btn-soft btn-block"
+            onClick={() => {
+              onClose()
+              onBackup()
+            }}
+          >
+            <Download size={18} /> Back up first
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+function ManualBackup({ json }: { json: string }) {
+  const area = useRef<HTMLTextAreaElement>(null)
+  const size = useMemo(() => fmtBytes(new Blob([json]).size), [json])
+  const selectAll = async () => {
+    const el = area.current
+    if (!el) return
+    el.focus()
+    el.select()
+    buzz('selection')
+    if (await copyText(json)) toast({ text: 'Backup copied', icon: 'check' })
+  }
+  return (
+    <div className="set-manual">
+      <p className="muted">
+        This preview can’t download files or use the clipboard. Select the text below, copy it and save it as a <b>.json</b> file ({size}).
+      </p>
+      <textarea ref={area} className="textarea set-json" readOnly value={json} onFocus={(e) => e.currentTarget.select()} />
+      <button type="button" className="btn btn-primary btn-block" onClick={() => void selectAll()}>
+        Select all
+      </button>
+    </div>
+  )
 }
