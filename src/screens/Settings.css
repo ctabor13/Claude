@@ -239,8 +239,22 @@
   line-height: 1.4;
   color: var(--ink-2);
 }
-.set-field.bad + .set-help {
+.set-field.bad ~ .set-help {
   color: var(--danger, #ff6b86);
+}
+.set-field-btn {
+  width: 40px;
+  height: 40px;
+  margin-right: -10px;
+  color: var(--ink-3);
+  background: none;
+}
+.set-check {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 0 16px 0 13px;
+  gap: 7px;
+  font-size: 14px;
 }
 
 /* Storage */

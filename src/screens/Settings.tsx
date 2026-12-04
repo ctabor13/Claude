@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Download, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock,
-  Monitor, Moon, Palette, Replace, RotateCcw, Ruler, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
+  ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle,
+  Lock, Monitor, Moon, Palette, Replace, RotateCcw, Ruler, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import type { Settings } from '../types'
@@ -30,6 +30,7 @@ const TINT = {
   haptics: 'var(--heart)',
   week: '#7fd6ff',
   proxy: '#7fd6ff',
+  ai: 'var(--violet)',
   backup: 'var(--basil)',
   restore: 'var(--violet)',
   reset: 'var(--gold)',
@@ -247,11 +248,12 @@ export function SettingsScreen() {
           </div>
         </Group>
 
-        {!isNative && (
-          <Group title="Import" index={2}>
+        <Group title="Import" index={2}>
+          <AiKeyField value={settings.aiKey ?? ''} onChange={(v) => set({ aiKey: v.trim() || undefined })} />
+          {!isNative && (
             <ProxyField value={settings.corsProxy ?? ''} onChange={(v) => set({ corsProxy: v.trim() || undefined })} />
-          </Group>
-        )}
+          )}
+        </Group>
 
         <Group title="Your data" index={3}>
           <div className="set-row stack set-storage">
@@ -638,6 +640,84 @@ function Seg<T extends string | number>({ id, value, options, onChange }: { id: 
           </button>
         )
       })}
+    </div>
+  )
+}
+
+function AiKeyField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value)
+  const [shown, setShown] = useState(false)
+  const [check, setCheck] = useState<{ state: 'idle' | 'busy' | 'ok' } | { state: 'bad'; msg: string }>({ state: 'idle' })
+  useEffect(() => {
+    setText((t) => (t.trim() === value ? t : value))
+  }, [value])
+  const t = text.trim()
+  const looksOff = !!t && !t.startsWith('sk-')
+  const runCheck = async () => {
+    buzz('light')
+    setCheck({ state: 'busy' })
+    const { checkAiKey } = await import('../lib/ai')
+    const msg = await checkAiKey(t)
+    if (msg) {
+      buzz('warning')
+      setCheck({ state: 'bad', msg })
+    } else {
+      buzz('success')
+      setCheck({ state: 'ok' })
+    }
+  }
+  return (
+    <div className="set-row stack">
+      <RowHead
+        tint={TINT.ai}
+        icon={<Sparkles size={18} />}
+        title="AI import"
+        sub={t ? 'Read with AI is on' : 'Optional: your own Anthropic API key'}
+      />
+      <label className={`field set-field ${looksOff || check.state === 'bad' ? 'bad' : ''}`}>
+        <input
+          value={text}
+          type={shown ? 'text' : 'password'}
+          onChange={(e) => {
+            setText(e.target.value)
+            setCheck({ state: 'idle' })
+            onChange(e.target.value)
+          }}
+          placeholder="sk-ant-..."
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          aria-label="Anthropic API key"
+        />
+        {check.state === 'ok' && (
+          <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="set-field-ok">
+            <Check size={16} strokeWidth={3} />
+          </motion.span>
+        )}
+        <button
+          type="button"
+          className="icon-btn set-field-btn"
+          onClick={() => setShown((v) => !v)}
+          aria-label={shown ? 'Hide key' : 'Show key'}
+        >
+          {shown ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
+      </label>
+      {t && !looksOff && (
+        <button type="button" className="btn btn-soft set-check" onClick={runCheck} disabled={check.state === 'busy'}>
+          {check.state === 'busy' ? <Spinner /> : <Check size={16} />}
+          {check.state === 'busy' ? 'Checking' : check.state === 'ok' ? 'Key works' : 'Check key'}
+        </button>
+      )}
+      <p className="set-help">
+        {looksOff
+          ? 'Anthropic keys start with sk-ant-'
+          : check.state === 'bad'
+            ? check.msg
+            : 'Lets Claude read captions, video transcripts and photos of cookbook pages. The key stays on this phone and is never put in backups. Each import costs a few cents on your Anthropic account.'}
+      </p>
     </div>
   )
 }

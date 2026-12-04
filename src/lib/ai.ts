@@ -115,6 +115,19 @@ export async function aiExtractRecipe({ apiKey, text, images = [], sourceUrl, si
   }
 }
 
+/** Checks that a key works with a free metadata call (no tokens used). Resolves to null when fine, else a message. */
+export async function checkAiKey(apiKey: string): Promise<string | null> {
+  if (!apiKey.trim()) return 'Paste a key first.'
+  const client = new Anthropic({ apiKey: apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 0 })
+  try {
+    await client.models.retrieve(MODEL)
+    return null
+  } catch (e) {
+    if (e instanceof Anthropic.NotFoundError) return 'That key works, but cannot use the model AI import needs.'
+    return friendlyError(e)
+  }
+}
+
 function friendlyError(e: unknown): string {
   if (e instanceof Anthropic.AuthenticationError) return 'That API key was not accepted. Check it in Settings.'
   if (e instanceof Anthropic.PermissionDeniedError) return 'That API key is not allowed to use this model.'
