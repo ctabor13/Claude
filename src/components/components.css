@@ -198,6 +198,7 @@
 
 /* Tab bar: a floating glass capsule. --tabbar-h covers bar + gap. */
 .tabbar-fade {
+  transition: opacity 180ms var(--ease-out);
   position: absolute;
   left: 0;
   right: 0;
@@ -208,6 +209,7 @@
   pointer-events: none;
 }
 .tabbar {
+  transition: transform 260ms var(--ease-out), opacity 200ms var(--ease-out);
   position: absolute;
   left: 10px;
   right: 10px;
@@ -617,6 +619,16 @@
   inset: 0;
   background: var(--grain), var(--atmosphere), var(--bg);
   will-change: opacity;
+}
+
+/* While the on-screen keyboard is up the tab bar would ride right above it: tuck it away. */
+:root[data-keyboard] .tabbar {
+  transform: translateY(calc(100% + 24px));
+  opacity: 0;
+  pointer-events: none;
+}
+:root[data-keyboard] .tabbar-fade {
+  opacity: 0;
 }
 
 /* Menus (sheets of actions / options) */

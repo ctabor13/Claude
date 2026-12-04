@@ -8,11 +8,14 @@ import App from './App'
 import { useData } from './store/data'
 import { useNav } from './store/nav'
 import { handleBack, initBackHistory } from './lib/back'
+import { initKeyboardWatch } from './lib/keyboard'
 import { hideSplash, isNative, onBackButton, onSharedContent, registerServiceWorker } from './lib/platform'
 import './lib/aiImport'
 import { aiImportAvailable, firstUrl, pendingImageColors } from './lib/importRecipe'
 import { storeImage } from './lib/images'
 import { toast } from './store/toast'
+
+initKeyboardWatch()
 
 // Back: Android hardware/gesture back in the native app, browser history on the web.
 initBackHistory(!isNative)
