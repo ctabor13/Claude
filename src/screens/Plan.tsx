@@ -127,7 +127,7 @@ export function Plan() {
     const sc = scroller.current
     const el = dayEls.current.get(k)
     if (!sc || !el) return
-    const y = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - stripBottomFor(sc, stripRef.current) - 4
+    const y = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - stripBottomFor(stripRef.current) - 4
     lockActive.current = Date.now() + (behavior === 'smooth' ? 700 : 80)
     setActive(k)
     sc.scrollTo({ top: Math.max(0, y), behavior })
@@ -419,7 +419,7 @@ export function Plan() {
   )
 }
 
-function stripBottomFor(sc: HTMLElement, st: HTMLElement | null) {
+function stripBottomFor(st: HTMLElement | null) {
   // Height the strip will cover once it's pinned to the top.
   return st ? st.offsetHeight + parseFloat(getComputedStyle(st).marginTop || '0') : 0
 }

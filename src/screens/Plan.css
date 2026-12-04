@@ -2,7 +2,6 @@
 .plan {
   --plan-gold: var(--gold, var(--saffron));
   --plan-green: var(--basil);
-  --plan-danger: var(--danger, #e5484d);
 }
 
 .plan-head {
@@ -299,7 +298,6 @@
 .plan-swipe {
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
-  --swipe-danger: var(--plan-danger);
 }
 .plan-swipe.fresh {
   animation: plan-fresh 2.2s var(--ease-out);

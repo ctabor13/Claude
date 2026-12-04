@@ -1,5 +1,7 @@
 /* ---------- Swipe row (shared with the planner) ---------- */
 .swipe {
+  --swipe-go: var(--basil);
+  --swipe-danger: var(--danger, #e5484d);
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -24,19 +26,18 @@
   justify-content: flex-end;
 }
 .swipe-bg.tone-basil {
-  background: color-mix(in srgb, var(--basil) 62%, var(--surface));
+  /* --bg reads well on --basil in both themes (dark green on light, light green on dark) */
+  color: var(--bg);
+  background: color-mix(in srgb, var(--swipe-go) 60%, var(--surface));
 }
 .swipe-bg.tone-basil.armed {
-  background: var(--basil);
+  background: var(--swipe-go);
 }
 .swipe-bg.tone-danger {
-  background: color-mix(in srgb, #d23b2a 60%, var(--surface));
+  background: color-mix(in srgb, var(--swipe-danger) 58%, var(--surface));
 }
 .swipe-bg.tone-danger.armed {
-  background: #d23b2a;
-}
-:root[data-theme='dark'] .swipe-bg.tone-basil {
-  color: #0d1a12;
+  background: var(--swipe-danger);
 }
 .swipe-icon,
 .swipe-icon > span {
@@ -258,16 +259,13 @@
   height: 26px;
   border-radius: 50%;
   flex: none;
-  box-shadow: inset 0 0 0 2px var(--surface-3);
-  color: #fff;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink-3) 55%, transparent);
+  color: var(--bg);
   transition: background 180ms, box-shadow 180ms;
 }
 .gro-row.done .gro-check {
   background: var(--basil);
   box-shadow: none;
-}
-:root[data-theme='dark'] .gro-row.done .gro-check {
-  color: #0d1a12;
 }
 .gro-text {
   flex: 1;
@@ -411,11 +409,8 @@
   height: 76px;
   border-radius: 50%;
   background: var(--basil);
-  color: #fff;
+  color: var(--bg);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--basil) 35%, transparent);
-}
-:root[data-theme='dark'] .gro-celebrate-icon {
-  color: #0d1a12;
 }
 .gro-celebrate-btn {
   margin-top: 10px;
@@ -449,5 +444,5 @@
   color: var(--ink-3);
 }
 .menu-item.danger .gro-menu-text small {
-  color: color-mix(in srgb, #d23b2a 70%, var(--ink-3));
+  color: color-mix(in srgb, currentColor 70%, var(--ink-3));
 }
