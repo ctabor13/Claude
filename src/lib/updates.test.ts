@@ -20,8 +20,10 @@ vi.mock('./platform', () => ({
   }),
 }))
 vi.mock('@capacitor/app', () => ({ App: { getInfo: async () => ({ build: h.build, version: '1.0.' + h.build }) } }))
-vi.mock('@capacitor/core', () => ({
-  registerPlugin: () => ({
+// Like Capacitor's real plugin proxy: every other property, `then` included, is a native call. A `then` that never
+// settles reproduces the bug where awaiting the plugin itself hung the "Update now" button.
+vi.mock('@capacitor/core', () => {
+  const methods: Record<string, unknown> = {
     canInstall: async () => ({ value: h.canInstall }),
     openInstallSettings: async () => {},
     download: async (o: { url: string }) => {
@@ -33,8 +35,12 @@ vi.mock('@capacitor/core', () => ({
       h.progress = cb
       return { remove: async () => (h.progress = null) }
     },
-  }),
-}))
+  }
+  return {
+    registerPlugin: () =>
+      new Proxy({}, { get: (_t, prop: string) => methods[prop] ?? (() => new Promise(() => {})) }),
+  }
+})
 
 import { checkForUpdate, isNewer, parseRelease, startUpdate, useUpdate } from './updates'
 

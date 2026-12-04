@@ -62,11 +62,16 @@ interface AppUpdatePlugin {
 }
 
 let plugin: AppUpdatePlugin | null = null
-async function native(): Promise<AppUpdatePlugin> {
-  if (plugin) return plugin
-  const { registerPlugin } = await import('@capacitor/core')
-  plugin = registerPlugin<AppUpdatePlugin>('AppUpdate')
-  return plugin
+/**
+ * The native plugin, in a box. Capacitor's plugin objects answer every property name with a native call, `then`
+ * included, so one must never be the value of a promise: `await` would call the plugin's "then" and wait forever.
+ */
+async function native(): Promise<{ plugin: AppUpdatePlugin }> {
+  if (!plugin) {
+    const { registerPlugin } = await import('@capacitor/core')
+    plugin = registerPlugin<AppUpdatePlugin>('AppUpdate')
+  }
+  return { plugin }
 }
 
 /** The installed build (versionCode = CI run number). Null outside the Android app. */
@@ -129,7 +134,7 @@ export async function checkForUpdate({ quiet = false } = {}): Promise<ReleaseInf
 /** Downloads the new build and opens the system installer (after the one-time permission, if needed). */
 export async function startUpdate(): Promise<void> {
   if (!isNative) return
-  const p = await native()
+  const { plugin: p } = await native()
   try {
     if (!(await p.canInstall()).value) {
       set({ status: 'permission', error: null })
@@ -157,7 +162,7 @@ export async function startUpdate(): Promise<void> {
 export async function allowInstalls(): Promise<void> {
   if (!isNative) return
   awaitingPermission = true
-  await (await native()).openInstallSettings()
+  await (await native()).plugin.openInstallSettings()
 }
 
 let awaitingPermission = false
@@ -220,7 +225,7 @@ export function initUpdates(announce: (latest: ReleaseInfo) => void) {
     if (awaitingPermission && useUpdate.getState().status === 'permission') {
       awaitingPermission = false
       void (async () => {
-        const ok = await (await native()).canInstall().then((r) => r.value).catch(() => false)
+        const ok = await (await native()).plugin.canInstall().then((r) => r.value).catch(() => false)
         if (ok) void startUpdate()
       })()
       return
