@@ -30,6 +30,8 @@ export interface ParsedRecipe {
   course?: Course
   author?: string
   sourceName?: string
+  /** A word for the person importing, shown once and not saved ("Read from what's said in the video..."). */
+  note?: string
 }
 
 // ---------------------------------------------------------------------------

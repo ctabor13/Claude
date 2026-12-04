@@ -8,9 +8,10 @@ import { storeImage } from './images'
 import { uid } from './id'
 import {
   cleanCaption, instagramCode, isTikTokPostUrl, parseInstagramEmbed, parseInstagramMeta, parseTikTokOembed,
-  parseTikTokPage, parseYouTubeOembed, parseYouTubeWatch, recipeLinks, socialKind, youtubeId,
-  type SocialKind, type SocialPost,
+  parseTikTokPage, parseYouTubeOembed, parseYouTubeWatch, pickSubtitle, recipeLinks, socialKind, subtitleText, youtubeId,
+  type SocialKind, type SocialPost, type SubtitleLink,
 } from './social'
+import { recipeFromTranscript, titleFromCaption } from './transcript'
 
 export type ImportErrorKind = 'invalid' | 'offline' | 'blocked' | 'unreachable' | 'notfound' | 'nocaption' | 'empty'
 
@@ -204,11 +205,15 @@ async function importVideo(kind: SocialKind, target: string, corsProxy?: string)
   const ings = parsed?.ingredients?.length ?? 0
   const steps = parsed?.steps?.length ?? 0
 
-  // 3. Claude, when the caption is there but the parser got little out of it.
+  const transcript = post.transcript?.trim() ?? ''
+  const spoken = transcript ? `What is said in the video:\n${transcript}` : ''
+
+  // 3. Claude, when the parser got little out of the caption: it reads the caption and what is said in the video.
   let byAi = false
-  if (!(ings >= 2 && steps >= 1) && caption.length >= 40 && aiImportAvailable() && aiHandler) {
+  let note: string | undefined
+  if (!(ings >= 2 && steps >= 1) && (caption.length >= 40 || transcript) && aiImportAvailable() && aiHandler) {
     try {
-      const fromAi = await aiHandler({ text: [post.title, caption].filter(Boolean).join('\n\n'), sourceUrl: post.url })
+      const fromAi = await aiHandler({ text: [post.title, caption, spoken].filter(Boolean).join('\n\n'), sourceUrl: post.url })
       if (hasRecipe(fromAi)) {
         parsed = fromAi
         byAi = true
@@ -219,15 +224,25 @@ async function importVideo(kind: SocialKind, target: string, corsProxy?: string)
     }
   }
 
+  // 4. No AI: read the narration for amounts and instructions (a draft to check).
+  if (!byAi && (parsed?.ingredients?.length ?? 0) < 2 && transcript) {
+    const fromSpeech = recipeFromTranscript(transcript, post.title || titleFromCaption(post.caption))
+    if (fromSpeech) {
+      parsed = fromSpeech
+      note = "Read from what's said in the video. Check the amounts before you save."
+    }
+  }
+
   if (!parsed || (parsed.ingredients?.length ?? 0) < 2) {
-    throw new ImportError('nocaption', MESSAGES.nocaption, [post.title, post.caption].filter(Boolean).join('\n\n'))
+    throw new ImportError('nocaption', MESSAGES.nocaption, [post.title, post.caption, spoken].filter(Boolean).join('\n\n'))
   }
   return {
     ...parsed,
     ingredients: parsed.ingredients ?? [],
     steps: parsed.steps ?? [],
     // A YouTube video's own title beats the description's first line; Claude's tidied title beats both.
-    title: (byAi ? parsed.title || post.title : post.title || parsed.title) || undefined,
+    title: (byAi ? parsed.title || post.title : post.title || parsed.title) || titleFromCaption(post.caption) || undefined,
+    note,
     image: parsed.image || post.image,
     sourceUrl: post.url,
     sourceName: post.author || sourceNameFor(post.url) || undefined,
@@ -237,22 +252,30 @@ async function importVideo(kind: SocialKind, target: string, corsProxy?: string)
 /** Fetches what each site exposes publicly about a post. Null when the site gave nothing usable. */
 async function readVideoPost(kind: SocialKind, url: string, opts?: { corsProxy?: string }): Promise<SocialPost | null> {
   if (kind === 'tiktok') {
-    let postUrl = url
+    // The post page (short /t/ and vm. links redirect to it) carries the caption, author, cover and links to the
+    // video's subtitles. TikTok's oEmbed no longer includes the caption, so it is only a last resort.
     let page: { text: string; url: string } | null = null
-    if (!isTikTokPostUrl(url)) {
-      // vm.tiktok.com / tiktok.com/t/... short links redirect to the post.
+    let failure: unknown = null
+    try {
       page = await fetchPage(url, opts)
-      postUrl = page.url
+    } catch (e) {
+      failure = e
+    }
+    const landed = page?.url ?? url
+    const postUrl = (isTikTokPostUrl(landed) ? landed : url).split('?')[0]
+    const data = page ? parseTikTokPage(page.text) : null
+    if (data && (data.caption || data.subtitles.length)) {
+      const transcript = await readSubtitles(data.subtitles, opts)
+      return { kind, url: postUrl, caption: data.caption ?? '', author: data.author, image: data.image, transcript }
     }
     try {
       const o = parseTikTokOembed(await fetchText(`https://www.tiktok.com/oembed?url=${encodeURIComponent(postUrl)}`, opts))
       if (o) return { kind, url: postUrl, caption: o.caption ?? '', author: o.author, image: o.image }
     } catch {
-      /* fall back to the post page */
+      /* nothing more to try */
     }
-    page ??= await fetchPage(postUrl, opts)
-    const p = parseTikTokPage(page.text)
-    return p ? { kind, url: postUrl, caption: p.caption ?? '', author: p.author, image: p.image } : null
+    if (failure) throw failure
+    return data ? { kind, url: postUrl, caption: '', author: data.author, image: data.image } : null
   }
 
   if (kind === 'instagram') {
@@ -292,6 +315,22 @@ async function readVideoPost(kind: SocialKind, url: string, opts?: { corsProxy?:
   }
   const o = parseYouTubeOembed(await fetchText(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(postUrl)}`, opts))
   return o ? { kind, url: postUrl, caption: '', title: o.title, author: o.author, image } : null
+}
+
+/** The text of the best subtitle file (what is said in the video), or undefined. */
+async function readSubtitles(subs: SubtitleLink[], opts?: { corsProxy?: string }): Promise<string | undefined> {
+  const lang = typeof navigator !== 'undefined' ? navigator.language : 'en'
+  const first = pickSubtitle(subs, lang)
+  const order = first ? [first, ...subs.filter((s) => s !== first)] : []
+  for (const sub of order.slice(0, 2)) {
+    try {
+      const text = subtitleText(await fetchText(sub.url, opts))
+      if (text.trim()) return text
+    } catch {
+      /* try the next one */
+    }
+  }
+  return undefined
 }
 
 function absolutize(src: string, base: string): string | undefined {

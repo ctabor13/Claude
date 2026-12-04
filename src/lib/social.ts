@@ -1,7 +1,9 @@
-// Video posts (TikTok, Instagram, YouTube): the recipe, when there is one, lives in the caption or description.
+// Video posts (TikTok, Instagram, YouTube): the recipe lives in the caption / description, or is only spoken.
 // Reading the post page like a blog finds a login wall (Instagram), an app shell (TikTok) or a 160-character
 // preview (YouTube), so each site is read through its own public route:
-//   TikTok     oEmbed            https://www.tiktok.com/oembed?url=...         title = the caption
+//   TikTok     post page data    __UNIVERSAL_DATA_FOR_REHYDRATION__ itemStruct: desc (caption), author, cover, and
+//                                video.subtitleInfos: links to the video's subtitles (what is said), public files
+//              oEmbed            https://www.tiktok.com/oembed?url=... (no longer carries the caption; last resort)
 //   Instagram  public embed      https://www.instagram.com/p/CODE/embed/captioned/
 //   YouTube    watch page data   "shortDescription" in ytInitialPlayerResponse (the full description)
 // This module only parses; importRecipe.ts does the fetching.
@@ -20,6 +22,19 @@ export interface SocialPost {
   author?: string
   /** Thumbnail / cover image URL. */
   image?: string
+  /** What is said in the video (from its subtitles), one line per cue, in order. */
+  transcript?: string
+}
+
+/** A subtitle file a post links to. */
+export interface SubtitleLink {
+  url: string
+  /** "webvtt", "creator_caption" (JSON utterances)... */
+  format: string
+  /** "eng-US", "spa-ES"... */
+  language: string
+  /** "LC": the creator's own captions; "MT"/"ASR": generated. */
+  source: string
 }
 
 function host(url: string): string {
@@ -133,14 +148,110 @@ export function parseTikTokOembed(json: string): Partial<SocialPost> | null {
   }
 }
 
-/** TikTok post page: the caption is "desc" in the page's rehydration data; og tags as a fallback. */
-export function parseTikTokPage(html: string): Partial<SocialPost> | null {
+type Json = Record<string, unknown>
+const obj = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null)
+const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined)
+
+/**
+ * TikTok post page: everything is in the rehydration data's itemStruct (phone and desktop pages keep it under
+ * different keys). Falls back to plain searches when the data block can't be parsed.
+ */
+export function parseTikTokPage(html: string): (Partial<SocialPost> & { subtitles: SubtitleLink[] }) | null {
+  const block = /<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1]
+  let item: Json | null = null
+  if (block) {
+    try {
+      const scope = obj(obj(JSON.parse(block))?.__DEFAULT_SCOPE__)
+      for (const v of Object.values(scope ?? {})) {
+        item = obj(obj(obj(v)?.itemInfo)?.itemStruct)
+        if (item) break
+      }
+    } catch {
+      item = null
+    }
+  }
+  if (item) {
+    const video = obj(item.video) ?? {}
+    const author = obj(item.author)
+    const handle = text(author?.uniqueId)
+    const subtitles: SubtitleLink[] = []
+    for (const s of Array.isArray(video.subtitleInfos) ? video.subtitleInfos : []) {
+      const o = obj(s)
+      const url = text(o?.Url)
+      if (url) subtitles.push({ url, format: text(o?.Format) ?? '', language: text(o?.LanguageCodeName) ?? '', source: text(o?.Source) ?? '' })
+    }
+    for (const c of Array.isArray(obj(video.claInfo)?.captionInfos) ? (obj(video.claInfo)!.captionInfos as unknown[]) : []) {
+      const o = obj(c)
+      const url = text(o?.url) ?? (Array.isArray(o?.urlList) ? text(o.urlList[0]) : undefined)
+      if (url && !subtitles.some((x) => x.url === url)) {
+        subtitles.push({ url, format: text(o?.captionFormat) ?? 'webvtt', language: text(o?.language) ?? '', source: o?.isOriginalCaption ? 'LC' : 'ASR' })
+      }
+    }
+    return {
+      caption: text(item.desc)?.trim() ?? '',
+      author: handle ? '@' + handle : text(author?.nickname),
+      image: text(video.originCover) ?? text(video.cover),
+      subtitles,
+    }
+  }
   const desc = /"desc"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(html)?.[1]
   const caption = desc ? jsonString(desc) : (meta(html, 'og:description') ?? '')
   const handle = /"uniqueId"\s*:\s*"([\w.]+)"/.exec(html)?.[1]
   const image = meta(html, 'og:image')
   if (!caption && !image) return null
-  return { caption, author: handle ? '@' + handle : undefined, image }
+  return { caption, author: handle ? '@' + handle : undefined, image, subtitles: [] }
+}
+
+/** The subtitle most likely to hold the recipe: the creator's own captions, then the original language. */
+export function pickSubtitle(subs: SubtitleLink[], userLang = 'en'): SubtitleLink | null {
+  if (!subs.length) return null
+  const lang2 = (l: string) => l.slice(0, 2).toLowerCase()
+  const original = subs.find((s) => s.source === 'LC')?.language
+  const score = (s: SubtitleLink) =>
+    (s.source === 'LC' ? 4 : 0) +
+    (original && s.language === original ? 2 : 0) +
+    (lang2(s.language) === lang2(userLang) ? 1 : 0)
+  return [...subs].sort((a, b) => score(b) - score(a))[0]
+}
+
+/**
+ * A subtitle file as plain text, one cue per line in time order: WebVTT / SRT, or TikTok's creator captions
+ * ({"utterances":[{"text","start_time"}]}). Cue order in these files is not guaranteed, so they are sorted.
+ */
+export function subtitleText(raw: string): string {
+  const cues: { at: number; text: string }[] = []
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('{')) {
+    try {
+      const utterances = obj(JSON.parse(trimmed))?.utterances
+      for (const u of Array.isArray(utterances) ? utterances : []) {
+        const o = obj(u)
+        const t = text(o?.text)
+        if (t) cues.push({ at: Number(o?.start_time) || 0, text: t })
+      }
+    } catch {
+      /* not JSON after all */
+    }
+  } else {
+    const blocks = trimmed.replace(/\r\n?/g, '\n').split(/\n{2,}/)
+    for (const b of blocks) {
+      const lines = b.split('\n')
+      const timing = lines.findIndex((l) => l.includes('-->'))
+      if (timing === -1) continue
+      const m = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/.exec(lines[timing])
+      const at = m ? ((Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number(m[4].padEnd(3, '0')) : 0
+      const t = lines
+        .slice(timing + 1)
+        .join(' ')
+        .replace(/<[^>]+>/g, '')
+        .trim()
+      if (t) cues.push({ at, text: decodeEntities(t) })
+    }
+  }
+  cues.sort((a, b) => a.at - b.at)
+  const out: string[] = []
+  for (const c of cues) if (out.at(-1) !== c.text) out.push(c.text)
+  return out.join('\n')
 }
 
 /* ------------------------------------------------------------- Instagram */

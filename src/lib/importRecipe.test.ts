@@ -22,6 +22,7 @@ vi.mock('./images', () => ({
   storeImage: vi.fn(async () => ({ ref: 'img:stored1', color: '#336699' })),
 }))
 
+import { tiktokPage } from './tiktok.fixture'
 import {
   ImportError, decodeEntities, draftToRecipe, firstUrl, groupHeading, importFromText, importFromUrl, registerAiImport,
   ingredientsToText, isJustUrl, normalizeUrl, previewText, sourceNameFor, stepsToText, stripStepNumber,
@@ -332,7 +333,7 @@ describe('importing from video links', () => {
     registerAiImport(null)
   })
 
-  it('TikTok: resolves a short link and reads the caption from oEmbed', async () => {
+  it('TikTok: falls back to oEmbed when the post page has no data', async () => {
     platform.redirects['https://vm.tiktok.com/ZMabc/'] = 'https://www.tiktok.com/@chefkim/video/7312345678901234567?_r=1'
     serve({
       'https://www.tiktok.com/@chefkim/video/': '<html>app shell</html>',
@@ -350,6 +351,60 @@ describe('importing from video links', () => {
     expect(r.steps.length).toBeGreaterThanOrEqual(3)
     expect(r.sourceName).toBe('@chefkim')
     expect(r.image).toBe('https://p16-sign.tiktokcdn.com/t.jpeg')
+  })
+
+  it('TikTok: reads what is said in the video when the caption has no recipe', async () => {
+    platform.redirects['https://www.tiktok.com/t/ZPabc123/'] = 'https://www.tiktok.com/@mugmaker/video/7000000000000000001?_r=1&_t=x'
+    const vtt = [
+      'WEBVTT',
+      '00:00:06.000 --> 00:00:08.000\nthen whisk it all together with a splash of milk',
+      '00:00:01.000 --> 00:00:03.000\nso grab 40g of oat flour 1 tbsp of cocoa powder',
+      '00:00:03.000 --> 00:00:05.000\nand 2 eggs',
+      '00:00:09.000 --> 00:00:11.000\npop it in the microwave for 90 seconds',
+      '00:00:12.000 --> 00:00:14.000\nfollow for more',
+    ].join('\n\n')
+    serve({
+      'https://www.tiktok.com/@mugmaker/video/7000000000000000001': tiktokPage('webapp.reflow.video.detail', {
+        desc: 'Protein mug cake 🍫 #dessert #highprotein',
+        author: { uniqueId: 'mugmaker' },
+        video: { cover: 'https://p16-sign.tiktokcdn-us.com/c.jpeg', subtitleInfos: [{ LanguageCodeName: 'eng-US', Url: 'https://v16m-webapp.tiktokcdn-us.com/sub', Format: 'webvtt', Source: 'MT' }] },
+      }),
+      'https://v16m-webapp.tiktokcdn-us.com/sub': vtt,
+    })
+    const r = await importFromUrl('https://www.tiktok.com/t/ZPabc123/')
+    expect(r.title).toBe('Protein mug cake')
+    expect(r.ingredients.map((i) => i.name)).toEqual(['oat flour', 'cocoa powder', 'milk', 'eggs'])
+    expect(r.steps.map((s) => s.text)).toEqual(['Whisk it all together with a splash of milk.', 'Pop it in the microwave for 90 seconds.'])
+    expect(r.sourceUrl).toBe('https://www.tiktok.com/@mugmaker/video/7000000000000000001')
+    expect(r.sourceName).toBe('@mugmaker')
+    expect(r.note).toMatch(/what's said in the video/i)
+    expect(platform.fetchText.mock.calls.some(([u]) => u.includes('/oembed'))).toBe(false)
+  })
+
+  it('TikTok: gives Claude the caption and what is said, when a key is saved', async () => {
+    const handler = vi.fn(async () => ({
+      title: 'Protein Mug Cake',
+      ingredients: [
+        { raw: '40 g oat flour', quantity: 40, unit: 'g', name: 'oat flour' },
+        { raw: '2 eggs', quantity: 2, unit: null, name: 'eggs' },
+      ],
+      steps: [{ text: 'Whisk, then microwave for 90 seconds.' }],
+    }))
+    registerAiImport(handler as never, () => true)
+    serve({
+      'https://www.tiktok.com/@mugmaker/video/7000000000000000001': tiktokPage('webapp.video-detail', {
+        desc: 'Protein mug cake 🍫',
+        author: { uniqueId: 'mugmaker' },
+        video: { subtitleInfos: [{ LanguageCodeName: 'eng-US', Url: 'https://v16m-webapp.tiktokcdn-us.com/sub', Format: 'creator_caption', Source: 'LC' }] },
+      }),
+      'https://v16m-webapp.tiktokcdn-us.com/sub': JSON.stringify({ utterances: [{ text: 'grab 40g of oat flour and 2 eggs', start_time: 0 }] }),
+    })
+    const r = await importFromUrl('https://www.tiktok.com/@mugmaker/video/7000000000000000001')
+    const sent = (handler.mock.calls[0] as unknown as [{ text: string }])[0].text
+    expect(sent).toContain('Protein mug cake')
+    expect(sent).toContain('What is said in the video:\ngrab 40g of oat flour and 2 eggs')
+    expect(r.title).toBe('Protein Mug Cake')
+    expect(r.note).toBeUndefined()
   })
 
   it('Instagram: reads the caption from the public embed page', async () => {

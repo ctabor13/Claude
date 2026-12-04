@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   cleanCaption, instagramCode, isTikTokPostUrl, parseInstagramEmbed, parseInstagramMeta, parseTikTokOembed,
-  parseTikTokPage, parseYouTubeOembed, parseYouTubeWatch, recipeLinks, socialKind, youtubeId,
+  parseTikTokPage, parseYouTubeOembed, parseYouTubeWatch, pickSubtitle, recipeLinks, socialKind, subtitleText, youtubeId,
 } from './social'
+
+import { tiktokPage } from './tiktok.fixture'
 
 describe('recognising video links', () => {
   it('knows the sites', () => {
@@ -53,6 +55,29 @@ describe('reading captions', () => {
       image: 'https://p16-sign.tiktokcdn.com/thumb.jpeg?x-expires=1',
     })
     expect(parseTikTokOembed('<html>captcha</html>')).toBeNull()
+  })
+
+  it('reads a TikTok post page: caption, author, cover and subtitle links', () => {
+    const item = {
+      id: '7000000000000000001',
+      desc: 'Protein mug cake 🍫 #dessert ',
+      author: { uniqueId: 'mugmaker', nickname: 'Mug Maker' },
+      video: {
+        cover: 'https://p16-sign.tiktokcdn-us.com/cover.jpeg',
+        originCover: 'https://p16-sign.tiktokcdn-us.com/origin.jpeg',
+        subtitleInfos: [
+          { LanguageCodeName: 'eng-US', Url: 'https://v16m-webapp.tiktokcdn-us.com/a/creator', Format: 'creator_caption', Source: 'LC' },
+          { LanguageCodeName: 'eng-US', Url: 'https://v16m-webapp.tiktokcdn-us.com/b/vtt', Format: 'webvtt', Source: 'MT' },
+        ],
+        claInfo: { captionInfos: [{ language: 'spa-ES', url: 'https://v16m-webapp.tiktokcdn-us.com/c/es', captionFormat: 'webvtt', isOriginalCaption: false }] },
+      },
+    }
+    for (const key of ['webapp.reflow.video.detail', 'webapp.video-detail']) {
+      const p = parseTikTokPage(tiktokPage(key, item))!
+      expect(p).toMatchObject({ caption: 'Protein mug cake 🍫 #dessert', author: '@mugmaker', image: 'https://p16-sign.tiktokcdn-us.com/origin.jpeg' })
+      expect(p.subtitles.map((x) => `${x.source}/${x.format}/${x.language}`)).toEqual(['LC/creator_caption/eng-US', 'MT/webvtt/eng-US', 'ASR/webvtt/spa-ES'])
+      expect(pickSubtitle(p.subtitles, 'es-ES')?.format).toBe('creator_caption')
+    }
   })
 
   it('reads the TikTok page data as a fallback', () => {
@@ -113,6 +138,32 @@ describe('reading captions', () => {
       author: 'Noodle Co',
       image: 'https://i.ytimg.com/x.jpg',
     })
+  })
+})
+
+describe('subtitles', () => {
+  it('reads WebVTT, in time order, without tags or repeats', () => {
+    const vtt = `WEBVTT\n\n00:00:05.000 --> 00:00:07.000\nthen whisk it\n\n00:00:00.500 --> 00:00:02.000\n<c>grab 2 eggs</c>\n\n00:00:02.000 --> 00:00:04.000\ngrab 2 eggs\n\n01:02.000 --> 01:03.500\nenjoy &amp; share`
+    expect(subtitleText(vtt)).toBe('grab 2 eggs\nthen whisk it\nenjoy & share')
+  })
+
+  it("reads TikTok's creator captions", () => {
+    const json = JSON.stringify({
+      utterances: [
+        { text: 'now bake it', start_time: 9000, end_time: 10000 },
+        { text: 'mix 100g of flour', start_time: 1000, end_time: 3000 },
+      ],
+    })
+    expect(subtitleText(json)).toBe('mix 100g of flour\nnow bake it')
+  })
+
+  it('prefers the creator captions, then the original language', () => {
+    expect(pickSubtitle([])).toBeNull()
+    const subs = [
+      { url: 'a', format: 'webvtt', language: 'fra-FR', source: 'MT' },
+      { url: 'b', format: 'webvtt', language: 'eng-US', source: 'MT' },
+    ]
+    expect(pickSubtitle(subs, 'en-GB')?.url).toBe('b')
   })
 })
 

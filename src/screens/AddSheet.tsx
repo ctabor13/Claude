@@ -73,6 +73,9 @@ export function AddSheet() {
     run.current++
     setAddOpen(false)
     useNav.getState().push({ name: 'edit', draft })
+    // e.g. "Read from what's said in the video. Check the amounts": shown once the editor is up.
+    const note = draft.note
+    if (note) setTimeout(() => toast({ text: note, icon: 'info' }, 6500), 650)
   }
 
   const startImport = async (raw: string) => {
