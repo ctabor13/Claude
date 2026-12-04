@@ -1,5 +1,5 @@
 import {
-  AnimatePresence, motion, Reorder, useDragControls, useMotionValueEvent, useScroll, useTransform, type MotionValue,
+  AnimatePresence, motion, Reorder, useDragControls, useMotionValueEvent, useScroll, useTransform, type MotionStyle, type MotionValue,
 } from 'motion/react'
 import {
   ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpDown, BookMarked, Check, GripVertical, Heart, LibraryBig, MoreHorizontal, Pencil,
@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import {
   memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent, type ReactNode, type Ref,
+  type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject,
 } from 'react'
 import type { Collection, Recipe } from '../types'
 import { useData } from '../store/data'
@@ -162,8 +162,8 @@ function VolumeFace({ book, recipes, label, sheen, sheenX }: {
   book: Book
   recipes: Recipe[]
   label: string
-  /** 0..1, how much holographic sheen (the focused volume gets it) */
-  sheen?: MotionValue<number> | number
+  /** 0..1, how much holographic sheen (the focused volume gets it); 'scroll' when the shelf's CSS animates it */
+  sheen?: MotionValue<number> | number | 'scroll'
   sheenX?: MotionValue<string> | string
 }) {
   const picks = useMemo(() => recipes.filter((r) => r.image).slice(0, 3), [recipes])
@@ -195,18 +195,64 @@ function VolumeFace({ book, recipes, label, sheen, sheenX }: {
         <b className="vol-name">{book.name}</b>
         <span className="vol-count">{plural(recipes.length, 'recipe')}</span>
       </div>
-      {sheen !== undefined && (
+      {sheen === 'scroll' ? (
+        <span className="vol-sheen" />
+      ) : sheen !== undefined ? (
         <motion.span className="vol-sheen" style={{ opacity: sheen, x: sheenX ?? '0%' }} />
-      )}
+      ) : null}
     </div>
   )
 }
 
 // ---------------------------------------------------------------------------
 // The shelf: a snapping coverflow. The centred volume is in focus; neighbours recede.
-// Scale/tilt/opacity follow the scroll position every frame (compositor-only transforms);
-// blur is discrete, set only on the two nearest neighbours each side when the focus changes.
+//
+// Where scroll-driven animations exist (Chromium 115+, so every current Android System WebView), each
+// volume's tilt, scale, dim, sheen and rim are CSS keyframes on its own view timeline ("Coverflow" in
+// Cookbooks.css). They run on the compositor, in the same frame as the scroll, and the main thread does
+// nothing per frame. Elsewhere the same curves come from motion values (useMotionFlow).
+// Either way, what the compositor cannot animate (blur, z-order) is a depth-of-field bucket per volume,
+// data-dof, rewritten only when a different volume reaches the centre, by the one passive scroll listener
+// that also moves the caption and ticks the detent haptic.
 // ---------------------------------------------------------------------------
+
+/** True where the coverflow can run as CSS scroll-driven animations. Matches `@supports (animation-timeline: view())`. */
+const SCROLL_DRIVEN = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timeline', 'view()')
+
+/** Space between volumes (px); the CSS reads it as --vol-gap. */
+const GAP = 12
+
+interface Flow {
+  /** per-frame style for the volume's slot (motion fallback only) */
+  style?: MotionStyle
+  /** sheen opacity and offset (motion fallback); 'scroll' when CSS animates them */
+  sheen: MotionValue<number> | 'scroll'
+  sheenX?: MotionValue<string>
+}
+
+const CSS_FLOW: Flow = { sheen: 'scroll' }
+
+/**
+ * Fallback for WebViews without scroll-driven animations: the coverflow curves (the same ones as the
+ * @keyframes in Cookbooks.css) derived from the shelf's scroll position, d = distance from centre in volumes.
+ */
+function useMotionFlow(scrollX: MotionValue<number> | null, index: number, step: number): Flow {
+  const sx = scrollX as MotionValue<number>
+  const d = useTransform(sx, (v) => (index * step - v) / step)
+  const scale = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.12)
+  const rotateY = useTransform(d, (x) => Math.max(-38, Math.min(38, -x * 24)))
+  const x = useTransform(d, (x) => -Math.max(-3, Math.min(3, x)) * step * 0.1)
+  const opacity = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.24)
+  const sheen = useTransform(d, (x) => Math.max(0, 1 - Math.abs(x) * 1.8))
+  const sheenX = useTransform(d, (x) => `${Math.max(-1, Math.min(1, x)) * 45}%`)
+  return { style: { scale, rotateY, x, opacity, transformPerspective: 800 }, sheen, sheenX }
+}
+
+// Picked once per app run (a constant), so each component always calls the same hooks.
+const useShelfScroll: (ref: RefObject<HTMLDivElement | null>) => MotionValue<number> | null = SCROLL_DRIVEN
+  ? () => null
+  : (ref) => useScroll({ container: ref }).scrollX
+const useFlow: typeof useMotionFlow = SCROLL_DRIVEN ? () => CSS_FLOW : useMotionFlow
 
 interface ShelfProps {
   books: Book[]
@@ -220,15 +266,15 @@ interface ShelfProps {
 }
 
 /*
-  The shelf never re-renders while it scrolls: every volume derives its transforms from the scroll
-  motion value, and its depth-of-field bucket is written straight to data-dof. Only the caption
-  below (a sibling) re-renders when a different volume reaches the centre.
+  The shelf never re-renders while it scrolls. Per frame, the compositor (or, in the fallback, motion
+  values) moves the volumes; the caption below (a sibling) re-renders only when a different volume
+  reaches the centre.
 */
 const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: ShelfProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(0)
-  const step = (w || 132) + 12
-  const { scrollX } = useScroll({ container: ref })
+  const step = (w || 132) + GAP
+  const scrollX = useShelfScroll(ref)
   const focusRef = useRef(1)
   const [lifted, setLifted] = useState<string | null>(null)
   const count = books.length + 1 // + the "new volume" slot
@@ -252,16 +298,47 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
     ref.current.scrollLeft = step
   }, [w, step])
 
+  // Stable handlers and live values for listeners, so memoised volumes never re-render because of the shelf.
+  const stepRef = useRef(step)
+  stepRef.current = step
+  const countRef = useRef(count)
+  countRef.current = count
   const onFocusRef = useRef(onFocus)
   onFocusRef.current = onFocus
-  useMotionValueEvent(scrollX, 'change', (v) => {
-    const i = Math.max(0, Math.min(count - 1, Math.round(v / step)))
-    if (i !== focusRef.current) {
+  const onMenuRef = useRef(onMenu)
+  onMenuRef.current = onMenu
+  const onNewRef = useRef(onNew)
+  onNewRef.current = onNew
+
+  // Depth of field: 0 = in focus .. 3 = far, written straight to each volume (no render).
+  const applyDof = useCallback(() => {
+    const kids = ref.current?.children
+    if (!kids) return
+    const f = focusRef.current
+    for (let i = 0; i < kids.length; i++) {
+      const el = kids[i] as HTMLElement
+      const b = String(Math.min(3, Math.abs(i - f)))
+      if (el.dataset.dof !== b) el.dataset.dof = b
+    }
+  }, [])
+  // Volumes added or removed shift the buckets.
+  useLayoutEffect(applyDof, [applyDof, count])
+
+  // The one scroll listener: passive, and it only does work when the centred volume changes.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const onScroll = () => {
+      const i = Math.max(0, Math.min(countRef.current - 1, Math.round(el.scrollLeft / stepRef.current)))
+      if (i === focusRef.current) return
       focusRef.current = i
+      applyDof()
       onFocusRef.current(i)
       buzz('selection')
     }
-  })
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [applyDof])
 
   // Glide to a volume that was just created.
   useEffect(() => {
@@ -271,13 +348,6 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealId])
 
-  // Stable handlers, so memoised volumes never re-render because of the shelf.
-  const stepRef = useRef(step)
-  stepRef.current = step
-  const onMenuRef = useRef(onMenu)
-  onMenuRef.current = onMenu
-  const onNewRef = useRef(onNew)
-  onNewRef.current = onNew
   const open = useCallback((b: Book | null, i: number) => {
     if (i !== focusRef.current) {
       buzz('selection')
@@ -293,8 +363,9 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
   }, [])
   const menu = useCallback((b: Book) => onMenuRef.current(b), [])
 
+  const vw = w || 132
   return (
-    <div className="arc-stage" style={{ '--vol-w': `${w || 132}px`, '--vol-h': `${Math.round((w || 132) * 1.42)}px` } as CSSProperties}>
+    <div className="arc-stage" style={{ '--vol-w': `${vw}px`, '--vol-h': `${Math.round(vw * 1.42)}px`, '--vol-gap': `${GAP}px` } as CSSProperties}>
       <div className="arc-spot" aria-hidden />
       <div className="arc-ledge" aria-hidden />
       <div className="arc-shelf scroll-x" ref={ref}>
@@ -318,69 +389,44 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
   )
 })
 
-/**
- * Per-item coverflow transforms from the shelf's scroll position (d = distance from centre in volumes).
- * Returns a ref for the item: its depth-of-field bucket (0 = in focus .. 3 = far) is set as data-dof
- * without a React render, so only the nearest neighbours carry blur and reflections.
- */
-function useShelfMotion(scrollX: MotionValue<number>, index: number, step: number) {
-  const ref = useRef<HTMLDivElement>(null)
-  const d = useTransform(scrollX, (v) => (index * step - v) / step)
-  const scale = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.12)
-  const rotateY = useTransform(d, (x) => Math.max(-38, Math.min(38, -x * 24)))
-  const x = useTransform(d, (x) => -Math.max(-3, Math.min(3, x)) * step * 0.1)
-  const opacity = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.24)
-  const zIndex = useTransform(d, (x) => 20 - Math.min(3, Math.round(Math.abs(x))))
-  const sheen = useTransform(d, (x) => Math.max(0, 1 - Math.abs(x) * 1.8))
-  const sheenX = useTransform(d, (x) => `${Math.max(-1, Math.min(1, x)) * 45}%`)
-  const bucket = useRef(-1)
-  const setDof = (x: number) => {
-    const b = Math.min(3, Math.round(Math.abs(x)))
-    if (b === bucket.current || !ref.current) return
-    bucket.current = b
-    ref.current.dataset.dof = String(b)
-  }
-  useMotionValueEvent(d, 'change', setDof)
-  useLayoutEffect(() => {
-    bucket.current = -1
-    setDof(d.get())
-  })
-  const style = { scale, rotateY, x, opacity, zIndex, transformPerspective: 800 }
-  return { ref, style, sheen, sheenX }
-}
-
+/*
+  A volume is one compositor layer: .arc-vol, which the coverflow moves. Everything inside it is painted
+  into that layer once, including the reflection and the depth-of-field blur on .arc-vol-body, so a
+  scroll frame only re-composites a few textured quads. (A composited child would turn the reflection
+  and blur into render surfaces redrawn every frame; that is why press, lift and the entry rise are CSS
+  on the layer or transient, and the sliding sheen and rim exist only on the volume in focus.)
+*/
 const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX, lifted, onOpen, onMenu }: {
   book: Book
   recipes: Recipe[]
   label: string
   index: number
   step: number
-  scrollX: MotionValue<number>
+  scrollX: MotionValue<number> | null
   lifted: boolean
   onOpen: (b: Book | null, i: number) => void
   onMenu?: (b: Book) => void
 }) {
-  const m = useShelfMotion(scrollX, index, step)
+  const flow = useFlow(scrollX, index, step)
   const press = useLongPress(() => onMenu?.(book))
   return (
-    <motion.div ref={m.ref} className="arc-vol" style={m.style}>
-      <motion.button
-        type="button"
-        className="arc-vol-hit"
-        aria-label={`${book.name}, ${plural(recipes.length, 'recipe')}`}
-        initial={{ y: 40, opacity: 0 }}
-        animate={lifted ? { y: -26, scale: 1.06, opacity: 1 } : { y: 0, scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 30, delay: lifted ? 0 : Math.min(index, 6) * 0.05 }}
-        whileTap={{ scale: 0.96 }}
-        {...(onMenu ? press.handlers : {})}
-        onClick={() => {
-          if (press.consume()) return
-          onOpen(book, index)
-        }}
-      >
-        <VolumeFace book={book} recipes={recipes} label={label} sheen={m.sheen} sheenX={m.sheenX} />
-        <motion.span className="vol-lift" style={tint(book.color)} initial={false} animate={{ opacity: lifted ? 1 : 0 }} transition={{ duration: 0.2 }} />
-      </motion.button>
+    <motion.div className="arc-vol" style={flow.style} data-lifted={lifted || undefined}>
+      <div className="arc-vol-body">
+        <button
+          type="button"
+          className="arc-vol-hit"
+          style={{ '--i': Math.min(index, 6) } as CSSProperties}
+          aria-label={`${book.name}, ${plural(recipes.length, 'recipe')}`}
+          {...(onMenu ? press.handlers : {})}
+          onClick={() => {
+            if (press.consume()) return
+            onOpen(book, index)
+          }}
+        >
+          <VolumeFace book={book} recipes={recipes} label={label} sheen={flow.sheen} sheenX={flow.sheenX} />
+          <span className="vol-lift" style={tint(book.color)} />
+        </button>
+      </div>
     </motion.div>
   )
 })
@@ -388,18 +434,20 @@ const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX
 const ShelfSlot = memo(function ShelfSlot({ index, step, scrollX, onOpen }: {
   index: number
   step: number
-  scrollX: MotionValue<number>
+  scrollX: MotionValue<number> | null
   onOpen: (b: Book | null, i: number) => void
 }) {
-  const m = useShelfMotion(scrollX, index, step)
+  const flow = useFlow(scrollX, index, step)
   return (
-    <motion.div ref={m.ref} className="arc-vol" style={m.style}>
-      <motion.button type="button" className="arc-vol-hit arc-slot" whileTap={{ scale: 0.95 }} onClick={() => onOpen(null, index)} aria-label="New cookbook">
-        <span className="arc-slot-plus">
-          <Plus size={24} strokeWidth={2.2} />
-        </span>
-        <span>New volume</span>
-      </motion.button>
+    <motion.div className="arc-vol" style={flow.style}>
+      <div className="arc-vol-body">
+        <button type="button" className="arc-vol-hit arc-slot" onClick={() => onOpen(null, index)} aria-label="New cookbook">
+          <span className="arc-slot-plus">
+            <Plus size={24} strokeWidth={2.2} />
+          </span>
+          <span>New volume</span>
+        </button>
+      </div>
     </motion.div>
   )
 })
@@ -470,6 +518,46 @@ function IndexRow({ book, count, label, index, onMenu, ref }: {
   )
 }
 
+interface Cap {
+  k: string
+  title: string
+  sub: string
+  out?: boolean
+  /** shown without the entry animation (the first caption) */
+  still?: boolean
+}
+
+/**
+ * The centred volume's name, cross-faded when a different volume reaches the centre. Plain CSS keyframes
+ * (compositor) on stacked grid items: the old caption leaves until its animationend, with no layout reads
+ * and no injected styles, so a fling that crosses several volumes stays cheap.
+ */
+function CaptionText({ k, title, sub }: Omit<Cap, 'out'>) {
+  const [list, setList] = useState<Cap[]>(() => [{ k, title, sub, still: true }])
+  const top = list[list.length - 1]
+  if (top.k !== k) {
+    // Derived during render: whatever is showing leaves (at most two at once), the new caption enters.
+    setList([...list.filter((c) => c.k !== k).map((c) => (c.out ? c : { ...c, out: true })).slice(-2), { k, title, sub }])
+  } else if (top.title !== title || top.sub !== sub) {
+    setList([...list.slice(0, -1), { ...top, title, sub }])
+  }
+  return (
+    <div className="arc-caption-text">
+      {list.map((c) => (
+        <div
+          key={c.k}
+          className={c.out ? 'arc-cap out' : c.still ? 'arc-cap still' : 'arc-cap'}
+          aria-hidden={c.out || undefined}
+          onAnimationEnd={c.out ? () => setList((l) => l.filter((x) => !(x.out && x.k === c.k))) : undefined}
+        >
+          <b>{c.title}</b>
+          <span>{c.sub}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ShelfSection({ books, members, labels, onMenu, onNew, onEdit, revealId }: {
   books: Book[]
   members: Record<string, Recipe[]>
@@ -486,19 +574,11 @@ function ShelfSection({ books, members, labels, onMenu, onNew, onEdit, revealId 
     <>
       <Shelf books={books} members={members} labels={labels} onMenu={onMenu} onNew={onNew} revealId={revealId} onFocus={setFocus} />
       <div className="arc-caption">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div
-            key={focused?.id ?? '__slot'}
-            className="arc-caption-text"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 36 }}
-          >
-            <b>{focused ? focused.name : 'An empty shelf slot'}</b>
-            <span>{focused ? plural(focusedCount, 'recipe') : 'Room for another cookbook'}</span>
-          </motion.div>
-        </AnimatePresence>
+        <CaptionText
+          k={focused?.id ?? '__slot'}
+          title={focused ? focused.name : 'An empty shelf slot'}
+          sub={focused ? plural(focusedCount, 'recipe') : 'Room for another cookbook'}
+        />
         <div className="arc-caption-actions">
           {focused?.collection && (
             <button

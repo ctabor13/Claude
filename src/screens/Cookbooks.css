@@ -105,6 +105,14 @@
   position: relative;
   margin-top: 4px;
   --shelf-top: 34px;
+  /* --vol-w, --vol-h and --vol-gap come from the component (sized to the screen) */
+  --vol-step: calc(var(--vol-w) + var(--vol-gap, 12px));
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  .cb {
+    /* motion's { stiffness: 420, damping: 30 } spring over 400ms (3% overshoot) */
+    --arc-spring: linear(0, 0.058, 0.191, 0.354, 0.516, 0.662, 0.782, 0.875, 0.942, 0.987, 1.014, 1.029, 1.034, 1.033, 1.03, 1.024, 1.019, 1.013, 1.009, 1.005, 1.003, 1.001, 1);
+  }
 }
 .arc-spot {
   position: absolute;
@@ -165,19 +173,140 @@
   scroll-snap-align: center;
   scroll-snap-stop: normal;
   transform-origin: 50% 100%;
-  will-change: transform, opacity;
+  /* press: the volume settles onto the shelf (the layer is already on the compositor, so this is free) */
+  transition: scale var(--t-fast) var(--ease-out);
+}
+.arc-vol:active {
+  scale: 0.96;
+}
+.arc-vol[data-dof="0"] {
+  z-index: 2;
+}
+.arc-vol[data-lifted] {
+  z-index: 3;
+}
+/* Reflection and depth of field live inside the volume's layer: painted once, not redrawn per frame. */
+.arc-vol-body {
+  width: 100%;
+  height: 100%;
   -webkit-box-reflect: below 3px linear-gradient(transparent 62%, rgba(255, 255, 255, var(--a-reflect)));
 }
-/* Depth of field: only the nearest neighbours are blurred (Android GPUs pay for each blurred layer). */
-.arc-vol[data-dof="1"] {
+/*
+  Depth of field: only the nearest neighbours are blurred. Discrete on purpose: the compositor cannot
+  animate a blur (filters that move pixels stay on the main thread), so the bucket changes only when the
+  focus does, and each change is one re-raster of the volumes it touches.
+*/
+.arc-vol[data-dof="1"] .arc-vol-body {
   filter: blur(0.7px) saturate(0.85);
 }
-.arc-vol[data-dof="2"] {
+.arc-vol[data-dof="2"] .arc-vol-body {
   filter: blur(1.6px) saturate(0.7);
 }
-.arc-vol[data-dof="3"] {
+.arc-vol[data-dof="3"] .arc-vol-body {
   -webkit-box-reflect: unset;
 }
+
+/*
+  Coverflow. Each volume is the subject of its own view timeline on the shelf. Its animation range is
+  six volumes wide and centred on "cover 50%" (the volume dead centre), so progress maps linearly to
+  d = distance from the centre in volumes: 0% is d = +3 (three to the right), 50% centre, 100% d = -3.
+  Keyframes sit at every kink of the curves (d = 0 and the tilt clamp at |d| = 1.583), so linear
+  interpolation is exact:
+    scale 1 - 0.12|d|    tilt -24deg * d, clamped to 38deg    x -0.1 step * d (toward the centre)
+    opacity 1 - 0.24|d|
+  and, on the volume in focus only (|d| <= 0.5), the sheen (1 - 2|d|, sliding 45% per volume) and the
+  holographic rim (0.7 at the centre, gone by |d| = 0.5). Transform and opacity only, so it all runs on
+  the compositor, in the frame the scroll lands in.
+*/
+@supports (animation-timeline: view()) {
+  .arc-stage {
+    --arc-range: cover calc(50% - var(--vol-step) * 3) cover calc(50% + var(--vol-step) * 3);
+  }
+  .arc-vol {
+    view-timeline: --vol inline;
+    animation-name: arc-flow;
+  }
+  .arc-vol,
+  .arc-vol[data-dof="0"] .vol-sheen,
+  .arc-vol[data-dof="0"] .vol::before {
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --vol;
+    animation-range: var(--arc-range);
+  }
+  .arc-vol .vol {
+    transform: none;
+  }
+  .arc-vol .vol-sheen {
+    display: none;
+  }
+  .arc-vol[data-dof="0"] .vol-sheen {
+    display: block;
+    animation-name: arc-sheen;
+  }
+  .arc-vol[data-dof="0"] .vol::before {
+    animation-name: arc-rim;
+  }
+}
+@supports not (animation-timeline: view()) {
+  /* moved by motion values from JS: keep its layer while it lives on the shelf */
+  .arc-vol {
+    will-change: transform, opacity;
+  }
+}
+@keyframes arc-flow {
+  0% {
+    transform: perspective(800px) translateX(calc(var(--vol-step) * -0.3)) scale(0.64) rotateY(-38deg);
+    opacity: 0.28;
+  }
+  23.611% {
+    transform: perspective(800px) translateX(calc(var(--vol-step) * -0.15833)) scale(0.81) rotateY(-38deg);
+    opacity: 0.62;
+  }
+  50% {
+    transform: perspective(800px) translateX(0px) scale(1) rotateY(0deg);
+    opacity: 1;
+  }
+  76.389% {
+    transform: perspective(800px) translateX(calc(var(--vol-step) * 0.15833)) scale(0.81) rotateY(38deg);
+    opacity: 0.62;
+  }
+  100% {
+    transform: perspective(800px) translateX(calc(var(--vol-step) * 0.3)) scale(0.64) rotateY(38deg);
+    opacity: 0.28;
+  }
+}
+@keyframes arc-sheen {
+  0%,
+  41.667% {
+    transform: translateX(22.5%);
+    opacity: 0;
+  }
+  50% {
+    transform: translateX(0%);
+    opacity: 1;
+  }
+  58.333%,
+  100% {
+    transform: translateX(-22.5%);
+    opacity: 0;
+  }
+}
+@keyframes arc-rim {
+  0%,
+  41.667% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.7;
+  }
+  58.333%,
+  100% {
+    opacity: 0;
+  }
+}
+
 .arc-vol-hit {
   position: relative;
   display: block;
@@ -186,16 +315,37 @@
   text-align: left;
   border-radius: 10px 16px 16px 10px;
   -webkit-touch-callout: none;
+  /* rise onto the shelf on first show, staggered; then lift off it when opened. Both springs match
+     motion's { stiffness: 420, damping: 30 }, sampled into linear() (plain ease where unsupported). */
+  animation: arc-rise 400ms var(--arc-spring, var(--ease-out)) calc(var(--i, 6) * 50ms) backwards;
+  transition:
+    translate 400ms var(--arc-spring, var(--ease-out)),
+    scale 400ms var(--arc-spring, var(--ease-out));
+}
+.arc-vol[data-lifted] .arc-vol-hit {
+  translate: 0 -26px;
+  scale: 1.06;
+}
+@keyframes arc-rise {
+  from {
+    translate: 0 40px;
+    opacity: 0;
+  }
 }
 .vol-lift {
   position: absolute;
   inset: -3px;
   border-radius: 12px 18px 18px 12px;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms;
   box-shadow:
     0 0 0 1.5px color-mix(in srgb, var(--c) 55%, white),
     0 0 36px 4px color-mix(in srgb, var(--c) 55%, transparent),
     0 0 80px 10px color-mix(in srgb, var(--a-glow) 35%, transparent);
+}
+.arc-vol[data-lifted] .vol-lift {
+  opacity: 1;
 }
 
 /* ---------- A volume ---------- */
@@ -215,11 +365,13 @@
     var(--a-drop);
   transform: translateZ(0);
 }
-/* The volume in focus gets an iridescent rim. */
+/* The volume in focus gets an iridescent rim (on the shelf, the coverflow fades it in; see above). */
 .arc-vol[data-dof="0"] .vol::before,
 .cb-ed-vol .vol::before,
 .cbs-artifact .vol::before {
   content: '';
+}
+.vol::before {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -406,6 +558,32 @@
 .arc-caption-text {
   display: grid;
   min-width: 0;
+}
+/* captions stack in one grid cell: the new one rises in while the old one lifts away */
+.arc-cap {
+  grid-area: 1 / 1;
+  display: grid;
+  min-width: 0;
+  animation: arc-cap-in 380ms var(--arc-spring, var(--ease-out)) both;
+}
+.arc-cap.still {
+  animation: none;
+}
+.arc-cap.out {
+  animation: arc-cap-out 160ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes arc-cap-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes arc-cap-out {
+  to {
+    opacity: 0;
+    translate: 0 -6px;
+  }
 }
 .arc-caption-text b {
   font-family: var(--font-display);
@@ -1159,8 +1337,7 @@ button.arc-row-more:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arc-vol[data-dof="1"],
-  .arc-vol[data-dof="2"] {
+  .arc-vol[data-dof] .arc-vol-body {
     filter: none;
   }
 }
