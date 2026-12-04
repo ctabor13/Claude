@@ -398,6 +398,41 @@ export function splitAltMeasures(note: string | null | undefined): { measures: M
 
 const BUTTER_STICK_G = 113.4
 
+/**
+ * Grams per US cup (240 ml) for solids that metric recipes weigh rather than measure. First match wins;
+ * a 0 marks a lookalike that must stay a volume ("peanut butter", "rice vinegar", "sugar snap peas").
+ */
+const GRAMS_PER_CUP: [RegExp, number][] = [
+  [/\b(peanut|almond|cashew|nut|seed|sunflower|apple|cocoa|shea)\s+butter\b|\bbutter\s+(beans?|lettuce)\b/i, 0],
+  [/\bsugar\s+snap\b|\brice\s+(vinegar|wine|milk|noodles?|paper)\b|\bcocoa\s+butter\b/i, 0],
+  [/\b(butter|margarine)\b/i, 227],
+  [/\balmond\s+(flour|meal)\b/i, 96],
+  [/\b(whole[- ]?wheat|wholemeal|rye|spelt)\s+flour\b/i, 120],
+  [/\b(cake|pastry)\s+flour\b/i, 115],
+  [/\b(corn\s*starch|cornflour)\b/i, 120],
+  [/\bflour\b/i, 125],
+  [/\b(brown|muscovado|demerara)\s+sugar\b/i, 220],
+  [/\b(powdered|icing|confectioners'?)\s+sugar\b/i, 120],
+  [/\bsugar\b/i, 200],
+  [/\bcocoa\b/i, 85],
+  [/\boats\b/i, 90],
+  [/\bchocolate\s+chips?\b/i, 170],
+  [/\bpanko\b/i, 50],
+  [/\b(bread\s*crumbs|breadcrumbs)\b/i, 110],
+  [/\b(parmesan|parmigiano|pecorino)\b/i, 100],
+  [/\b(cheddar|mozzarella|gruy[eè]re)\b/i, 113],
+  [/\bcream\s+cheese\b/i, 230],
+  [/\b(rice|quinoa|couscous|lentils)\b/i, 190],
+]
+
+/** Grams per ml for an ingredient that is weighed in metric kitchens, or null. */
+function gramsPerMl(name: string): number | null {
+  for (const [re, perCup] of GRAMS_PER_CUP) {
+    if (re.test(name)) return perCup ? perCup / 240 : null
+  }
+  return null
+}
+
 export interface FormattedIngredient {
   /** "2½", "2–3", "455", or '' when the line has no amount. */
   amount: string
@@ -434,8 +469,8 @@ function formatAmountFor(quantity: number, max: number | null | undefined, unit:
  * - `factor` scales the amount (with unit stepping, see `scaleIngredient`).
  * - `system` "us" / "metric" converts volume and mass (see `convertAmount`); when
  *   the line carried the other system in brackets ("½ cup (120 ml) milk") that
- *   author-given measure is used instead of a computed one. Sticks of butter
- *   become grams in metric.
+ *   author-given measure is used instead of a computed one. Sticks of butter, and
+ *   cups of solids metric cooks weigh (flour, sugar, butter, oats...), become grams in metric.
  * - Bracketed alternative measures are dropped from the note whenever the amount
  *   was scaled or converted, since they would no longer match.
  */
@@ -473,9 +508,19 @@ export function formatIngredient(ing: Ingredient, opts: FormatOptions = {}): For
         max = given.max != null ? convertUnit(given.max * factor, given.unit, stepped) : null
         unit = stepped
       } else if (!keptSpoon) {
-        if (max != null) max = convertUnit(max, unit, converted.unit)
-        quantity = converted.quantity
-        unit = converted.unit
+        const density = system === 'metric' && def.kind === 'volume' ? gramsPerMl(ing.name) : null
+        if (density) {
+          // Cups of butter, flour, sugar...: metric cooks weigh these.
+          const grams = quantity * def.base * density
+          const stepped = stepUnit(grams, 'g')
+          quantity = convertUnit(grams, 'g', stepped) ?? grams
+          max = max != null ? (convertUnit(max * def.base * density, 'g', stepped) ?? null) : null
+          unit = stepped
+        } else {
+          if (max != null) max = convertUnit(max, unit, converted.unit)
+          quantity = converted.quantity
+          unit = converted.unit
+        }
         approximate = true
       }
     }

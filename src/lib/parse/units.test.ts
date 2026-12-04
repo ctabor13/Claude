@@ -310,3 +310,35 @@ describe('formatIngredient', () => {
     expect(formatIngredient(can, { factor: 2, system: 'metric' })).toEqual({ amount: '2', unit: 'cans', name: 'diced tomatoes', note: '14 oz' })
   })
 })
+
+describe('metric conversion weighs solids', () => {
+  const ingOf = (quantity: number, unit: string, name: string): Ingredient => ({ id: 'x', raw: '', quantity, unit, name })
+
+  it('turns cups of butter, flour and sugar into grams', () => {
+    expect(formatIngredient(ingOf(1, 'cup', 'butter, softened'), { system: 'metric' })).toMatchObject({ amount: '225', unit: 'g' })
+    expect(formatIngredient(ingOf(2, 'cup', 'all-purpose flour'), { system: 'metric' })).toMatchObject({ amount: '250', unit: 'g' })
+    expect(formatIngredient(ingOf(0.75, 'cup', 'packed brown sugar'), { system: 'metric' })).toMatchObject({ amount: '165', unit: 'g' })
+    expect(formatIngredient(ingOf(1, 'cup', 'granulated sugar'), { system: 'metric' })).toMatchObject({ amount: '200', unit: 'g' })
+  })
+
+  it('scales before weighing', () => {
+    expect(formatIngredient(ingOf(1, 'cup', 'rolled oats'), { system: 'metric', factor: 2 })).toMatchObject({ amount: '180', unit: 'g' })
+  })
+
+  it('keeps small spoon amounts as spoons', () => {
+    expect(formatIngredient(ingOf(2, 'tbsp', 'butter'), { system: 'metric' })).toMatchObject({ amount: '2', unit: 'tbsp' })
+  })
+
+  it('leaves liquids and lookalikes as volumes', () => {
+    expect(formatIngredient(ingOf(1, 'cup', 'milk'), { system: 'metric' })).toMatchObject({ unit: 'ml' })
+    expect(formatIngredient(ingOf(0.5, 'cup', 'peanut butter'), { system: 'metric' })).toMatchObject({ unit: 'ml' })
+    expect(formatIngredient(ingOf(0.5, 'cup', 'rice vinegar'), { system: 'metric' })).toMatchObject({ unit: 'ml' })
+    expect(formatIngredient(ingOf(1, 'cup', 'sugar snap peas'), { system: 'metric' })).toMatchObject({ unit: 'ml' })
+    expect(formatIngredient(ingOf(1, 'cup', 'buttermilk'), { system: 'metric' })).toMatchObject({ unit: 'ml' })
+  })
+
+  it('does not change US or original display', () => {
+    expect(formatIngredient(ingOf(1, 'cup', 'flour'), { system: 'us' })).toMatchObject({ amount: '1', unit: 'cup' })
+    expect(formatIngredient(ingOf(1, 'cup', 'flour'))).toMatchObject({ amount: '1', unit: 'cup' })
+  })
+})
