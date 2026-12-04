@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useRef } from 'react'
-import { CalendarCheck, Check, Info, ShoppingBasket, Trash2 } from 'lucide-react'
+import { CalendarCheck, Check, Info, ShoppingBasket, Sparkles, Trash2 } from 'lucide-react'
 import { useToast } from '../store/toast'
 import { buzz } from '../lib/haptics'
 
-const ICONS = { check: Check, trash: Trash2, cart: ShoppingBasket, calendar: CalendarCheck, info: Info }
+const ICONS = { check: Check, trash: Trash2, cart: ShoppingBasket, calendar: CalendarCheck, info: Info, sparkles: Sparkles }
 
 export function Toaster() {
   const { toast, hide } = useToast()

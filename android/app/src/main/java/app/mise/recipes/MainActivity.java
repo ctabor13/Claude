@@ -10,6 +10,8 @@ public class MainActivity extends BridgeActivity {
         // Local plugins must be registered before super.onCreate() builds the bridge.
         // ShareIntentPlugin hands text/links shared from other apps to the web app.
         registerPlugin(ShareIntentPlugin.class);
+        // AppUpdatePlugin downloads new builds from the GitHub release and opens the system installer.
+        registerPlugin(AppUpdatePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

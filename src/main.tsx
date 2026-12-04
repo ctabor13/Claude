@@ -9,6 +9,7 @@ import { useData } from './store/data'
 import { useNav } from './store/nav'
 import { handleBack, initBackHistory } from './lib/back'
 import { initKeyboardWatch } from './lib/keyboard'
+import { initUpdates, openUpdateSheet } from './lib/updates'
 import { hideSplash, isNative, onBackButton, onSharedContent, registerServiceWorker } from './lib/platform'
 import './lib/aiImport'
 import { aiImportAvailable, firstUrl, pendingImageColors } from './lib/importRecipe'
@@ -73,6 +74,11 @@ void useData
   .finally(() => hideSplash())
 
 registerServiceWorker()
+
+// Android app: look for a newer build on GitHub and offer it.
+initUpdates((latest) =>
+  toast({ text: `Mise ${latest.versionName} is ready`, icon: 'sparkles', action: { label: "What's new", run: openUpdateSheet } }, 9000),
+)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -53,4 +53,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- In-app updates (AppUpdatePlugin): lets Mise hand a downloaded update to the system installer.
+         Android still asks the user to allow "Install unknown apps" for Mise, then to confirm each update. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

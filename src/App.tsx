@@ -14,6 +14,7 @@ import { CookMode } from './screens/CookMode'
 import { Editor } from './screens/Editor'
 import { SettingsScreen } from './screens/Settings'
 import { AddSheet } from './screens/AddSheet'
+import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
 import { setHapticsEnabled } from './lib/haptics'
 import { setStatusBar } from './lib/platform'
@@ -32,6 +33,7 @@ const TAB_SCREENS: Record<Tab, ReactNode> = {
 const TAB_BAR = <TabBar />
 const TIMER_DOCK = <TimerDock />
 const ADD_SHEET = <AddSheet />
+const UPDATE_SHEET = <UpdateSheet />
 const TOASTER = <Toaster />
 
 export default function App() {
@@ -98,6 +100,7 @@ export default function App() {
           ))}
         </AnimatePresence>
         {ADD_SHEET}
+        {UPDATE_SHEET}
         {TOASTER}
       </div>
     </MotionConfig>

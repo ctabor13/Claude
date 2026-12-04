@@ -1,7 +1,6 @@
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle,
-  Lock, Monitor, Moon, Palette, Replace, RotateCcw, Ruler, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
+  ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock, Monitor, Moon, Palette, RefreshCw, Replace, RotateCcw, Ruler, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import type { Settings } from '../types'
@@ -17,6 +16,7 @@ import { deleteImage } from '../lib/images'
 import { isNative, share } from '../lib/platform'
 import { buzz, setHapticsEnabled } from '../lib/haptics'
 import { plural } from '../lib/format'
+import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
 import './Settings.css'
 
 const APP_VERSION = '0.1'
@@ -35,11 +35,16 @@ const TINT = {
   restore: 'var(--violet)',
   reset: 'var(--gold)',
   wipe: 'var(--danger)',
+  update: 'var(--violet)',
 }
 
 const spring = { type: 'spring', stiffness: 420, damping: 36 } as const
 
 export function SettingsScreen() {
+  const [appVersion, setAppVersion] = useState(APP_VERSION)
+  useEffect(() => {
+    void installedVersion().then((v) => v && setAppVersion(v.name))
+  }, [])
   const settings = useData((s) => s.settings)
   const setSettings = useData((s) => s.setSettings)
   const recipeCount = useData((s) => Object.keys(s.recipes).length)
@@ -308,9 +313,10 @@ export function SettingsScreen() {
             <AppIcon />
             <div className="set-about-text">
               <b className="display">Mise</b>
-              <span className="faint">Version {APP_VERSION}</span>
+              <span className="faint">Version {appVersion}</span>
             </div>
           </div>
+          {isNative && <UpdateRow />}
           <div className="set-row stack set-about-copy">
             <p>Your recipe box: save recipes from any link, plan the week, build the shopping list and cook step by step.</p>
             <p className="set-private">
@@ -719,6 +725,33 @@ function AiKeyField({ value, onChange }: { value: string; onChange: (v: string) 
             : 'Lets Claude read captions, video transcripts and photos of cookbook pages. The key stays on this phone and is never put in backups. Each import costs a few cents on your Anthropic account.'}
       </p>
     </div>
+  )
+}
+
+/** "Check for updates" (Android app): opens the update sheet and asks GitHub for the newest build. */
+function UpdateRow() {
+  const status = useUpdate((s) => s.status)
+  const latest = useUpdate((s) => s.latest)
+  const sub =
+    status === 'checking'
+      ? 'Checking…'
+      : status === 'current'
+        ? 'You have the latest version'
+        : (status === 'available' || status === 'permission' || status === 'downloading' || status === 'installing') && latest
+          ? `Mise ${latest.versionName} is ready to install`
+          : 'New versions install right here, keeping your recipes'
+  return (
+    <ActionRow
+      tint={TINT.update}
+      icon={<RefreshCw size={18} />}
+      title={status === 'available' ? 'Update available' : 'Check for updates'}
+      sub={sub}
+      onClick={() => {
+        buzz('light')
+        openUpdateSheet()
+        if (status !== 'downloading' && status !== 'installing') void checkForUpdate()
+      }}
+    />
   )
 }
 

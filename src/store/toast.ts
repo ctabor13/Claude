@@ -5,7 +5,7 @@ export interface Toast {
   id: string
   text: string
   action?: { label: string; run: () => void }
-  icon?: 'check' | 'trash' | 'cart' | 'calendar' | 'info'
+  icon?: 'check' | 'trash' | 'cart' | 'calendar' | 'info' | 'sparkles'
 }
 
 interface ToastState {

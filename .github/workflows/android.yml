@@ -33,6 +33,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          # Full history and tags, so the update notes can list the changes since the last release.
+          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -67,6 +70,28 @@ jobs:
       - name: Name the APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Mise.apk
 
+      # The app reads this to offer in-app updates (src/lib/updates.ts): build number, size and what changed.
+      - name: Write version.json
+        run: |
+          PREV=$(git rev-parse -q --verify "refs/tags/latest-apk^{commit}" || true)
+          if [ -n "$PREV" ] && git merge-base --is-ancestor "$PREV" "$GITHUB_SHA"; then
+            RANGE="$PREV..$GITHUB_SHA"
+          else
+            RANGE="-1 $GITHUB_SHA"
+          fi
+          git log --no-merges --format=%s $RANGE | grep -viE '^(wip|merge)\b' | head -12 > notes.txt || true
+          [ -s notes.txt ] || git log -1 --format=%s "$GITHUB_SHA" > notes.txt
+          jq -n \
+            --argjson code "${{ github.run_number }}" \
+            --arg name "1.0.${{ github.run_number }}" \
+            --arg sha "$GITHUB_SHA" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson size "$(stat -c %s Mise.apk)" \
+            --rawfile notes notes.txt \
+            '{versionCode: $code, versionName: $name, sha: $sha, date: $date, size: $size,
+              notes: ($notes | split("\n") | map(select(length > 0)))}' > version.json
+          cat version.json
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -93,10 +118,12 @@ jobs:
             if gh release view latest-apk >/dev/null 2>&1; then
               gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/latest-apk" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
                 || echo "::warning::Could not move the latest-apk tag; the APK is still replaced."
+              # The APK first: an app that sees the new version.json must find the new APK already there.
               gh release upload latest-apk Mise.apk --clobber &&
+                gh release upload latest-apk version.json --clobber &&
                 gh release edit latest-apk --prerelease --title "Mise (latest build)" --notes-file notes.md
             else
-              gh release create latest-apk Mise.apk \
+              gh release create latest-apk Mise.apk version.json \
                 --prerelease \
                 --target "$GITHUB_SHA" \
                 --title "Mise (latest build)" \
