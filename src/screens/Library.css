@@ -7,12 +7,12 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 12px;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(18px) saturate(1.6);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  box-shadow: 0 1px 0 var(--line);
-  font-size: 18px;
+  padding-bottom: 13px;
+  background: var(--glass-sheen), var(--glass-strong);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: inset 0 -1px 0 var(--glass-border), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  font-size: 17px;
   opacity: 0;
   transform: translateY(-6px);
   pointer-events: none;
@@ -23,7 +23,7 @@
   transform: none;
 }
 .lib-head {
-  padding-top: calc(var(--safe-top) + 20px);
+  padding-top: calc(var(--safe-top) + 22px);
 }
 .lib-title-row {
   display: flex;
@@ -32,22 +32,24 @@
   gap: 12px;
 }
 .lib-greet {
-  font-size: 14px;
-  font-weight: 700;
+  display: block;
 }
 .lib-title {
-  font-size: clamp(30px, 8.6vw, 38px);
-  line-height: 1.04;
-  margin-top: 2px;
+  font-size: clamp(27px, 7.6vw, 34px);
+  line-height: 1.08;
+  margin-top: 8px;
   text-wrap: balance;
 }
 .lib-settings {
-  margin: -4px -8px 0 0;
+  margin: -6px -8px 0 0;
   color: var(--ink-2);
 }
 .lib-search {
-  margin-top: 18px;
-  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+  margin-top: 20px;
+}
+.lib-search > svg {
+  color: var(--accent-ink);
+  opacity: 0.85;
 }
 .lib-search input::-webkit-search-cancel-button {
   display: none;
@@ -58,12 +60,12 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--ink-3);
-  color: var(--surface);
+  background: var(--surface-3);
+  color: var(--ink);
 }
 .lib-chips {
   gap: 8px;
-  padding: 14px var(--pad) 2px;
+  padding: 14px var(--pad) 4px;
   scroll-padding: 0 var(--pad);
 }
 
@@ -80,7 +82,7 @@
 .lib-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px 14px;
+  gap: 14px 12px;
   padding: 0 var(--pad);
 }
 @media (min-width: 520px) {
@@ -95,8 +97,8 @@
 }
 
 .lib-carousel {
-  gap: 14px;
-  padding: 0 var(--pad) 6px;
+  gap: 12px;
+  padding: 0 var(--pad) 14px;
   scroll-padding: 0 var(--pad);
   scroll-snap-type: x mandatory;
 }
@@ -107,50 +109,42 @@
   scroll-snap-align: start;
 }
 
+/* Tonight: the featured artifact. Glass slab, holographic rim, gold kicker. */
 .tonight {
   position: relative;
   display: grid;
   grid-template-columns: 34% 1fr;
   align-items: stretch;
   width: 100%;
+  padding: 6px;
+  gap: 4px;
   text-align: left;
-  border-radius: 24px;
-  background: var(--ink);
-  color: var(--bg);
-  box-shadow: var(--shadow-2);
-  overflow: hidden;
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    var(--glass-sheen),
+    var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-2), 0 0 40px -16px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .tonight-img {
+  position: relative;
   aspect-ratio: 4 / 5;
   overflow: hidden;
+  border-radius: 20px;
 }
 .tonight-text {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 6px;
-  padding: 18px 18px 20px;
+  gap: 8px;
+  padding: 14px 14px 14px;
 }
 .tonight-kicker {
-  font-size: 12.5px;
-  font-weight: 750;
-  text-transform: capitalize;
-  color: var(--saffron);
+  color: var(--gold-ink);
 }
 .tonight-text h3 {
-  font-size: 24px;
-  line-height: 1.08;
+  font-size: 22px;
+  line-height: 1.12;
   text-wrap: balance;
-}
-
-.menu-radio {
-  width: 22px;
-  height: 22px;
-  margin: 0 9px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--surface-3);
-  transition: box-shadow var(--t-fast);
-}
-.menu-item.sel .menu-radio {
-  box-shadow: inset 0 0 0 7px var(--accent);
 }

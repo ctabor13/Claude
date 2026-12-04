@@ -31,6 +31,10 @@ body {
   -webkit-user-select: none;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
 input,
 textarea,
 [contenteditable] {
@@ -53,7 +57,7 @@ a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2.5px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -63,6 +67,7 @@ select {
   font: inherit;
   font-size: 16px;
   color: inherit;
+  caret-color: var(--accent);
 }
 
 img {
@@ -77,12 +82,21 @@ p {
   margin: 0;
 }
 
+/* Titles: Sora, tight and calm. */
 .display {
   font-family: var(--font-display);
-  font-variation-settings: 'SOFT' 100, 'WONK' 0;
-  font-optical-sizing: auto;
-  letter-spacing: -0.015em;
-  font-weight: 620;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+
+/* Small uppercase label, like a catalogue code on an archive drawer. */
+.kicker {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
 }
 
 .muted {
@@ -136,18 +150,80 @@ p {
   background: var(--bg);
   isolation: isolate;
 }
+/* The atmosphere: a fixed, static layer (painted once) behind every tab. */
+.app::before,
+.atmosphere {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--atmosphere), var(--bg);
+}
+/* A whisper of stars, drawn with gradients (no canvas, no animation). Dark only. */
+.app::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 45% 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1px 1px at 23px 41px, rgba(230, 222, 255, 0.55), transparent 1.5px),
+    radial-gradient(1px 1px at 141px 113px, rgba(230, 222, 255, 0.4), transparent 1.5px),
+    radial-gradient(1.2px 1.2px at 87px 187px, rgba(200, 220, 255, 0.45), transparent 1.6px),
+    radial-gradient(1px 1px at 197px 29px, rgba(255, 220, 240, 0.35), transparent 1.5px);
+  background-size: 233px 211px, 271px 239px, 307px 263px, 199px 251px;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+}
+:root[data-theme='light'] .app::after {
+  display: none;
+}
 
 @media (min-width: 620px) {
   body {
-    background: var(--surface-2);
+    background: #06050b;
+  }
+  :root[data-theme='light'] body {
+    background: var(--surface-3);
   }
   .app {
     box-shadow: 0 0 0 1px var(--line), var(--shadow-3);
   }
 }
 
+/* Glass recipes, for screens to reuse.
+   .glass-panel: cheap glass (no blur): sheen + hairline + top highlight. Fine on list items.
+   .glass-blur: real frosted glass. Costly on Android: only bars, sheets and a few large panels. */
+.glass-panel {
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+}
+.glass-blur {
+  background: var(--glass-strong);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+/* Iridescent hairline ring (for the one special thing on screen). Needs position: relative on the host. */
+.holo-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--holo);
+  opacity: 0.75;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
 /* Buttons */
 .btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -159,19 +235,28 @@ p {
   font-size: 15px;
   letter-spacing: -0.005em;
   white-space: nowrap;
-  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast);
+  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast), box-shadow var(--t-fast), filter var(--t-fast);
 }
 .btn:active {
   transform: scale(0.96);
 }
+/* Primary: a lit violet glass bar with a soft glow under it. */
 .btn-primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(40, 10, 120, 0.25),
+    0 10px 28px -8px color-mix(in srgb, var(--accent) 75%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.btn-primary:active {
+  filter: brightness(0.94);
 }
 .btn-soft {
-  background: var(--surface-2);
+  background: var(--glass-sheen), var(--surface-2);
   color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
 }
 .btn-ghost {
   color: var(--ink-2);
@@ -180,8 +265,9 @@ p {
   width: 100%;
 }
 .btn[disabled] {
-  opacity: 0.45;
+  opacity: 0.4;
   pointer-events: none;
+  box-shadow: none;
 }
 
 .icon-btn {
@@ -198,46 +284,63 @@ p {
   transform: scale(0.88);
   background: var(--surface-2);
 }
+/* Frosted round button for top bars over photos (blurred: use a handful per screen). */
 .icon-btn.glass {
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  background: color-mix(in srgb, var(--bg) 46%, transparent);
+  color: #f4f1ff;
   backdrop-filter: blur(14px) saturate(1.6);
   -webkit-backdrop-filter: blur(14px) saturate(1.6);
-  box-shadow: var(--shadow-1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+:root[data-theme='light'] .icon-btn.glass {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+}
+/* Same look without the blur: for buttons repeated in lists (cards). */
+.icon-btn.glass-lite {
+  background: rgba(14, 11, 26, 0.5);
+  color: #f4f1ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
-/* Chips */
+/* Chips: glass pills; the selected one is lit violet. */
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   height: 36px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  background: var(--surface);
+  background: var(--glass-sheen), var(--surface);
   color: var(--ink-2);
   font-size: var(--fs-sm);
   font-weight: 650;
   white-space: nowrap;
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
   flex: none;
   scroll-snap-align: start;
-  transition: background var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-out);
+  transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast) var(--ease-out);
 }
 .chip:active {
   transform: scale(0.95);
 }
 .chip.on {
-  background: var(--ink);
-  color: var(--bg);
-  box-shadow: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent) 18%, transparent)), var(--surface);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 45%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 0 18px -6px color-mix(in srgb, var(--accent) 80%, transparent);
 }
 .chip .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg) 40%, transparent);
 }
 
-/* Fields */
+/* Fields: recessed glass wells. */
 .field {
   display: flex;
   align-items: center;
@@ -245,13 +348,14 @@ p {
   height: 50px;
   padding: 0 16px;
   border-radius: var(--r-md);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 2px 6px rgba(0, 0, 0, 0.18);
   color: var(--ink-3);
-  transition: box-shadow var(--t-fast);
+  transition: box-shadow var(--t-fast), background var(--t-fast);
 }
 .field:focus-within {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft);
 }
 .field input,
 .field textarea {
@@ -274,15 +378,26 @@ p {
   padding: 14px 16px;
   border: 0;
   border-radius: var(--r-md);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 2px 6px rgba(0, 0, 0, 0.18);
   color: var(--ink);
   outline: none;
   resize: vertical;
   line-height: 1.5;
+  transition: box-shadow var(--t-fast), background var(--t-fast);
 }
 .textarea:focus {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+:root[data-theme='light'] .field,
+:root[data-theme='light'] .textarea {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 3px rgba(40, 24, 110, 0.06);
+}
+:root[data-theme='light'] .field:focus-within,
+:root[data-theme='light'] .textarea:focus {
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft);
 }
 .label {
   display: block;
@@ -299,19 +414,18 @@ p {
   justify-content: space-between;
   gap: 12px;
   padding: 0 var(--pad);
-  margin: 26px 0 12px;
+  margin: 28px 0 12px;
 }
 .section-title h2 {
   font-family: var(--font-display);
-  font-variation-settings: 'SOFT' 100;
-  font-size: 22px;
-  font-weight: 620;
-  letter-spacing: -0.01em;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 .section-title .link {
   font-size: var(--fs-sm);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* Screen chrome shared by tabs */
@@ -334,19 +448,28 @@ p {
 }
 .empty h3 {
   font-family: var(--font-display);
-  font-variation-settings: 'SOFT' 100;
-  font-size: 22px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
+/* A softly glowing glass orb holding the icon. */
 .empty .art {
-  width: 88px;
-  height: 88px;
+  position: relative;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--accent-soft);
-  color: var(--accent);
-  margin-bottom: 6px;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.16), transparent 42%),
+    radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 8%, transparent) 70%);
+  color: var(--accent-ink);
+  margin-bottom: 8px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent),
+    0 0 44px -8px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -355,6 +478,7 @@ p {
   *::after {
     transition-duration: 1ms !important;
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
 

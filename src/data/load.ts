@@ -75,9 +75,9 @@ export function buildSeed(settings: Settings): Data {
   const planned: [number, MealSlot, string][] = [
     [0, 'dinner', pick(['thai-green-curry', 'green-curry'], 2)],
     [1, 'breakfast', pick(['overnight-oats'], 6)],
-    [1, 'dinner', pick(['lemon-garlic-butter-salmon', 'salmon'], 3)],
+    [1, 'dinner', pick(['lemon-garlic-salmon'], 3)],
     [2, 'dinner', pick(['spaghetti-carbonara', 'carbonara'], 9)],
-    [4, 'dinner', pick(['birria-tacos', 'birria-style-beef-tacos'], 7)],
+    [4, 'dinner', pick(['birria-tacos'], 7)],
   ]
   const plan: PlanEntry[] = ids.length
     ? planned.map(([d, slot, recipeId], i) => ({

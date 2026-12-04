@@ -15,7 +15,7 @@ export function Stars({ value = 0, onChange, size = 18 }: Props) {
       {[1, 2, 3, 4, 5].map((n) => {
         const on = n <= v
         const star = (
-          <Star size={size} strokeWidth={2} fill={on ? 'var(--saffron)' : 'transparent'} color={on ? 'var(--saffron)' : 'var(--ink-3)'} />
+          <Star size={size} strokeWidth={2} className={on ? 'star-on' : undefined} fill={on ? 'var(--gold)' : 'transparent'} color={on ? 'var(--gold)' : 'var(--ink-3)'} />
         )
         return onChange ? (
           <motion.button

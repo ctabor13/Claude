@@ -65,6 +65,12 @@ describe('parseIngredient', () => {
     expect(p('1 large onion finely chopped')).toMatchObject({ name: 'large onion', note: 'finely chopped' })
     expect(p('2 carrots - peeled and diced')).toMatchObject({ q: 2, name: 'carrots', note: 'peeled and diced' })
     expect(p('4 tbsp butter (cold, cubed)')).toMatchObject({ unit: 'tbsp', name: 'butter', note: 'cold, cubed' })
+    expect(p('1 lb boneless, skinless chicken breasts, cut into strips')).toMatchObject({
+      unit: 'lb',
+      name: 'boneless, skinless chicken breasts',
+      note: 'cut into strips',
+    })
+    expect(p('1 large, ripe avocado')).toMatchObject({ q: 1, name: 'large, ripe avocado', note: null })
     expect(p('1 lb chicken breast cut into 1-inch pieces')).toMatchObject({ unit: 'lb', name: 'chicken breast', note: 'cut into 1-inch pieces' })
   })
 

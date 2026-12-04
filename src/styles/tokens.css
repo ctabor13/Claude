@@ -1,42 +1,74 @@
 /*
-  VOICE   warm, appetising, quick. A kitchen tool that feels like a good cookbook.
-  IDEA    the recipe card box: cards you flip through, pull out, and pin to the fridge.
-  PICTURE food covers fill each card edge to edge; everything else stays quiet around them.
-  COLOUR  white plates, paprika red as the one brand colour, basil green support, saffron for stars.
-  TYPE    Fraunces (soft, cookbook titles) + Plus Jakarta Sans (fast, legible UI).
+  VOICE   calm, precise, quietly luxurious. A kitchen tool that feels like a private archive.
+  IDEA    an archive of precious data artifacts: recipes are luminous objects held in violet glass.
+  PICTURE food photos are the colour in the room; everything around them is deep, dark, layered glass.
+  COLOUR  violet-black ground, violet/iris accent, warm gold for ratings + timers, soft mint for "done".
+          Holographic sheen (violet -> cyan -> rose -> gold) only on special things, never under text.
+  TYPE    Sora (titles, future-archival but warm) + Plus Jakarta Sans (fast, legible UI).
+
+  Dark is the default (also when data-theme is missing). [data-theme='light'] is a crisp lavender-white variant.
 */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* Brand */
-  --paprika: #ef5130;
-  --paprika-deep: #c93a1d;
-  --paprika-soft: #fde6df;
-  --basil: #1f4d36;
-  --basil-soft: #e1efe6;
-  --saffron: #ffb81f;
+  /* Brand: violet family. --paprika* are legacy names kept so older CSS still works. */
+  --violet: #9d7fff;
+  --violet-deep: #6a46f0;
+  --violet-glow: #c4b2ff;
+  --paprika: var(--violet);
+  --paprika-deep: #bda9ff;
+  --paprika-soft: rgba(157, 127, 255, 0.16);
+  /* Gold complement: ratings, timers, small highlights. --saffron is the legacy name. */
+  --gold: #f2c879;
+  --gold-ink: #f5d494;
+  --gold-soft: rgba(242, 200, 121, 0.13);
+  --saffron: var(--gold);
+  /* Done / success: soft mint. --basil* are the legacy names. */
+  --basil: #7ddcbf;
+  --basil-soft: rgba(125, 220, 191, 0.14);
+  --heart: #ff8fc8;
+  --danger: #ff6b86;
 
-  /* Surfaces */
-  --bg: #f5f3f0;
-  --surface: #ffffff;
-  --surface-2: #efebe6;
-  --surface-3: #e5e0d9;
-  --scrim: rgba(20, 16, 12, 0.45);
+  /* Surfaces: 3 solid levels on a violet-black ground */
+  --bg: #0b0a12;
+  --surface: #15131f;
+  --surface-2: #1d1a2b;
+  --surface-3: #2b2742;
+  --scrim: rgba(4, 3, 10, 0.62);
 
   /* Ink */
-  --ink: #1b1714;
-  --ink-2: #5d554d;
-  --ink-3: #958b80;
-  --line: rgba(27, 23, 20, 0.09);
-  --on-accent: #ffffff;
+  --ink: #ece8f6;
+  --ink-2: #b3adc9;
+  --ink-3: #8a84a4;
+  --line: rgba(200, 186, 255, 0.1);
+  --on-accent: #140b30;
 
-  --accent: var(--paprika);
-  --accent-ink: var(--paprika-deep);
-  --accent-soft: var(--paprika-soft);
+  --accent: var(--violet);
+  --accent-ink: #bda9ff;
+  --accent-soft: rgba(157, 127, 255, 0.16);
+  /* Filled accent surfaces (primary button, + gem): lit from above */
+  --accent-fill: linear-gradient(180deg, #b39cff 0%, #9572ff 55%, #8562fb 100%);
+
+  /* Glass */
+  --glass: rgba(30, 26, 50, 0.56);
+  --glass-strong: rgba(19, 17, 32, 0.84);
+  --glass-border: rgba(196, 178, 255, 0.13);
+  --glass-highlight: rgba(255, 255, 255, 0.11);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 55%, rgba(255, 255, 255, 0));
+  --glow: 0 0 26px -6px rgba(157, 127, 255, 0.6);
+  --blur: blur(22px) saturate(1.7);
+  --holo: linear-gradient(115deg, #a78bff 0%, #7fd6ff 34%, #ff9ad6 66%, #f2c879 100%);
+  --holo-conic: conic-gradient(from 210deg, #a78bff, #7fd6ff, #ff9ad6, #f2c879, #a78bff);
+
+  /* Fixed atmosphere behind everything: violet glow up top, faint cyan + rose haze. */
+  --atmosphere:
+    radial-gradient(140% 52% at 50% -10%, rgba(118, 84, 255, 0.26), rgba(118, 84, 255, 0.07) 46%, transparent 72%),
+    radial-gradient(70% 38% at 108% 34%, rgba(110, 200, 255, 0.055), transparent 70%),
+    radial-gradient(80% 40% at -12% 88%, rgba(255, 140, 210, 0.045), transparent 70%);
 
   /* Type */
-  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-display: 'Sora Variable', 'Sora', 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   --font-ui: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --fs-xs: 12.5px;
   --fs-sm: 14px;
@@ -52,10 +84,10 @@
   --r-xl: 30px;
   --r-pill: 999px;
 
-  /* Depth */
-  --shadow-1: 0 1px 2px rgba(40, 25, 10, 0.06), 0 2px 8px rgba(40, 25, 10, 0.05);
-  --shadow-2: 0 4px 14px rgba(40, 25, 10, 0.1), 0 1px 3px rgba(40, 25, 10, 0.08);
-  --shadow-3: 0 18px 50px rgba(40, 25, 10, 0.22), 0 4px 12px rgba(40, 25, 10, 0.1);
+  /* Depth: dark shadows below, light catching the top edge above */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.22);
+  --shadow-2: 0 10px 28px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-3: 0 26px 64px rgba(0, 0, 0, 0.62), 0 8px 22px rgba(0, 0, 0, 0.36);
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -63,35 +95,61 @@
   --t-fast: 140ms;
   --t-med: 260ms;
 
-  /* Layout */
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --tabbar-h: 68px;
+  /* Layout. Capacitor sets --safe-area-inset-* on WebViews that do not report env() (Android 15 edge-to-edge). */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* space the floating tab bar occupies above the safe area (bar 62px + 10px gap) */
+  --tabbar-h: 72px;
   --pad: 18px;
 }
 
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --paprika: #ff6a48;
-  --paprika-deep: #ff8a6e;
-  --paprika-soft: #3a1d15;
-  --basil: #7fc79c;
-  --basil-soft: #16281e;
-  --saffron: #ffc443;
+:root[data-theme='light'] {
+  color-scheme: light;
 
-  --bg: #100e0c;
-  --surface: #1b1815;
-  --surface-2: #25211d;
-  --surface-3: #312c27;
-  --scrim: rgba(0, 0, 0, 0.6);
+  --violet: #6a46f0;
+  --violet-deep: #5431d8;
+  --violet-glow: #9d7fff;
+  --paprika-deep: #5431d8;
+  --paprika-soft: rgba(106, 70, 240, 0.1);
+  --gold: #e0a43a;
+  --gold-ink: #8a5a00;
+  --gold-soft: rgba(224, 164, 58, 0.16);
+  --basil: #0b7d66;
+  --basil-soft: #dcf2ea;
+  --heart: #e0468f;
+  --danger: #d1344f;
 
-  --ink: #f6f0e9;
-  --ink-2: #b9afa4;
-  --ink-3: #7d746a;
-  --line: rgba(246, 240, 233, 0.09);
-  --on-accent: #1b0d08;
+  --bg: #f4f2fa;
+  --surface: #ffffff;
+  --surface-2: #ece9f5;
+  --surface-3: #dcd7ec;
+  --scrim: rgba(22, 16, 50, 0.38);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
-  --shadow-3: 0 18px 50px rgba(0, 0, 0, 0.6);
+  --ink: #16122a;
+  --ink-2: #4c4666;
+  --ink-3: #645e80;
+  --line: rgba(52, 36, 120, 0.1);
+  --on-accent: #ffffff;
+
+  --accent-ink: #5431d8;
+  --accent-soft: rgba(106, 70, 240, 0.1);
+  --accent-fill: linear-gradient(180deg, #8466ff 0%, #6a46f0 60%, #5f3be6 100%);
+
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-strong: rgba(251, 250, 255, 0.86);
+  --glass-border: rgba(70, 50, 160, 0.12);
+  --glass-highlight: rgba(255, 255, 255, 0.95);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 60%);
+  --glow: 0 0 24px -6px rgba(106, 70, 240, 0.42);
+  --holo: linear-gradient(115deg, #8a6bff 0%, #4fc3ee 34%, #f07cc0 66%, #e5ad4a 100%);
+  --holo-conic: conic-gradient(from 210deg, #8a6bff, #4fc3ee, #f07cc0, #e5ad4a, #8a6bff);
+
+  --atmosphere:
+    radial-gradient(140% 50% at 50% -12%, rgba(124, 92, 255, 0.16), rgba(124, 92, 255, 0.04) 48%, transparent 72%),
+    radial-gradient(70% 38% at 108% 34%, rgba(80, 190, 240, 0.06), transparent 70%),
+    radial-gradient(80% 40% at -12% 88%, rgba(240, 124, 192, 0.05), transparent 70%);
+
+  --shadow-1: 0 1px 2px rgba(40, 24, 110, 0.07), 0 3px 10px rgba(40, 24, 110, 0.05);
+  --shadow-2: 0 10px 26px rgba(40, 24, 110, 0.11), 0 2px 6px rgba(40, 24, 110, 0.07);
+  --shadow-3: 0 24px 60px rgba(30, 16, 90, 0.2), 0 6px 18px rgba(30, 16, 90, 0.1);
 }

@@ -3,7 +3,7 @@
 import type { Ingredient } from '../../types'
 import { parseQuantity, UNICODE_FRACTION_CLASS } from './quantity'
 import { CONTAINER_UNITS, convertUnit, getUnit, matchUnit } from './units'
-import { collapseSpaces, stripDecorations, stripLeadingDecoration } from './util'
+import { collapseSpaces, splitAtNote, stripDecorations, stripLeadingDecoration } from './util'
 
 export type ParsedIngredient = Omit<Ingredient, 'id'>
 
@@ -47,21 +47,6 @@ function isMeasureText(text: string): boolean {
   return !rest || /^(?:each|total|net|\/.*|or .*|=.*)$/i.test(rest) || /^(?:\/|or)\s/.test(rest)
 }
 
-/** Split at the first comma (or " - " / ";") that is not inside brackets. */
-function splitTopLevel(s: string): [string, string | null] {
-  let depth = 0
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]
-    if (c === '(' || c === '[') depth++
-    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1)
-    else if (depth === 0) {
-      if (c === ',' || c === ';') return [s.slice(0, i), s.slice(i + 1)]
-      if ((c === '-' || c === '–' || c === '—') && s[i - 1] === ' ' && s[i + 1] === ' ') return [s.slice(0, i), s.slice(i + 1)]
-    }
-  }
-  return [s, null]
-}
-
 function tidy(s: string): string {
   return collapseSpaces(s)
     .replace(/^[\s,;:.\-–—]+/, '')
@@ -87,7 +72,7 @@ function readNameAndNotes(text: string, core: Core): void {
     return ' '
   })
 
-  let [name, note] = splitTopLevel(rest)
+  let [name, note] = splitAtNote(rest)
   name = collapseSpaces(name)
   let trailing: RegExpMatchArray | null
   while ((trailing = name.match(TRAILING_NOTE)) && trailing.index! > 0) {

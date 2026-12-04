@@ -3,6 +3,13 @@
   position: absolute;
   inset: 0;
   background: var(--bg);
+  /* the warm complement to the accent (gold in the violet theme), used for timers */
+  --ed-gold: var(--gold, var(--saffron));
+  --ed-gold-soft: color-mix(in srgb, var(--ed-gold) 18%, var(--surface));
+  --ed-gold-ink: color-mix(in srgb, var(--ed-gold) 45%, var(--ink));
+}
+:root[data-theme='dark'] .ed {
+  --ed-gold-ink: color-mix(in srgb, var(--ed-gold) 88%, var(--ink));
 }
 .ed-bar {
   position: absolute;
@@ -74,7 +81,8 @@
   transform: translateZ(0);
 }
 .ed-cover:not(.has) {
-  background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='22' ry='22' stroke='%23958b80' stroke-width='3' stroke-dasharray='9%2c 9' stroke-linecap='round'/%3e%3c/svg%3e");
+  border: 2px dashed color-mix(in srgb, var(--accent) 40%, var(--ink-3));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
   box-shadow: none;
 }
 .ed-cover.has {
@@ -499,8 +507,8 @@
   gap: 3px;
   padding: 0 7px 0 5px;
   border-radius: var(--r-pill);
-  background: var(--basil-soft);
-  color: var(--basil);
+  background: var(--ed-gold-soft);
+  color: var(--ed-gold-ink);
   font-weight: 750;
   white-space: nowrap;
 }
@@ -560,7 +568,7 @@
   gap: 8px;
 }
 .ed-discard {
-  background: #d23b2a;
+  background: var(--danger, #d23b2a);
   color: #fff;
-  box-shadow: 0 6px 18px rgba(210, 59, 42, 0.3);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--danger, #d23b2a) 30%, transparent);
 }

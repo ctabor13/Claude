@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Camera, Check, ImagePlus, Link2, LoaderCircle, Minus, Plus, Sparkles, Timer, Trash2, X } from 'lucide-react'
+import { Camera, Check, ImagePlus, Link2, LoaderCircle, Minus, Plus, Quote, Sparkles, Timer, Trash2, X } from 'lucide-react'
 import {
   useDeferredValue, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode,
   type TextareaHTMLAttributes,
@@ -483,7 +483,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
             <Block label="Source">
               <div className="ed-source">
                 <label className="field">
-                  <Sparkles size={18} />
+                  <Quote size={18} />
                   <input
                     value={form.sourceName}
                     onChange={(e) => set('sourceName', e.target.value)}

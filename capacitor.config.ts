@@ -5,7 +5,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 // Note: with TypeScript 7 the Capacitor CLI loads this file through Node's built-in type
 // stripping, so keep it to erasable TypeScript (type-only imports, no enums/namespaces).
 
-const BRAND_BG = '#f5f3f0' // --bg (light) from src/styles/tokens.css
+const BRAND_BG = '#0b0a12' // --bg (dark, the default theme) from src/styles/tokens.css
 
 const config: CapacitorConfig = {
   appId: 'app.mise.recipes',

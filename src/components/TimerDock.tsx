@@ -85,9 +85,11 @@ export function TimerDock() {
   useBackHandler(expanded, () => setOpen(false))
 
   // Collapse when the dock goes away, so it comes back as a pill.
-  useEffect(() => {
+  const [wasVisible, setWasVisible] = useState(visible)
+  if (visible !== wasVisible) {
+    setWasVisible(visible)
     if (!visible) setOpen(false)
-  }, [visible])
+  }
 
   const sorted = sortTimers(timers)
   const lead = sorted[0]

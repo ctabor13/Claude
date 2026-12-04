@@ -26,7 +26,7 @@ export interface Data {
 }
 
 export const defaultSettings: Settings = {
-  theme: 'system',
+  theme: 'dark',
   units: 'original',
   haptics: true,
   keepAwake: true,

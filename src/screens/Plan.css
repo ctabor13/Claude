@@ -63,10 +63,10 @@
   transition: background var(--t-med), box-shadow var(--t-med);
 }
 .plan-strip.stuck {
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(18px) saturate(1.6);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  box-shadow: 0 1px 0 var(--line);
+  background: var(--glass-strong, color-mix(in srgb, var(--bg) 92%, transparent));
+  backdrop-filter: var(--blur, blur(18px) saturate(1.6));
+  -webkit-backdrop-filter: var(--blur, blur(18px) saturate(1.6));
+  box-shadow: inset 0 -1px 0 var(--glass-border, var(--line)), 0 10px 24px -14px rgba(0, 0, 0, 0.5);
 }
 .plan-strip-days {
   display: grid;
@@ -91,8 +91,11 @@
   position: absolute;
   inset: 0;
   border-radius: var(--r-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+  background: var(--glass-sheen, none), var(--surface-2);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--line)),
+    var(--shadow-1);
 }
 .plan-pill-wd {
   font-size: 11.5px;
@@ -119,9 +122,9 @@
   color: var(--accent-ink);
 }
 .plan-pill.today .plan-pill-n {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--on-accent);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 14px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .plan-pill-dots {
   display: flex;
@@ -172,9 +175,13 @@
   text-align: left;
   color: var(--ink);
   background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%),
+    var(--glass-sheen, none),
+    radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 62%),
     var(--surface);
-  box-shadow: var(--shadow-2), inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, var(--line));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--line)),
+    var(--shadow-2);
 }
 .plan-shop-thumbs {
   display: flex;
@@ -213,9 +220,9 @@
   height: 48px;
   border-radius: 50%;
   flex: none;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--on-accent);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 22px -4px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .plan-shop-btn > span {
   display: grid;
@@ -226,8 +233,8 @@
   margin: 6px var(--pad) 4px;
   padding: 30px 24px 26px;
   border-radius: 24px;
-  background: var(--surface);
-  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+  background: var(--glass-sheen, none), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px var(--glass-border, var(--line)), var(--shadow-1);
 }
 .plan-empty p {
   max-width: 290px;
@@ -238,53 +245,82 @@
 }
 
 /* Days */
-.plan-day {
+.plan-dayblock {
   padding: 20px var(--pad) 0;
 }
-.plan-day-head {
+.plan-dayblock-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 10px;
 }
-.plan-day-name {
+.plan-dayblock-name {
   display: grid;
   gap: 1px;
 }
-.plan-day-name h2 {
+.plan-dayblock-name h2 {
   font-size: 22px;
   line-height: 1.1;
 }
-.plan-day-name span {
+.plan-dayblock-name span {
   font-size: 13px;
   font-weight: 650;
   color: var(--ink-3);
 }
-.plan-day.today .plan-day-name h2 {
+.plan-dayblock.today .plan-dayblock-name h2 {
   color: var(--accent-ink);
 }
-.plan-day.past .plan-day-name,
-.plan-day.past .plan-meals {
+.plan-dayblock.past .plan-dayblock-name,
+.plan-dayblock.past .plan-meals {
   opacity: 0.62;
+}
+.plan-dayblock.compact {
+  padding-top: 6px;
+}
+.plan-dayblock.compact .plan-dayblock-head {
+  align-items: center;
+  margin-bottom: 0;
+  padding: 4px 0;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.plan-dayblock.compact .plan-dayblock-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.plan-dayblock.compact .plan-dayblock-name h2 {
+  font-size: 16px;
+}
+.plan-dayblock.compact + .plan-dayblock:not(.compact) {
+  padding-top: 26px;
 }
 .plan-add {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   height: 36px;
+  min-width: 36px;
   padding: 0 13px 0 10px;
   border-radius: var(--r-pill);
-  background: var(--surface);
-  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+  background: var(--glass-sheen, none), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px var(--glass-border, var(--line));
   color: var(--ink-2);
   font-size: 13.5px;
   font-weight: 750;
+  white-space: pre;
 }
-.plan-day.today .plan-add {
+.plan-add.icon {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-3);
+}
+.plan-dayblock.today .plan-add {
   background: var(--accent-soft);
   color: var(--accent-ink);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
 }
 
 .plan-meal-wrap {
@@ -318,8 +354,8 @@
   width: 100%;
   padding: 8px 12px 8px 8px;
   border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--glass-sheen, none), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px var(--glass-border, var(--line));
   text-align: left;
 }
 .plan-meal-img {

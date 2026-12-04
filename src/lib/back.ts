@@ -7,8 +7,10 @@ type Entry = { id: number; fn: () => void }
 const entries: Entry[] = []
 let seq = 0
 let useHistory = false
-let inPop = false
 let ignorePops = 0
+/** how many of our entries currently sit in browser history above the app's base entry */
+let histDepth = 0
+let syncQueued = false
 
 /** Call once at startup. On web, mirrors the stack into history so the browser/PWA back gesture works. */
 export function initBackHistory(enabled: boolean) {
@@ -19,43 +21,49 @@ export function initBackHistory(enabled: boolean) {
       ignorePops--
       return
     }
-    inPop = true
-    try {
-      handleBack()
-    } finally {
-      inPop = false
-    }
+    // The browser already stepped back one entry.
+    histDepth = Math.max(0, histDepth - 1)
+    handleBack()
+    queueSync()
   })
 }
 
-function pushHistory() {
-  if (!useHistory) return
-  try {
-    history.pushState({ mise: entries.length }, '')
-  } catch {
-    /* sandboxed */
-  }
+// History is reconciled once per tick, so a mount/unmount/mount burst (React StrictMode, quick
+// open-close) nets out to the right depth instead of racing async history.back() calls.
+function queueSync() {
+  if (!useHistory || syncQueued) return
+  syncQueued = true
+  setTimeout(syncHistory, 0)
 }
 
-function popHistory() {
-  if (!useHistory || inPop) return
+function syncHistory() {
+  syncQueued = false
+  const want = entries.length
   try {
-    ignorePops++
-    history.back()
+    while (histDepth < want) {
+      histDepth++
+      history.pushState({ mise: histDepth }, '')
+    }
+    if (histDepth > want) {
+      const delta = want - histDepth
+      histDepth = want
+      ignorePops++
+      history.go(delta)
+    }
   } catch {
-    ignorePops--
+    /* sandboxed: history unavailable */
   }
 }
 
 export function pushBack(fn: () => void): () => void {
   const entry = { id: ++seq, fn }
   entries.push(entry)
-  pushHistory()
+  queueSync()
   return () => {
     const i = entries.indexOf(entry)
     if (i === -1) return
     entries.splice(i, 1)
-    popHistory()
+    queueSync()
   }
 }
 

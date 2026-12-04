@@ -33,7 +33,7 @@ export function TabBar() {
       >
         <span className="tab-icon">
           {on && <motion.span layoutId="tab-pill" className="tab-pill" transition={{ type: 'spring', stiffness: 520, damping: 38 }} />}
-          <t.Icon size={22} strokeWidth={on ? 2.4 : 2} />
+          <t.Icon size={21} strokeWidth={on ? 2.3 : 1.9} />
           {t.id === 'groceries' && listCount > 0 && (
             <motion.span key={listCount} className="tab-badge" initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 15 }}>
               {listCount > 99 ? '99+' : listCount}
@@ -46,24 +46,27 @@ export function TabBar() {
   }
 
   return (
-    <nav className="tabbar" aria-label="Main">
-      {btn(TABS[0])}
-      {btn(TABS[1])}
-      <motion.button
-        type="button"
-        className="tab-add"
-        aria-label="Add a recipe"
-        whileTap={{ scale: 0.86, rotate: 90 }}
-        transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-        onClick={() => {
-          buzz('medium')
-          setAddOpen(true)
-        }}
-      >
-        <Plus size={28} strokeWidth={2.6} />
-      </motion.button>
-      {btn(TABS[2])}
-      {btn(TABS[3])}
-    </nav>
+    <>
+      <div className="tabbar-fade" aria-hidden="true" />
+      <nav className="tabbar" aria-label="Main">
+        {btn(TABS[0])}
+        {btn(TABS[1])}
+        <motion.button
+          type="button"
+          className="tab-add"
+          aria-label="Add a recipe"
+          whileTap={{ scale: 0.86, rotate: 90 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+          onClick={() => {
+            buzz('medium')
+            setAddOpen(true)
+          }}
+        >
+          <Plus size={28} strokeWidth={2.6} />
+        </motion.button>
+        {btn(TABS[2])}
+        {btn(TABS[3])}
+      </nav>
+    </>
   )
 }

@@ -1,13 +1,13 @@
 import {
-  AnimatePresence, motion, Reorder, useDragControls, useMotionValueEvent, useScroll, useTransform,
+  AnimatePresence, motion, Reorder, useDragControls, useMotionValueEvent, useScroll, useTransform, type MotionValue,
 } from 'motion/react'
 import {
-  ArrowDownUp, ArrowLeft, ArrowUpDown, BookMarked, Check, GripVertical, Heart, LibraryBig, MoreHorizontal, Pencil, Plus,
-  Search, Trash2, X,
+  ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpDown, BookMarked, Check, GripVertical, Heart, LibraryBig, MoreHorizontal, Pencil,
+  Plus, Search, Trash2, X,
 } from 'lucide-react'
 import {
-  useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
-  type ReactNode, type Ref,
+  useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
 import type { Collection, Recipe } from '../types'
 import { useData } from '../store/data'
@@ -24,29 +24,28 @@ import { buzz } from '../lib/haptics'
 import './Cookbooks.css'
 
 // ---------------------------------------------------------------------------
-// Model: user cookbooks plus two smart ones
+// Model: user cookbooks ("volumes") plus two smart ones
 // ---------------------------------------------------------------------------
 
 interface Book {
   id: string
   name: string
-  /** background colour (a hex, or a CSS variable for the theme-aware "All recipes") */
+  /** the volume's colour (hex): tints its glass, spine and glow */
   color: string
-  /** text/icon colour on top of `color` */
-  fg: string
   icon?: string
+  smart?: boolean
   collection?: Collection
 }
 
-const FAV_COLOR = '#ef5130'
-const FAVORITES: Book = { id: 'favorites', name: 'Favourites', color: FAV_COLOR, fg: '#fff' }
-const ALL: Book = { id: 'all', name: 'All recipes', color: 'var(--ink)', fg: 'var(--bg)' }
+// Fixed hexes (not theme vars) because they also tint glass via color-mix: heart pink and the brand violet.
+const FAVORITES: Book = { id: 'favorites', name: 'Favourites', color: '#ff8fc8', smart: true }
+const ALL: Book = { id: 'all', name: 'All recipes', color: '#9d7fff', smart: true }
 
 function bookOf(c: Collection): Book {
-  return { id: c.id, name: c.name, color: c.color, fg: inkOn(c.color), icon: c.icon, collection: c }
+  return { id: c.id, name: c.name, color: c.color, icon: c.icon, collection: c }
 }
 
-/** Readable text colour on a hex background: dark ink on light colours (mustard, orange), white otherwise. */
+/** Readable icon colour on a solid hex chip: dark ink on light colours (gold, mustard), white otherwise. */
 function inkOn(hex: string): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
   if (!m) return '#fff'
@@ -56,8 +55,11 @@ function inkOn(hex: string): string {
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
   }
   const lum = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
-  return lum > 0.3 ? '#1b1714' : '#fff'
+  return lum > 0.3 ? '#16121f' : '#fff'
 }
+
+/** CSS custom property carrying a volume's colour into its subtree. */
+const tint = (color: string) => ({ '--c': color }) as CSSProperties
 
 function BookIcon({ book, size = 20, strokeWidth = 2 }: { book: Pick<Book, 'id' | 'icon'>; size?: number; strokeWidth?: number }) {
   if (book.id === 'all') return <LibraryBig size={size} strokeWidth={strokeWidth} />
@@ -172,70 +174,261 @@ function useLongPress(onLong: () => void, ms = 460) {
   }
 }
 
+const volNo = (n: number) => String(n).padStart(2, '0')
+
 // ---------------------------------------------------------------------------
-// Cover + card
+// The volume: a glass slab with a lit spine, a holographic strip of its recipes, an etched icon
 // ---------------------------------------------------------------------------
 
-function Cover({ book, recipes, big }: { book: Book; recipes: Recipe[]; big?: boolean }) {
-  const picks = useMemo(() => [...recipes.filter((r) => r.image), ...recipes.filter((r) => !r.image)].slice(0, 4), [recipes])
+function VolumeFace({ book, recipes, label, sheen, sheenX }: {
+  book: Book
+  recipes: Recipe[]
+  label: string
+  /** 0..1, how much holographic sheen (the focused volume gets it) */
+  sheen?: MotionValue<number> | number
+  sheenX?: MotionValue<string> | string
+}) {
+  const picks = useMemo(() => recipes.filter((r) => r.image).slice(0, 3), [recipes])
   const n = picks.length
   return (
-    <div className="cb-cover" style={{ background: book.color, color: book.fg }}>
-      {n === 0 ? (
-        <div className="cb-cover-empty">
-          <motion.span
-            key={book.icon ?? book.id}
-            initial={{ scale: 0.4, rotate: -25, opacity: 0 }}
-            animate={{ scale: 1, rotate: 0, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 18 }}
-            style={{ display: 'grid' }}
-          >
-            <BookIcon book={book} size={big ? 52 : 40} strokeWidth={1.7} />
-          </motion.span>
-        </div>
-      ) : (
-        <>
-          <div className={`cb-mosaic n${n}`}>
+    <div className="vol" style={tint(book.color)}>
+      <span className="vol-spine" />
+      <div className="vol-window">
+        {n > 0 ? (
+          <div className={`vol-strip n${n}`}>
             {picks.map((r) => (
-              <div key={r.id} className="cb-tile">
+              <div key={r.id} className="vol-thumb">
                 <RecipeImage image={r.image} color={r.imageColor} />
               </div>
             ))}
           </div>
-          <span className="cb-badge" style={{ background: book.color, color: book.fg }}>
-            <BookIcon book={book} size={16} strokeWidth={2.4} />
-          </span>
-        </>
+        ) : (
+          <div className="vol-window-empty">
+            <BookIcon book={book} size={30} strokeWidth={1.5} />
+          </div>
+        )}
+        <span className="vol-scan" />
+      </div>
+      <span className="vol-icon">
+        <BookIcon book={book} size={15} strokeWidth={2.4} />
+      </span>
+      <div className="vol-meta">
+        <span className="vol-no">{label}</span>
+        <b className="vol-name">{book.name}</b>
+        <span className="vol-count">{plural(recipes.length, 'recipe')}</span>
+      </div>
+      {sheen !== undefined && (
+        <motion.span className="vol-sheen" style={{ opacity: sheen, x: sheenX ?? '0%' }} />
       )}
     </div>
   )
 }
 
-interface CardProps {
-  book: Book
-  recipes: Recipe[]
-  index: number
-  onMenu?: () => void
-  ref?: Ref<HTMLDivElement>
+// ---------------------------------------------------------------------------
+// The shelf: a snapping coverflow. The centred volume is in focus; neighbours recede.
+// Scale/tilt/opacity follow the scroll position every frame (compositor-only transforms);
+// blur is discrete, set only on the two nearest neighbours each side when the focus changes.
+// ---------------------------------------------------------------------------
+
+interface ShelfProps {
+  books: Book[]
+  members: Record<string, Recipe[]>
+  labels: string[]
+  onMenu: (b: Book) => void
+  onNew: () => void
+  revealId: string | null
+  onFocus: (b: Book) => void
 }
 
-function BookCard({ book, recipes, index, onMenu, ref }: CardProps) {
+function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: ShelfProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [w, setW] = useState(132)
+  const step = w + 12
+  const { scrollX } = useScroll({ container: ref })
+  const [focus, setFocus] = useState(1)
+  const focusRef = useRef(1)
+  const [lifted, setLifted] = useState<string | null>(null)
+  const count = books.length + 1 // + the "new volume" slot
+
+  // Size volumes to the screen: about a third of the width.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setW(Math.round(Math.min(168, Math.max(118, el.clientWidth * 0.35))))
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Open on "All recipes", with Favourites to the left and your cookbooks to the right.
+  const started = useRef(false)
+  useLayoutEffect(() => {
+    if (started.current || !ref.current) return
+    started.current = true
+    ref.current.scrollLeft = step
+  }, [step])
+
+  useMotionValueEvent(scrollX, 'change', (v) => {
+    const i = Math.max(0, Math.min(count - 1, Math.round(v / step)))
+    if (i !== focusRef.current) {
+      focusRef.current = i
+      setFocus(i)
+      buzz('selection')
+    }
+  })
+
+  useEffect(() => {
+    const b = books[Math.min(focus, books.length - 1)]
+    if (b) onFocus(b)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, books])
+
+  // Glide to a volume that was just created.
+  useEffect(() => {
+    if (!revealId) return
+    const i = books.findIndex((b) => b.id === revealId)
+    if (i >= 0) setTimeout(() => ref.current?.scrollTo({ left: i * step, behavior: 'smooth' }), 120)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealId])
+
+  const goTo = (i: number) => ref.current?.scrollTo({ left: i * step, behavior: 'smooth' })
+
+  const open = (b: Book, i: number) => {
+    if (i !== focusRef.current) {
+      buzz('selection')
+      goTo(i)
+      return
+    }
+    buzz('light')
+    setLifted(b.id)
+    setTimeout(() => nav.push({ name: 'collection', id: b.id }), 170)
+    setTimeout(() => setLifted(null), 900)
+  }
+
+  return (
+    <div className="arc-stage" style={{ '--vol-w': `${w}px`, '--vol-h': `${Math.round(w * 1.42)}px` } as CSSProperties}>
+      <div className="arc-spot" aria-hidden />
+      <div className="arc-ledge" aria-hidden />
+      <div className="arc-shelf scroll-x" ref={ref}>
+        {books.map((b, i) => (
+          <Volume
+            key={b.id}
+            book={b}
+            recipes={members[b.id] ?? []}
+            label={labels[i]}
+            index={i}
+            step={step}
+            scrollX={scrollX}
+            depth={Math.abs(i - focus)}
+            lifted={lifted === b.id}
+            onOpen={() => open(b, i)}
+            onMenu={b.collection ? () => onMenu(b) : undefined}
+          />
+        ))}
+        <ShelfSlot
+          index={books.length}
+          step={step}
+          scrollX={scrollX}
+          depth={Math.abs(books.length - focus)}
+          onClick={() => {
+            if (focusRef.current !== books.length) {
+              buzz('selection')
+              goTo(books.length)
+            } else onNew()
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Per-item coverflow transforms from the shelf's scroll position. d = distance from centre in volumes. */
+function useShelfMotion(scrollX: MotionValue<number>, index: number, step: number) {
+  const d = useTransform(scrollX, (v) => (index * step - v) / step)
+  const scale = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.12)
+  const rotateY = useTransform(d, (x) => Math.max(-38, Math.min(38, -x * 24)))
+  const x = useTransform(d, (x) => -Math.max(-3, Math.min(3, x)) * step * 0.2)
+  const opacity = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.24)
+  const sheen = useTransform(d, (x) => Math.max(0, 1 - Math.abs(x) * 1.8))
+  const sheenX = useTransform(d, (x) => `${Math.max(-1, Math.min(1, x)) * 45}%`)
+  return { scale, rotateY, x, opacity, sheen, sheenX }
+}
+
+function Volume({ book, recipes, label, index, step, scrollX, depth, lifted, onOpen, onMenu }: {
+  book: Book
+  recipes: Recipe[]
+  label: string
+  index: number
+  step: number
+  scrollX: MotionValue<number>
+  depth: number
+  lifted: boolean
+  onOpen: () => void
+  onMenu?: () => void
+}) {
+  const m = useShelfMotion(scrollX, index, step)
   const press = useLongPress(() => onMenu?.())
   return (
     <motion.div
-      ref={ref}
-      layout
-      className="cb-card"
-      initial={{ opacity: 0, y: 18, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.2 } }}
-      transition={{ delay: Math.min(index, 12) * 0.04, type: 'spring', stiffness: 380, damping: 32, layout: { type: 'spring', stiffness: 500, damping: 40 } }}
+      className={`arc-vol dof${Math.min(depth, 3)}`}
+      style={{ scale: m.scale, rotateY: m.rotateY, x: m.x, opacity: m.opacity, transformPerspective: 800 }}
     >
       <motion.button
         type="button"
-        className="cb-hit"
-        whileTap={{ scale: 0.955 }}
-        transition={{ type: 'spring', stiffness: 600, damping: 30 }}
+        className="arc-vol-hit"
+        aria-label={`${book.name}, ${plural(recipes.length, 'recipe')}`}
+        initial={{ y: 40, opacity: 0 }}
+        animate={lifted ? { y: -26, scale: 1.06, opacity: 1 } : { y: 0, scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 30, delay: lifted ? 0 : Math.min(index, 6) * 0.05 }}
+        whileTap={{ scale: 0.96 }}
+        {...(onMenu ? press.handlers : {})}
+        onClick={() => {
+          if (press.consume()) return
+          onOpen()
+        }}
+      >
+        <VolumeFace book={book} recipes={recipes} label={label} sheen={m.sheen} sheenX={m.sheenX} />
+        <motion.span className="vol-lift" style={tint(book.color)} initial={false} animate={{ opacity: lifted ? 1 : 0 }} transition={{ duration: 0.2 }} />
+      </motion.button>
+    </motion.div>
+  )
+}
+
+function ShelfSlot({ index, step, scrollX, depth, onClick }: { index: number; step: number; scrollX: MotionValue<number>; depth: number; onClick: () => void }) {
+  const m = useShelfMotion(scrollX, index, step)
+  return (
+    <motion.div className={`arc-vol dof${Math.min(depth, 3)}`} style={{ scale: m.scale, rotateY: m.rotateY, x: m.x, opacity: m.opacity, transformPerspective: 800 }}>
+      <motion.button type="button" className="arc-vol-hit arc-slot" whileTap={{ scale: 0.95 }} onClick={onClick} aria-label="New cookbook">
+        <span className="arc-slot-plus">
+          <Plus size={24} strokeWidth={2.2} />
+        </span>
+        <span>New volume</span>
+      </motion.button>
+    </motion.div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Index: every cookbook as a compact glass tile, quick to scan, search and tap
+// ---------------------------------------------------------------------------
+
+function IndexTile({ book, count, label, index, onMenu }: { book: Book; count: number; label: string; index: number; onMenu?: () => void }) {
+  const press = useLongPress(() => onMenu?.())
+  return (
+    <motion.div
+      layout="position"
+      className="arc-tile"
+      style={tint(book.color)}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.16 } }}
+      transition={{ delay: Math.min(index, 14) * 0.025, type: 'spring', stiffness: 420, damping: 34 }}
+    >
+      <motion.button
+        type="button"
+        className="arc-tile-hit"
+        whileTap={{ scale: 0.96 }}
         {...(onMenu ? press.handlers : {})}
         onClick={() => {
           if (press.consume()) return
@@ -243,25 +436,28 @@ function BookCard({ book, recipes, index, onMenu, ref }: CardProps) {
           nav.push({ name: 'collection', id: book.id })
         }}
       >
-        <Cover book={book} recipes={recipes} />
-        <div className="cb-text">
-          <h3>{book.name}</h3>
-          <p className="faint">{plural(recipes.length, 'recipe')}</p>
-        </div>
+        <span className="arc-chip">
+          <BookIcon book={book} size={18} strokeWidth={2.2} />
+        </span>
+        <span className="arc-tile-text">
+          <b>{book.name}</b>
+          <span>
+            {plural(count, 'recipe')}
+            <i>{label}</i>
+          </span>
+        </span>
       </motion.button>
       {onMenu && (
         <button
           type="button"
-          className="cb-more"
+          className="arc-tile-more"
           aria-label={`Options for ${book.name}`}
           onClick={() => {
             buzz('light')
             onMenu()
           }}
         >
-          <span>
-            <MoreHorizontal size={18} strokeWidth={2.6} />
-          </span>
+          <MoreHorizontal size={18} strokeWidth={2.4} />
         </button>
       )}
     </motion.div>
@@ -269,7 +465,7 @@ function BookCard({ book, recipes, index, onMenu, ref }: CardProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Cookbooks tab
+// Cookbooks tab: The Archive
 // ---------------------------------------------------------------------------
 
 export function Cookbooks() {
@@ -281,32 +477,42 @@ export function Cookbooks() {
   const [menu, setMenu] = useState<Collection | null>(null)
   const [confirm, setConfirm] = useState<Collection | null>(null)
   const [arrange, setArrange] = useState(false)
+  const [reveal, setReveal] = useState<string | null>(null)
+  const [focused, setFocused] = useState<Book>(ALL)
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
 
   const scroller = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
   const [compact, setCompact] = useState(false)
   useMotionValueEvent(scrollY, 'change', (v) => setCompact(v > 56))
 
+  const books = useMemo(() => [FAVORITES, ALL, ...cols.map(bookOf)], [cols])
+  const labels = useMemo(() => books.map((b, i) => (b.smart ? 'Smart' : `Vol ${volNo(i - 1)}`)), [books])
+  const found = q ? books.filter((b) => b.name.toLowerCase().includes(q)) : books
   const editing = editor.id ? (cols.find((c) => c.id === editor.id) ?? null) : null
   const ideas = IDEAS.filter((i) => !cols.some((c) => c.name.toLowerCase() === i.name.toLowerCase())).slice(0, 6)
+  const focusedCount = members[focused.id]?.length ?? 0
 
   const openNew = () => {
     buzz('light')
     setEditor({ open: true, id: null })
   }
+  const menuFor = (b: Book) => b.collection && setMenu(b.collection)
 
   return (
     <div className="tab-scroll scroll-y cb" ref={scroller} data-tab-scroll="cookbooks">
+      <div className="arc-sky" aria-hidden />
       <div className={`cb-bar ${compact ? 'show' : ''}`}>
-        <span className="display">Cookbooks</span>
+        <span className="display">The Archive</span>
       </div>
 
       <header className="screen-pad cb-head">
         <div>
-          <p className="cb-kicker muted">Your collection</p>
-          <h1 className="display cb-title">Cookbooks</h1>
-          <p className="cb-sub faint">
-            {plural(cols.length, 'cookbook')} · {plural(total, 'recipe')}
+          <p className="cb-kicker">Your cookbooks</p>
+          <h1 className="display cb-title">The Archive</h1>
+          <p className="cb-sub">
+            {plural(cols.length, 'volume')} · {plural(total, 'recipe')}
           </p>
         </div>
         <motion.button type="button" className="btn cb-new" whileTap={{ scale: 0.92 }} onClick={openNew}>
@@ -314,13 +520,52 @@ export function Cookbooks() {
         </motion.button>
       </header>
 
-      <div className="cb-grid cb-pinned">
-        <BookCard book={FAVORITES} recipes={members.favorites} index={0} />
-        <BookCard book={ALL} recipes={members.all} index={1} />
+      <Shelf books={books} members={members} labels={labels} onMenu={menuFor} onNew={openNew} revealId={reveal} onFocus={setFocused} />
+
+      <div className="arc-caption">
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={focused.id}
+            className="arc-caption-text"
+            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+            transition={{ duration: 0.2 }}
+          >
+            <b>{focused.name}</b>
+            <span>{plural(focusedCount, 'recipe')}</span>
+          </motion.div>
+        </AnimatePresence>
+        <div className="arc-caption-actions">
+          {focused.collection && (
+            <button
+              type="button"
+              className="icon-btn arc-round"
+              aria-label={`Edit ${focused.name}`}
+              onClick={() => {
+                buzz('light')
+                setEditor({ open: true, id: focused.id })
+              }}
+            >
+              <Pencil size={17} strokeWidth={2.4} />
+            </button>
+          )}
+          <motion.button
+            type="button"
+            className="btn arc-open"
+            whileTap={{ scale: 0.94 }}
+            onClick={() => {
+              buzz('light')
+              nav.push({ name: 'collection', id: focused.id })
+            }}
+          >
+            Open <ArrowRight size={17} strokeWidth={2.6} />
+          </motion.button>
+        </div>
       </div>
 
-      <div className="section-title">
-        <h2>My cookbooks</h2>
+      <div className="section-title arc-index-title">
+        <h2>Index</h2>
         {cols.length > 1 && (
           <button
             type="button"
@@ -335,72 +580,97 @@ export function Cookbooks() {
         )}
       </div>
 
-      {cols.length === 0 ? (
-        <motion.div className="empty cb-empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="art">
-            <BookMarked size={38} />
+      <div className="screen-pad arc-find-wrap">
+        <label className="field arc-find">
+          <Search size={18} strokeWidth={2.4} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a cookbook" type="search" enterKeyHint="search" />
+          <AnimatePresence>
+            {query && (
+              <motion.button
+                type="button"
+                className="cb-clear"
+                aria-label="Clear search"
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0 }}
+                onClick={() => setQuery('')}
+              >
+                <X size={14} strokeWidth={3} />
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </label>
+      </div>
+
+      <div className="arc-index">
+        <AnimatePresence mode="popLayout" initial={true}>
+          {found.map((b, i) => (
+            <IndexTile key={b.id} book={b} count={members[b.id]?.length ?? 0} label={labels[books.indexOf(b)]} index={i} onMenu={b.collection ? () => menuFor(b) : undefined} />
+          ))}
+        </AnimatePresence>
+      </div>
+
+      {q && found.length === 0 && (
+        <div className="arc-nomatch">
+          <p className="muted">No cookbook called “{query.trim()}”.</p>
+          <motion.button
+            type="button"
+            className="btn btn-soft"
+            whileTap={{ scale: 0.95 }}
+            onClick={() => {
+              const color = COLLECTION_COLORS[cols.length % COLLECTION_COLORS.length]
+              const id = createCookbook(query.trim().slice(0, 40), color, 'BookOpen')
+              buzz('success')
+              setQuery('')
+              setReveal(id)
+              toast({ text: `Created “${query.trim()}”`, icon: 'check', action: { label: 'Add recipes', run: () => nav.push({ name: 'collection', id }) } })
+            }}
+          >
+            <Plus size={18} /> Create “{query.trim()}”
+          </motion.button>
+        </div>
+      )}
+
+      {cols.length === 0 && !q && (
+        <motion.div className="arc-empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+          <div className="arc-empty-art">
+            <BookMarked size={30} />
           </div>
-          <h3>Make your first cookbook</h3>
-          <p>Group recipes your way: weeknight dinners, baking, Mum’s classics.</p>
+          <h3 className="display">Start your archive</h3>
+          <p className="muted">Shelve recipes your way: weeknight dinners, baking, Mum’s classics. Tap one to create it.</p>
           <div className="cb-ideas">
             {ideas.map((i) => (
               <motion.button
                 key={i.name}
                 type="button"
-                className="chip"
+                className="chip arc-idea"
+                style={tint(i.color)}
                 whileTap={{ scale: 0.92 }}
                 onClick={() => {
-                  createCookbook(i.name, i.color, i.icon)
+                  const id = createCookbook(i.name, i.color, i.icon)
                   buzz('success')
+                  setReveal(id)
                 }}
               >
-                <span className="cb-idea-dot" style={{ background: i.color, color: inkOn(i.color) }}>
-                  <CollectionIcon name={i.icon} size={12} strokeWidth={2.6} />
-                </span>
+                <CollectionIcon name={i.icon} size={14} strokeWidth={2.4} />
                 {i.name}
               </motion.button>
             ))}
           </div>
-          <button type="button" className="btn btn-primary" onClick={openNew} style={{ marginTop: 8 }}>
-            <Plus size={18} /> New cookbook
-          </button>
         </motion.div>
-      ) : (
-        <div className="cb-grid">
-          <AnimatePresence mode="popLayout" initial={true}>
-            {cols.map((c, i) => (
-              <BookCard key={c.id} book={bookOf(c)} recipes={members[c.id] ?? []} index={i + 2} onMenu={() => setMenu(c)} />
-            ))}
-            <motion.button
-              key="__new"
-              layout
-              type="button"
-              className="cb-add"
-              onClick={openNew}
-              whileTap={{ scale: 0.95 }}
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: Math.min(cols.length + 2, 12) * 0.04, layout: { type: 'spring', stiffness: 500, damping: 40 } }}
-            >
-              <span className="cb-add-box">
-                <Plus size={26} strokeWidth={2.4} />
-              </span>
-              <span className="cb-add-label">New cookbook</span>
-            </motion.button>
-          </AnimatePresence>
-        </div>
       )}
 
       <Sheet
         open={!!menu}
         onClose={() => setMenu(null)}
+        className="cb-sheet"
         title={
           menu ? (
             <span className="cb-menu-title">
-              <span className="cb-menu-icon" style={{ background: menu.color, color: inkOn(menu.color) }}>
+              <span className="cb-menu-icon" style={tint(menu.color)}>
                 <CollectionIcon name={menu.icon} size={16} strokeWidth={2.4} />
               </span>
-              {menu.name}
+              <span className="cb-menu-name">{menu.name}</span>
             </span>
           ) : null
         }
@@ -440,7 +710,9 @@ export function Cookbooks() {
       <CookbookEditorSheet
         open={editor.open}
         collection={editing}
+        label={editing ? labels[books.findIndex((b) => b.id === editing.id)] : `Vol ${volNo(cols.length + 1)}`}
         onClose={() => setEditor((e) => ({ ...e, open: false }))}
+        onCreated={setReveal}
         onDelete={(c) => {
           setEditor((e) => ({ ...e, open: false }))
           setConfirm(c)
@@ -482,12 +754,15 @@ function MenuRow({ icon, label, onClick, danger }: { icon: ReactNode; label: str
 // ---------------------------------------------------------------------------
 
 function CookbookEditorSheet({
-  open, collection, onClose, onDelete,
+  open, collection, label, onClose, onDelete, onCreated,
 }: {
   open: boolean
   collection: Collection | null
+  /** catalogue label shown on the preview, e.g. "Vol 03" */
+  label: string
   onClose: () => void
   onDelete?: (c: Collection) => void
+  onCreated?: (id: string) => void
 }) {
   const collections = useData((s) => s.collections)
   const members = useMembers()
@@ -518,7 +793,7 @@ function CookbookEditorSheet({
   const trimmed = name.trim()
   const isNew = !collection
   const ideas = IDEAS.filter((i) => !Object.values(collections).some((c) => c.name.toLowerCase() === i.name.toLowerCase()))
-  const preview: Book = { id: collection?.id ?? '__new', name: trimmed || 'New cookbook', color, fg: inkOn(color), icon }
+  const preview: Book = { id: collection?.id ?? '__new', name: trimmed || 'New cookbook', color, icon }
   const recipes = collection ? (members[collection.id] ?? []) : []
 
   const save = () => {
@@ -530,6 +805,7 @@ function CookbookEditorSheet({
     } else {
       const id = createCookbook(trimmed, color, icon)
       buzz('success')
+      onCreated?.(id)
       toast({ text: `Created “${trimmed}”`, icon: 'check', action: { label: 'Add recipes', run: () => nav.push({ name: 'collection', id }) } })
     }
     onClose()
@@ -540,6 +816,7 @@ function CookbookEditorSheet({
       open={open}
       onClose={onClose}
       size="full"
+      className="cb-sheet"
       title={isNew ? 'New cookbook' : 'Edit cookbook'}
       action={
         <motion.button type="button" className="btn btn-primary cb-save" whileTap={{ scale: 0.94 }} disabled={!trimmed} onClick={save}>
@@ -548,13 +825,16 @@ function CookbookEditorSheet({
       }
     >
       <div className="cb-ed">
-        <div className="cb-ed-preview" aria-hidden>
-          <motion.div className="cb-ed-card" layout>
-            <Cover book={preview} recipes={recipes} big />
-            <div className="cb-text">
-              <h3 className={trimmed ? '' : 'faint'}>{preview.name}</h3>
-              <p className="faint">{plural(recipes.length, 'recipe')}</p>
-            </div>
+        <div className="cb-ed-preview arc-stage-mini" aria-hidden style={tint(color)}>
+          <motion.div
+            key={icon}
+            className="cb-ed-vol"
+            initial={{ y: -10, rotateY: -14, scale: 0.97 }}
+            animate={{ y: 0, rotateY: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+            style={{ transformPerspective: 800 }}
+          >
+            <VolumeFace book={preview} recipes={recipes} label={label} sheen={0.85} sheenX="10%" />
           </motion.div>
         </div>
 
@@ -687,7 +967,7 @@ function DeleteCookbookSheet({
       {collection && (
         <div className="cb-del">
           <div className="cb-del-book">
-            <span className="cb-menu-icon" style={{ background: collection.color, color: inkOn(collection.color) }}>
+            <span className="cb-menu-icon" style={tint(collection.color)}>
               <CollectionIcon name={collection.icon} size={18} strokeWidth={2.4} />
             </span>
             <b>{collection.name}</b>
@@ -763,7 +1043,7 @@ function ArrangeRow({ c, count }: { c: Collection; count: number }) {
       onDragEnd={() => buzz('light')}
       transition={{ type: 'spring', stiffness: 600, damping: 40 }}
     >
-      <span className="cb-menu-icon" style={{ background: c.color, color: inkOn(c.color) }}>
+      <span className="cb-menu-icon" style={tint(c.color)}>
         <CollectionIcon name={c.icon} size={18} strokeWidth={2.4} />
       </span>
       <span className="cb-rrow-text">
@@ -794,6 +1074,7 @@ export function CollectionScreen({ id }: { id: string }) {
   const last = useRef(col)
   if (col) last.current = col
   const c = col ?? last.current
+  const cols = useSortedCollections()
   const book = id === 'favorites' ? FAVORITES : id === 'all' ? ALL : c ? bookOf(c) : null
   if (!book) {
     return (
@@ -811,10 +1092,12 @@ export function CollectionScreen({ id }: { id: string }) {
       </div>
     )
   }
-  return <CollectionView book={book} />
+  const n = cols.findIndex((x) => x.id === id)
+  const label = book.smart ? 'Smart volume' : n >= 0 ? `Vol ${volNo(n + 1)}` : 'Cookbook'
+  return <CollectionView book={book} label={label} />
 }
 
-function CollectionView({ book }: { book: Book }) {
+function CollectionView({ book, label }: { book: Book; label: string }) {
   const members = useMembers()
   const recipes = members[book.id] ?? []
   const [query, setQuery] = useState('')
@@ -830,7 +1113,7 @@ function CollectionView({ book }: { book: Book }) {
   const barBg = useTransform(scrollY, [96, 150], [0, 1])
   const headY = useTransform(scrollY, [0, 200], [0, 70])
   const headFade = useTransform(scrollY, [0, 130], [1, 0])
-  const iconY = useTransform(scrollY, [0, 200], [0, 40])
+  const iconY = useTransform(scrollY, [0, 200], [0, 50])
 
   const isAll = book.id === 'all'
   const isFav = book.id === 'favorites'
@@ -845,17 +1128,8 @@ function CollectionView({ book }: { book: Book }) {
   return (
     <>
       <div className="cbs-scroll scroll-y" ref={scroller}>
-        <header className="cbs-band" style={{ background: book.color, color: book.fg }}>
-          <motion.div className="cbs-band-art" style={{ y: iconY }} aria-hidden>
-            <motion.span
-              initial={{ rotate: -40, scale: 0.5, opacity: 0 }}
-              animate={{ rotate: -14, scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 18, delay: 0.08 }}
-              style={{ display: 'grid' }}
-            >
-              <BookIcon book={book} size={168} strokeWidth={1.25} />
-            </motion.span>
-          </motion.div>
+        <header className="cbs-band" style={tint(book.color)}>
+          <span className="cbs-glow" aria-hidden />
           <motion.div className="cbs-band-text" style={{ y: headY, opacity: headFade }}>
             <motion.span
               className="cbs-kicker"
@@ -863,8 +1137,8 @@ function CollectionView({ book }: { book: Book }) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 400, damping: 32, delay: 0.05 }}
             >
-              <BookIcon book={book} size={14} strokeWidth={2.6} />
-              {isAll || isFav ? 'Smart cookbook' : 'Cookbook'}
+              <BookIcon book={book} size={13} strokeWidth={2.6} />
+              {label}
             </motion.span>
             <motion.h1
               className="display cbs-title"
@@ -882,6 +1156,16 @@ function CollectionView({ book }: { book: Book }) {
             >
               {plural(recipes.length, 'recipe')}
             </motion.p>
+          </motion.div>
+          <motion.div className="cbs-artifact" style={{ y: iconY }} aria-hidden>
+            <motion.div
+              initial={{ y: 60, rotateY: -50, opacity: 0 }}
+              animate={{ y: 0, rotateY: -18, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 200, damping: 20, delay: 0.06 }}
+              style={{ transformPerspective: 700 }}
+            >
+              <VolumeFace book={book} recipes={recipes} label={label} sheen={0.7} sheenX="-15%" />
+            </motion.div>
           </motion.div>
         </header>
 
@@ -971,8 +1255,8 @@ function CollectionView({ book }: { book: Book }) {
         </div>
       </div>
 
-      <div className="cbs-bar" style={{ color: book.fg }}>
-        <motion.div className="cbs-bar-bg" style={{ opacity: barBg, background: book.color }} />
+      <div className="cbs-bar" style={tint(book.color)}>
+        <motion.div className="cbs-bar-bg" style={{ opacity: barBg }} />
         <button type="button" className="icon-btn cbs-btn" aria-label="Back" onClick={() => nav.pop()}>
           <ArrowLeft size={22} strokeWidth={2.4} />
         </button>
@@ -1021,6 +1305,7 @@ function CollectionView({ book }: { book: Book }) {
           <CookbookEditorSheet
             open={sheet === 'edit'}
             collection={book.collection}
+            label={label}
             onClose={() => setSheet(null)}
             onDelete={(c) => {
               setSheet(null)
@@ -1062,7 +1347,7 @@ function AddRecipesSheet({ open, onClose, book }: { open: boolean; onClose: () =
   const has = (r: Recipe) => (isFav ? r.favorite : r.collectionIds.includes(book.id))
   const count = all.filter(has).length
   const check = book.color
-  const checkInk = book.fg
+  const checkInk = inkOn(book.color)
 
   const toggle = (r: Recipe) => {
     buzz('selection')
@@ -1075,7 +1360,7 @@ function AddRecipesSheet({ open, onClose, book }: { open: boolean; onClose: () =
     <Sheet open={open} onClose={onClose} size="full" title={isFav ? 'Choose favourites' : 'Add recipes'}>
       <div className="cbs-pick-head">
         <span className="cbs-pick-book">
-          <span className="cb-menu-icon sm" style={{ background: book.color, color: book.fg }}>
+          <span className="cb-menu-icon sm" style={tint(book.color)}>
             <BookIcon book={book} size={13} strokeWidth={2.6} />
           </span>
           {book.name}

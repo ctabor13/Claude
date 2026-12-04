@@ -1,51 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><defs><clipPath id="trounded-c"><rect x="0" y="0" width="108" height="108" rx="24.3"/></clipPath></defs>
      <g clip-path="url(#trounded-c)">
   <defs>
-    <radialGradient id="trounded-g" cx=".5" cy=".28" r=".85">
-      <stop offset="0" stop-color="#ff6f4b"/>
-      <stop offset=".55" stop-color="#ef5130"/>
-      <stop offset="1" stop-color="#d63d1c"/>
+    <radialGradient id="trounded-g" cx=".5" cy=".34" r=".8">
+      <stop offset="0" stop-color="#3b2596"/>
+      <stop offset=".55" stop-color="#21145a"/>
+      <stop offset="1" stop-color="#110b2c"/>
     </radialGradient>
   </defs>
   <rect width="108" height="108" fill="url(#trounded-g)"/><g transform="translate(15 14) scale(0.78)">
   <defs>
-    <linearGradient id="trounded-bowl" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff8ef"/>
-      <stop offset="1" stop-color="#f4dfcb"/>
+    <linearGradient id="trounded-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9b8ff"/>
+      <stop offset=".45" stop-color="#9d7fff"/>
+      <stop offset="1" stop-color="#5b37e2"/>
     </linearGradient>
-    <radialGradient id="trounded-yolk" cx=".38" cy=".34" r=".75">
-      <stop offset="0" stop-color="#ffd25e"/>
-      <stop offset=".55" stop-color="#ffb81f"/>
-      <stop offset="1" stop-color="#f39a0b"/>
+    <linearGradient id="trounded-holo" x1="0" y1="0" x2="1" y2=".35">
+      <stop offset="0" stop-color="#9d7fff" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#7fd6ff" stop-opacity=".55"/>
+      <stop offset=".6" stop-color="#ff9ad6" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#f2c879" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="trounded-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9ccff"/>
+      <stop offset=".35" stop-color="#bdf0ff"/>
+      <stop offset=".65" stop-color="#ffd0ec"/>
+      <stop offset="1" stop-color="#ffe9b8"/>
+    </linearGradient>
+    <radialGradient id="trounded-in" cx=".5" cy=".2" r=".9">
+      <stop offset="0" stop-color="#2a1872"/>
+      <stop offset="1" stop-color="#140a3a"/>
     </radialGradient>
-    <linearGradient id="trounded-leaf" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#1f4d36"/>
-      <stop offset="1" stop-color="#2f7150"/>
-    </linearGradient>
-    <linearGradient id="trounded-leaf2" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#2a6145"/>
-      <stop offset="1" stop-color="#3d8a60"/>
-    </linearGradient>
+    <radialGradient id="trounded-spark" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff1cc"/>
+      <stop offset=".5" stop-color="#f2c879"/>
+      <stop offset="1" stop-color="#d9a443"/>
+    </radialGradient>
+    <radialGradient id="trounded-glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#a68bff" stop-opacity=".75"/>
+      <stop offset=".55" stop-color="#7a58ff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#7a58ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="trounded-sglow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#f2c879" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#f2c879" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="trounded-bc"><path d="M13 55 C13 77 31 88 50 88 C69 88 87 77 87 55 Z"/></clipPath>
   </defs>
-  <ellipse cx="50" cy="91.5" rx="27" ry="3.2" fill="#5a1606" opacity=".22"/>
-  
-  <g transform="translate(31 50) rotate(-38)">
-    <path d="M0 0 C-9 -6.4799999999999995 -9 -19.71 0 -27 C9 -19.71 9 -6.4799999999999995 0 0 Z" fill="url(#trounded-leaf2)"/>
-    <path d="M0 -3 V-21" stroke="#fff" stroke-opacity=".28" stroke-width="1.7" stroke-linecap="round"/>
+  <ellipse cx="50" cy="66" rx="48" ry="34" fill="url(#trounded-glow)"/>
+  <circle cx="50" cy="29" r="17" fill="url(#trounded-sglow)"/>
+  <path d="M13 55 C13 77 31 88 50 88 C69 88 87 77 87 55 Z" fill="url(#trounded-body)"/>
+  <g clip-path="url(#trounded-bc)">
+    <rect x="0" y="50" width="100" height="40" fill="url(#trounded-holo)"/>
+    <path d="M19 61 C22 74 32 82.5 45 84.5" stroke="#fff" stroke-opacity=".7" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+    <ellipse cx="50" cy="90" rx="30" ry="6" fill="#2a0f8a" opacity=".35"/>
   </g>
-  
-  <g transform="translate(60 50) rotate(30)">
-    <path d="M0 0 C-12.5 -9.36 -12.5 -28.47 0 -39 C12.5 -28.47 12.5 -9.36 0 0 Z" fill="url(#trounded-leaf)"/>
-    <path d="M0 -3 V-33" stroke="#fff" stroke-opacity=".28" stroke-width="1.7" stroke-linecap="round"/>
-  </g>
-  <g transform="translate(45 41) rotate(-10)">
-    <ellipse rx="15" ry="12.5" fill="#fffaf2"/>
-    <ellipse rx="15" ry="12.5" fill="none" stroke="#e5c6a8" stroke-width="1.3"/>
-    <circle cx="0.5" cy="0.5" r="7.8" fill="url(#trounded-yolk)"/>
-    <circle cx="-2" cy="-2.2" r="2" fill="#fff" opacity=".7"/>
-  </g>
-  <rect x="37" y="84" width="26" height="6.5" rx="3" fill="#f4dfcb"/>
-  <path d="M13 53 H87 C87 73.5 70.5 87 50 87 C29.5 87 13 73.5 13 53 Z" fill="url(#trounded-bowl)"/>
-  <path d="M20 60 C24 72 34 79.5 46 81" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round" fill="none"/>
-  <rect x="8" y="46.5" width="84" height="10" rx="5" fill="#ffffff"/>
-  <rect x="11" y="55.5" width="78" height="2.2" rx="1.1" fill="#c9a88a" opacity=".35"/></g></g></svg>
+  <ellipse cx="50" cy="55" rx="36" ry="7.5" fill="url(#trounded-in)"/>
+  <path d="M50 10 C51.47 24.8 54.2 27.53 69 29 C54.2 30.47 51.47 33.2 50 48 C48.53 33.2 45.8 30.47 31 29 C45.8 27.53 48.53 24.8 50 10 Z" fill="url(#trounded-spark)"/>
+  <path d="M71 12 C71.595 17.3 72.7 18.405 78 19 C72.7 19.595 71.595 20.7 71 26 C70.405 20.7 69.3 19.595 64 19 C69.3 18.405 70.405 17.3 71 12 Z" fill="#fff1cc" opacity=".9"/>
+  <ellipse cx="50" cy="56.5" rx="22" ry="3.2" fill="#f2c879" opacity=".28"/>
+  <ellipse cx="50" cy="55" rx="37" ry="8.5" fill="none" stroke="url(#trounded-rim)" stroke-width="3"/></g></g></svg>

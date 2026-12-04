@@ -1,30 +1,60 @@
-/* Cook mode always runs dark, whatever the app theme: a local palette on .cook-theme
-   (also applied to the ingredients sheet, which portals outside the screen). */
+/* Cook mode is always dark. In the dark theme (the default) it simply uses the app's tokens; in the light
+   theme the dark palette from styles/tokens.css is mirrored here so the screen stays a violet-black kitchen
+   display. The ingredients sheet portals outside the screen, so it carries .cook-theme too.
+   Colour roles: violet (--accent) = progress + step numbers, gold (--gold) = timers. */
 .cook-theme {
   color-scheme: dark;
-  --paprika: #ff6a48;
-  --paprika-deep: #ff8a6e;
-  --paprika-soft: #3a1d15;
-  --basil: #86d0a4;
-  --basil-soft: #15281d;
-  --saffron: #ffc443;
-  --bg: #0d0b09;
-  --surface: #1a1714;
-  --surface-2: #25211d;
-  --surface-3: #352f29;
-  --scrim: rgba(0, 0, 0, 0.62);
-  --ink: #fbf6f0;
-  --ink-2: #c4b9ad;
-  --ink-3: #887d72;
-  --line: rgba(251, 246, 240, 0.1);
-  --on-accent: #1b0d08;
-  --accent: var(--paprika);
-  --accent-ink: var(--paprika-deep);
-  --accent-soft: var(--paprika-soft);
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.45);
-  --shadow-3: 0 18px 50px rgba(0, 0, 0, 0.6);
   color: var(--ink);
+  /* derived roles, resolved against whichever palette applies */
+  --cook-glow: var(--violet-glow, color-mix(in srgb, var(--accent) 55%, white));
+  --cook-glass: var(--glass, color-mix(in srgb, var(--surface-2) 82%, transparent));
+  --cook-hair: var(--glass-border, var(--line));
+  --cook-gold: var(--gold, var(--saffron));
+  --cook-gold-text: var(--gold-ink, var(--saffron));
+  --cook-gold-dark: color-mix(in srgb, var(--cook-gold) 14%, #0b0a12);
+}
+/* keep in sync with the dark block of styles/tokens.css */
+:root[data-theme='light'] .cook-theme {
+  --violet: #9d7fff;
+  --violet-deep: #6a46f0;
+  --violet-glow: #c4b2ff;
+  --paprika: #9d7fff;
+  --paprika-deep: #bda9ff;
+  --paprika-soft: rgba(157, 127, 255, 0.16);
+  --gold: #f2c879;
+  --gold-ink: #f5d494;
+  --gold-soft: rgba(242, 200, 121, 0.13);
+  --saffron: #f2c879;
+  --basil: #7ddcbf;
+  --basil-soft: rgba(125, 220, 191, 0.14);
+  --bg: #0b0a12;
+  --surface: #15131f;
+  --surface-2: #1d1a2b;
+  --surface-3: #2b2742;
+  --scrim: rgba(4, 3, 10, 0.62);
+  --ink: #ece8f6;
+  --ink-2: #b3adc9;
+  --ink-3: #8a84a4;
+  --line: rgba(200, 186, 255, 0.1);
+  --on-accent: #140b30;
+  --accent: #9d7fff;
+  --accent-ink: #bda9ff;
+  --accent-soft: rgba(157, 127, 255, 0.16);
+  --accent-fill: linear-gradient(180deg, #b39cff 0%, #9572ff 55%, #8562fb 100%);
+  --glass: rgba(30, 26, 50, 0.56);
+  --glass-strong: rgba(19, 17, 32, 0.84);
+  --glass-border: rgba(196, 178, 255, 0.13);
+  --glass-highlight: rgba(255, 255, 255, 0.11);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 55%, rgba(255, 255, 255, 0));
+  --glow: 0 0 26px -6px rgba(157, 127, 255, 0.6);
+  --holo-conic: conic-gradient(from 210deg, #a78bff, #7fd6ff, #ff9ad6, #f2c879, #a78bff);
+  --atmosphere:
+    radial-gradient(140% 52% at 50% -10%, rgba(118, 84, 255, 0.26), rgba(118, 84, 255, 0.07) 46%, transparent 72%),
+    radial-gradient(70% 38% at 108% 34%, rgba(110, 200, 255, 0.055), transparent 70%),
+    radial-gradient(80% 40% at -12% 88%, rgba(255, 140, 210, 0.045), transparent 70%);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.22);
+  --shadow-2: 0 10px 28px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-3: 0 26px 64px rgba(0, 0, 0, 0.62), 0 8px 22px rgba(0, 0, 0, 0.36);
 }
 
 .cook {
@@ -34,7 +64,7 @@
   flex-direction: column;
   overflow: hidden;
   overflow: clip;
-  background: var(--bg);
+  background: var(--atmosphere, radial-gradient(130% 50% at 50% -14%, var(--accent-soft), transparent 64%)), var(--bg);
 }
 .cook-faint {
   color: var(--ink-3);
@@ -72,7 +102,8 @@
   height: 42px;
   padding: 0 15px 0 13px;
   border-radius: var(--r-pill);
-  background: var(--surface-2);
+  background: var(--cook-glass);
+  box-shadow: inset 0 0 0 1px var(--cook-hair);
   color: var(--ink);
   font-size: 14px;
   font-weight: 750;
@@ -83,14 +114,14 @@
   opacity: 0.4;
 }
 .cook-ing-btn svg {
-  color: var(--paprika);
+  color: var(--cook-glow);
 }
 .cook-ing-count {
   margin-left: 1px;
   padding: 1px 7px;
   border-radius: var(--r-pill);
-  background: var(--basil-soft);
-  color: var(--basil);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--cook-glow);
   font-size: 12px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -114,19 +145,26 @@
   display: block;
   height: 5px;
   border-radius: 3px;
-  background: rgba(251, 246, 240, 0.13);
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
   overflow: hidden;
 }
 .cook-seg-fill {
   position: absolute;
   inset: 0;
   display: block;
-  background: var(--paprika);
+  background: var(--accent);
   transform-origin: 0 50%;
   border-radius: inherit;
 }
 .cook-seg.cur .cook-seg-fill {
-  background: linear-gradient(90deg, var(--paprika) 0%, var(--paprika) 35%, #ffc2ae 50%, var(--paprika) 65%, var(--paprika) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--accent) 35%,
+    var(--cook-glow) 50%,
+    var(--accent) 65%,
+    var(--accent) 100%
+  );
   background-size: 300% 100%;
   animation: cook-shimmer 1.8s linear infinite;
 }
@@ -139,7 +177,7 @@
   }
 }
 
-/* Timer pills */
+/* Timer pills (gold) */
 .cook-timers-wrap {
   overflow: hidden;
 }
@@ -159,8 +197,10 @@
   min-width: 278px;
   padding: 0 9px;
   border-radius: var(--r-pill);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--cook-gold) 9%, transparent), transparent 60%),
+    var(--cook-glass);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cook-gold) 26%, transparent);
   flex: none;
   scroll-snap-align: start;
 }
@@ -177,10 +217,10 @@
   text-align: left;
 }
 .cook-timer-main .tring {
-  color: var(--paprika);
+  color: var(--cook-gold);
 }
 .cook-timer-main .tring-in {
-  color: var(--ink);
+  color: var(--cook-gold);
 }
 .cook-timer-text {
   display: grid;
@@ -192,6 +232,7 @@
   line-height: 1.05;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  color: var(--cook-gold-text);
 }
 .cook-timer-text small {
   font-size: 12.5px;
@@ -201,10 +242,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cook-timer.paused .cook-timer-text b {
-  color: var(--ink-3);
-}
-.cook-timer.paused .tring {
+.cook-timer.paused .cook-timer-text b,
+.cook-timer.paused .tring,
+.cook-timer.paused .tring-in {
   color: var(--ink-3);
 }
 .cook-timer-btn {
@@ -214,7 +254,7 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: var(--surface-3);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
   color: var(--ink);
   font-size: 16px;
   font-weight: 800;
@@ -228,23 +268,24 @@
   margin-top: 1px;
 }
 .cook-timer.done {
-  background: var(--paprika);
-  color: var(--on-accent);
+  background: var(--cook-gold);
+  color: var(--cook-gold-dark);
   box-shadow: none;
   animation: cook-pulse 1.25s var(--ease-out) infinite;
 }
+.cook-timer.done .cook-timer-text b,
 .cook-timer.done .tring,
 .cook-timer.done .tring-in,
 .cook-timer.done .cook-timer-text small,
 .cook-timer.done .cook-timer-btn.plus small {
-  color: var(--on-accent);
+  color: var(--cook-gold-dark);
 }
 .cook-timer.done .tring-track {
   opacity: 0.25;
 }
 .cook-timer.done .cook-timer-btn {
-  background: rgba(27, 13, 8, 0.16);
-  color: var(--on-accent);
+  background: color-mix(in srgb, var(--cook-gold-dark) 14%, transparent);
+  color: var(--cook-gold-dark);
 }
 .cook-timer.done .tring-in svg {
   animation: cook-ring 0.9s ease-in-out infinite;
@@ -252,13 +293,13 @@
 }
 @keyframes cook-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(255, 106, 72, 0.55);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--cook-gold) 60%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 14px rgba(255, 106, 72, 0);
+    box-shadow: 0 0 0 14px color-mix(in srgb, var(--cook-gold) 0%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(255, 106, 72, 0);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--cook-gold) 0%, transparent);
   }
 }
 @keyframes cook-ring {
@@ -314,10 +355,15 @@
 .cook-num {
   font-size: 88px;
   line-height: 0.95;
-  font-weight: 560;
+  font-weight: 640;
   letter-spacing: -0.045em;
-  color: var(--paprika);
   font-variant-numeric: lining-nums;
+  color: var(--accent);
+  background: linear-gradient(172deg, var(--cook-glow) 12%, var(--accent) 72%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  padding-right: 0.04em;
 }
 .cook-of {
   font-size: 15px;
@@ -329,8 +375,8 @@
   margin-top: 10px;
   padding: 4px 11px;
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--saffron) 14%, transparent);
-  color: var(--saffron);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--cook-glow);
   font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -352,9 +398,9 @@
   padding: 4px 14px 4px 11px;
   font-size: 0.88em;
   line-height: 1.3;
-  background: color-mix(in srgb, var(--basil) 17%, transparent);
-  color: var(--basil);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--basil) 42%, transparent);
+  background: color-mix(in srgb, var(--cook-gold) 14%, transparent);
+  color: var(--cook-gold-text);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cook-gold) 40%, transparent);
 }
 .cook .timer-chip::before {
   content: '';
@@ -370,8 +416,8 @@
   margin-top: 30px;
   padding: 14px 18px 6px;
   border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--cook-glass);
+  box-shadow: inset 0 0 0 1px var(--cook-hair);
 }
 .cook-uses h3,
 .cook-sheet-group h3 {
@@ -420,18 +466,18 @@
   display: flex;
   align-items: center;
   pointer-events: none;
-  color: var(--paprika);
+  color: var(--cook-glow);
 }
 .cook-flash.next {
   right: 0;
   justify-content: flex-end;
   padding-right: 10px;
-  background: linear-gradient(to left, rgba(255, 106, 72, 0.16), rgba(255, 106, 72, 0));
+  background: linear-gradient(to left, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
 }
 .cook-flash.prev {
   left: 0;
   padding-left: 10px;
-  background: linear-gradient(to right, rgba(255, 106, 72, 0.16), rgba(255, 106, 72, 0));
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
 }
 
 /* Bottom controls */
@@ -444,7 +490,7 @@
   display: flex;
   gap: 12px;
   padding: 26px var(--pad) calc(var(--safe-bottom) + 16px);
-  background: linear-gradient(to top, var(--bg) 58%, rgba(13, 11, 9, 0));
+  background: linear-gradient(to top, var(--bg) 58%, color-mix(in srgb, var(--bg) 0%, transparent));
   pointer-events: none;
 }
 .cook-bottom > * {
@@ -456,7 +502,8 @@
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: var(--surface-2);
+  background: var(--cook-glass);
+  box-shadow: inset 0 0 0 1px var(--cook-hair);
   color: var(--ink);
   flex: none;
   transition: opacity var(--t-fast);
@@ -508,9 +555,35 @@
   width: 108px;
   height: 108px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 26%, #ff9c82, var(--paprika) 58%, #d9431f);
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 32% 26%,
+    var(--cook-glow),
+    var(--accent) 58%,
+    color-mix(in srgb, var(--accent) 62%, black)
+  );
   color: #fff;
-  box-shadow: 0 16px 44px rgba(255, 106, 72, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 16px 44px color-mix(in srgb, var(--accent) 45%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+/* holographic sheen: reserved for the celebration */
+.cook-finale-badge::before {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  background: var(--holo-conic, conic-gradient(from 210deg, #a78bff, #7fd6ff, #ff9ad6, #f2c879, #a78bff));
+  opacity: 0.6;
+  mix-blend-mode: soft-light;
+  animation: cook-holo 6s linear infinite;
+}
+.cook-finale-badge svg {
+  position: relative;
+}
+@keyframes cook-holo {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .cook-confetti {
   position: absolute;
@@ -519,6 +592,7 @@
   width: 0;
   height: 0;
   pointer-events: none;
+  z-index: 2;
 }
 .cook-confetti i {
   position: absolute;
@@ -566,7 +640,8 @@
 }
 .cook-finale-back {
   min-height: 54px;
-  background: var(--surface-2);
+  background: var(--cook-glass);
+  box-shadow: inset 0 0 0 1px var(--cook-hair);
   color: var(--ink);
 }
 
@@ -577,7 +652,7 @@
 .cook-sheet-reset {
   min-height: 40px;
   padding: 0 12px;
-  color: var(--paprika);
+  color: var(--cook-glow);
 }
 .cook-sheet-sub {
   font-size: 14px;
@@ -590,7 +665,7 @@
   align-items: center;
   gap: 8px;
   overflow: hidden;
-  color: var(--basil);
+  color: var(--cook-glow);
   font-size: 14.5px;
   font-weight: 750;
 }
@@ -631,11 +706,11 @@
   height: 26px;
   border-radius: 8px;
   box-shadow: inset 0 0 0 2px var(--surface-3);
-  color: #0d1a12;
+  color: var(--on-accent);
   transition: background var(--t-fast), box-shadow var(--t-fast);
 }
 .cook-ing.on .cook-check {
-  background: var(--basil);
+  background: var(--accent);
   box-shadow: none;
 }
 .cook-ing-amt {
@@ -663,6 +738,10 @@
   align-content: center;
   padding-bottom: calc(var(--safe-bottom) + 60px);
 }
+.cook-empty .art {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--cook-glow);
+}
 .cook-empty p {
   max-width: 32ch;
   margin-bottom: 10px;
@@ -684,7 +763,8 @@
 @media (prefers-reduced-motion: reduce) {
   .cook-seg.cur .cook-seg-fill,
   .cook-timer.done,
-  .cook-timer.done .tring-in svg {
+  .cook-timer.done .tring-in svg,
+  .cook-finale-badge::before {
     animation: none;
   }
 }

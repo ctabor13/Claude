@@ -213,6 +213,43 @@ export function setPhrasePlural(phrase: string, plural: boolean): string {
 }
 
 // ---------------------------------------------------------------------------
+// Name / note split
+// ---------------------------------------------------------------------------
+
+/** Adjectives that can be followed by a comma inside a name: "boneless, skinless chicken". */
+const LEADING_DESCRIPTORS = new Set([
+  'boneless', 'skinless', 'bone-in', 'skin-on', 'large', 'small', 'medium', 'big', 'extra-large', 'jumbo', 'fresh',
+  'ripe', 'firm', 'soft', 'cold', 'warm', 'unsalted', 'salted', 'organic', 'peeled', 'cooked', 'uncooked', 'raw',
+  'thick', 'thin', 'thick-cut', 'lean', 'fatty', 'whole', 'dry', 'dried', 'sweet', 'hot', 'mild', 'young', 'mature',
+  'aged', 'seedless', 'pitted', 'unpeeled', 'frozen', 'thawed', 'day-old', 'stale', 'good', 'quality', 'good-quality',
+  'free-range', 'pasture-raised', 'grass-fed', 'wild', 'wild-caught', 'low-sodium', 'reduced-sodium', 'full-fat',
+  'low-fat', 'fat-free', 'plain', 'unsweetened', 'sweetened', 'smoked', 'toasted', 'roasted', 'heaping', 'packed',
+])
+
+/**
+ * Split "name, note" at the first top-level comma, semicolon or spaced dash,
+ * skipping commas that only separate leading adjectives ("boneless, skinless
+ * chicken breasts, cut into strips" -> ["boneless, skinless chicken breasts", "cut into strips"]).
+ */
+export function splitAtNote(s: string): [string, string | null] {
+  let depth = 0
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (c === '(' || c === '[') depth++
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1)
+    else if (depth === 0) {
+      const isDash = (c === '-' || c === '–' || c === '—') && s[i - 1] === ' ' && s[i + 1] === ' '
+      if (c === ',' || c === ';' || isDash) {
+        const before = s.slice(0, i).trim().toLowerCase().split(/[\s,]+/).filter(Boolean)
+        if (c === ',' && before.length && before.every((w) => LEADING_DESCRIPTORS.has(w))) continue
+        return [s.slice(0, i), s.slice(i + 1)]
+      }
+    }
+  }
+  return [s, null]
+}
+
+// ---------------------------------------------------------------------------
 // Number words
 // ---------------------------------------------------------------------------
 

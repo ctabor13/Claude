@@ -95,6 +95,7 @@ export function Plan() {
   /* ---------- scrolling: sticky strip + active day ---------- */
   const scroller = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
+  const headRef = useRef<HTMLElement>(null)
   const dayEls = useRef(new Map<string, HTMLElement>())
   const lockActive = useRef(0)
   const [stuck, setStuck] = useState(false)
@@ -137,26 +138,33 @@ export function Plan() {
   const x = useMotionValue(0)
   const fade = useTransform(x, [-220, 0, 220], [0.2, 1, 0.2])
   const paging = useRef(false)
+  const queued = useRef(0)
   const stripDragged = useRef(false)
 
   const changeWeek = useCallback(
     async (d: 1 | -1, to?: number, after?: () => void) => {
-      if (paging.current) return
+      if (paging.current) {
+        // taps that land mid-slide are folded into this slide
+        if (to === undefined) queued.current += d
+        return
+      }
       paging.current = true
+      queued.current = 0
       buzz('selection')
       const W = Math.min(scroller.current?.offsetWidth ?? 390, 560) * 0.55
       setDir(d)
       await animate(x, -d * W, { type: 'tween', duration: 0.13, ease: [0.4, 0, 1, 1] })
+      const steps = to === undefined ? d + queued.current : 0
+      queued.current = 0
       flushSync(() => {
-        setOffset((o) => (to ?? o + d))
+        setOffset((o) => (to ?? o + steps))
         setActive(null)
       })
       // keep the strip pinned, start the new week from its first day
       const sc = scroller.current
-      const st = stripRef.current
-      if (sc && st) {
-        const stripTop = st.offsetTop + parseFloat(getComputedStyle(st).marginTop || '0')
-        if (sc.scrollTop > stripTop) sc.scrollTop = stripTop
+      if (sc) {
+        const pin = stripPinTop(headRef.current, stripRef.current)
+        if (sc.scrollTop > pin) sc.scrollTop = pin
       }
       after?.()
       x.set(d * W)
@@ -210,7 +218,16 @@ export function Plan() {
     }, 260)
   }
 
-  const shopWeek = () => {
+  const shopWeek = (again = false) => {
+    if (shopped && !again) {
+      buzz('light')
+      toast({
+        text: "This week's meals are on your list",
+        icon: 'cart',
+        action: { label: 'Add again', run: () => shopWeek(true) },
+      })
+      return
+    }
     const n = useData.getState().addPlanToGroceries(shop.from, last)
     if (!n) {
       toast({ text: 'Those recipes have no ingredients yet', icon: 'info' })
@@ -234,7 +251,7 @@ export function Plan() {
 
   return (
     <div className="tab-scroll scroll-y plan" ref={scroller} data-tab-scroll="plan">
-      <header className="screen-pad plan-head">
+      <header className="screen-pad plan-head" ref={headRef}>
         <div className="plan-title-row">
           <div className="plan-titles">
             <AnimatePresence mode="popLayout" initial={false} custom={dir}>
@@ -346,9 +363,9 @@ export function Plan() {
           if (p.ok && p.axis === 'x') swipeEnd(info)
         }}
       >
-        <AnimatePresence initial={false} mode="popLayout">
+        <AnimatePresence initial={false} mode="wait">
           {shop.meals > 0 ? (
-            <ShopCard key="shop" meals={shop.meals} ingredients={shop.ingredients} thumbs={shop.thumbs} done={shopped} onShop={shopWeek} />
+            <ShopCard key="shop" meals={shop.meals} ingredients={shop.ingredients} thumbs={shop.thumbs} done={shopped} onShop={() => shopWeek()} />
           ) : weekCount === 0 ? (
             <motion.div
               key="empty"
@@ -420,8 +437,14 @@ export function Plan() {
 }
 
 function stripBottomFor(st: HTMLElement | null) {
-  // Height the strip will cover once it's pinned to the top.
-  return st ? st.offsetHeight + parseFloat(getComputedStyle(st).marginTop || '0') : 0
+  // Height the strip covers once it's pinned to the top.
+  return st ? st.offsetHeight : 0
+}
+
+/** Scroll offset at which the strip becomes pinned (its natural top). */
+function stripPinTop(head: HTMLElement | null, st: HTMLElement | null) {
+  if (!head || !st) return 0
+  return head.offsetTop + head.offsetHeight + parseFloat(getComputedStyle(st).marginTop || '0')
 }
 
 const titleVariants = {
@@ -462,7 +485,7 @@ function ShopCard({
         <span className="plan-shop-text">
           <span className="display plan-shop-title">Shop for this week</span>
           <span className="plan-shop-sub">
-            {plural(meals, 'meal')} planned · {plural(ingredients, 'ingredient')}
+            <span className="nowrap">{plural(meals, 'meal')} planned</span> · <span className="nowrap">{plural(ingredients, 'ingredient')}</span>
           </span>
         </span>
         <span className="plan-shop-btn">
@@ -505,24 +528,32 @@ function DaySection({
   setEl: (el: HTMLElement | null) => void
 }) {
   const rel = relativeDay(dayKey)
+  // Days already gone with nothing planned shrink to a single quiet line.
+  const compact = past && entries.length === 0
   return (
-    <section className={`plan-day ${isToday ? 'today' : ''} ${past ? 'past' : ''}`} ref={setEl} aria-label={fmtWeekdayLong(date)}>
-      <div className="plan-day-head">
-        <div className="plan-day-name">
+    <section
+      className={`plan-dayblock ${isToday ? 'today' : ''} ${past ? 'past' : ''} ${compact ? 'compact' : ''}`}
+      ref={setEl}
+      aria-label={fmtWeekdayLong(date)}
+    >
+      <div className="plan-dayblock-head">
+        <div className="plan-dayblock-name">
           <h2 className="display">{rel ?? fmtWeekdayLong(date)}</h2>
           <span>
             {rel ? `${fmtWeekdayLong(date)}, ` : ''}
             {fmtMonthDay(date)}
+            {compact ? ' · nothing planned' : ''}
           </span>
         </div>
         <motion.button
           type="button"
-          className="plan-add"
+          className={`plan-add ${compact ? 'icon' : ''}`}
           whileTap={{ scale: 0.9 }}
           aria-label={`Add a meal on ${fmtWeekdayLong(date)}`}
           onClick={() => onAdd(dayKey)}
         >
-          <Plus size={16} strokeWidth={2.8} /> Add
+          <Plus size={16} strokeWidth={2.8} />
+          {!compact && ' Add'}
         </motion.button>
       </div>
       <div className="plan-meals">
@@ -530,7 +561,7 @@ function DaySection({
           {entries.map((e) => (
             <MealRow key={e.id} entry={e} recipe={e.recipeId ? recipes[e.recipeId] : undefined} fresh={fresh === e.id} />
           ))}
-          {entries.length === 0 && (
+          {entries.length === 0 && !past && (
             <motion.div
               key="none"
               className="plan-meal-wrap"
@@ -541,11 +572,7 @@ function DaySection({
             >
               <div className="plan-meal-pad">
                 <button type="button" className="plan-none" onClick={() => onAdd(dayKey)}>
-                  {past ? 'Nothing planned' : (
-                    <>
-                      <Plus size={16} strokeWidth={2.6} /> Plan a meal
-                    </>
-                  )}
+                  <Plus size={16} strokeWidth={2.6} /> Plan a meal
                 </button>
               </div>
             </motion.div>

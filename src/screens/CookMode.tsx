@@ -19,7 +19,8 @@ import { keepAwake, setStatusBar } from '../lib/platform'
 import { buzz } from '../lib/haptics'
 import './CookMode.css'
 
-const COOK_BG = '#0d0b09'
+/** Status-bar colour while cook mode is open (matches the violet-black ground). */
+const COOK_BG = '#0b0a12'
 const pageSpring = { type: 'spring', stiffness: 380, damping: 40, mass: 0.85 } as const
 const pop = { type: 'spring', stiffness: 520, damping: 34 } as const
 
@@ -52,8 +53,8 @@ function useCookChrome() {
     setStatusBar('dark', COOK_BG)
     return () => {
       const root = document.documentElement
-      const dark = root.dataset.theme === 'dark'
-      const bg = getComputedStyle(root).getPropertyValue('--bg').trim() || (dark ? '#100e0c' : '#f5f3f0')
+      const dark = root.dataset.theme !== 'light'
+      const bg = getComputedStyle(root).getPropertyValue('--bg').trim() || (dark ? '#0b0a12' : '#f4f2fa')
       setStatusBar(dark ? 'dark' : 'light', bg)
     }
   }, [])
@@ -119,9 +120,9 @@ function Cook({ r, servings }: { r: Recipe; servings?: number }) {
   // Teach the swipe once: a little nudge that shows the next card's edge.
   useEffect(() => {
     if (hinted || reduce || index !== 0) return
-    hinted = true
     const t = setTimeout(async () => {
       if (dragged.current || indexRef.current !== 0) return
+      hinted = true
       await animate(x, -54, { type: 'spring', stiffness: 260, damping: 18 })
       if (!dragged.current && indexRef.current === 0) animate(x, 0, { type: 'spring', stiffness: 300, damping: 20 })
     }, 750)
@@ -159,7 +160,9 @@ function Cook({ r, servings }: { r: Recipe; servings?: number }) {
 
   // Arrow keys (when cook mode is on top and the drawer is closed).
   const drawerRef = useRef(drawer)
-  drawerRef.current = drawer
+  useEffect(() => {
+    drawerRef.current = drawer
+  }, [drawer])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (drawerRef.current || e.altKey || e.metaKey || e.ctrlKey) return
@@ -192,7 +195,7 @@ function Cook({ r, servings }: { r: Recipe; servings?: number }) {
     useData.getState().markCooked(r.id)
     buzz('success')
     memory.delete(r.id)
-    toast({ text: `Nice. ${r.title} is in the books.`, icon: 'check' })
+    toast({ text: 'Nice. Logged as cooked.', icon: 'check' })
     nav.pop()
   }
 
@@ -555,10 +558,13 @@ function CookTimer({ t, sub }: { t: KitchenTimer; sub?: string }) {
 /* The last page: a little celebration. */
 function Finale({ r, active, onMark, onBack }: { r: Recipe; active: boolean; onMark: () => void; onBack: () => void }) {
   const reduce = useReducedMotion()
+  // A fresh burst every time the page is reached (and for a 5-star rating).
   const [burst, setBurst] = useState(0)
-  useEffect(() => {
+  const [wasActive, setWasActive] = useState(active)
+  if (active !== wasActive) {
+    setWasActive(active)
     if (active) setBurst((b) => b + 1)
-  }, [active])
+  }
 
   return (
     <div className="cook-finale">
@@ -614,11 +620,18 @@ function Finale({ r, active, onMark, onBack }: { r: Recipe; active: boolean; onM
   )
 }
 
-const CONFETTI_COLORS = ['#ff6a48', '#ffc443', '#7fc79c', '#f6f0e9', '#ff9a7a', '#ffd97a']
+// Violet and gold from the theme, plus two iridescent tints (violet leaning cyan / rose).
+const CONFETTI_COLORS = [
+  'var(--accent)',
+  'var(--gold, var(--saffron))',
+  'var(--cook-glow)',
+  'color-mix(in srgb, var(--accent) 45%, #7fd6ff)',
+  'var(--ink)',
+  'color-mix(in srgb, var(--accent) 45%, #ff9ad6)',
+]
 
 function Confetti() {
-  const bits = useMemo(
-    () =>
+  const [bits] = useState(() =>
       Array.from({ length: 34 }, (_, i) => {
         const angle = (i / 34) * Math.PI * 2 + Math.random() * 0.4
         const dist = 90 + Math.random() * 90
@@ -633,7 +646,6 @@ function Confetti() {
           dur: 1.1 + Math.random() * 0.6,
         }
       }),
-    [],
   )
   return (
     <div className="cook-confetti" aria-hidden="true">

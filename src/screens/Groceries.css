@@ -74,10 +74,10 @@
   justify-content: center;
   gap: 8px;
   padding-bottom: 12px;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(18px) saturate(1.6);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  box-shadow: 0 1px 0 var(--line);
+  background: var(--glass-strong, color-mix(in srgb, var(--bg) 90%, transparent));
+  backdrop-filter: var(--blur, blur(18px) saturate(1.6));
+  -webkit-backdrop-filter: var(--blur, blur(18px) saturate(1.6));
+  box-shadow: inset 0 -1px 0 var(--glass-border, var(--line));
   font-size: 18px;
   opacity: 0;
   transform: translateY(-6px);
@@ -94,7 +94,7 @@
   margin-bottom: 2px;
   padding: 0 7px;
   border-radius: 11px;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--on-accent);
   font-size: 12px;
   font-weight: 800;
@@ -130,7 +130,8 @@
   height: 5px;
   margin-top: 14px;
   border-radius: 3px;
-  background: var(--surface-3);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--glass-border, var(--line));
   overflow: hidden;
 }
 .gro-progress span {
@@ -138,21 +139,22 @@
   height: 100%;
   border-radius: inherit;
   background: var(--basil);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--basil) 60%, transparent);
   transform-origin: left center;
 }
 
 .gro-add {
   margin-top: 16px;
   padding-right: 7px;
-  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .gro-add-btn {
   height: 36px;
   padding: 0 16px;
   border-radius: var(--r-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
   font-size: 14px;
   font-weight: 800;
   flex: none;
@@ -191,15 +193,16 @@
   text-transform: uppercase;
   color: var(--ink-2);
 }
-.gro-aisle-icon {
+.gro-aisle-icon,
+.gro-chev {
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
   border-radius: 9px;
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-  color: var(--accent);
+  background: var(--glass-sheen, none), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px var(--glass-border, var(--line));
+  color: var(--accent-ink);
 }
 .gro-aisle-n {
   margin-left: auto;
@@ -212,8 +215,8 @@
 .gro-card {
   margin: 0 var(--pad);
   border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
+  background: var(--glass-sheen, none), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px var(--glass-border, var(--line)), var(--shadow-1);
   overflow: hidden;
 }
 .gro-item {
@@ -221,9 +224,6 @@
 }
 .gro-item + .gro-item .gro-row {
   box-shadow: inset 0 1px 0 var(--line);
-}
-.gro-swipe .swipe-fg {
-  background: var(--surface);
 }
 
 .gro-row {
@@ -234,7 +234,6 @@
   min-height: 58px;
   padding: 10px 16px;
   text-align: left;
-  background: var(--surface);
   transition: background var(--t-fast);
 }
 .gro-row:active {
@@ -249,7 +248,7 @@
     background: var(--accent-soft);
   }
   100% {
-    background: var(--surface);
+    background: transparent;
   }
 }
 .gro-check {
@@ -331,32 +330,20 @@
 .gro-done-toggle .gro-aisle-n {
   margin-left: 0;
 }
-.gro-chev {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-}
 .gro-done-clear {
   height: 36px;
   padding: 0 14px;
   border-radius: var(--r-pill);
   font-size: 14px;
   font-weight: 750;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .gro-done-clear:active {
   background: var(--accent-soft);
 }
 .gro-card-done {
-  background: color-mix(in srgb, var(--surface) 70%, var(--bg));
-}
-.gro-card-done .gro-row,
-.gro-card-done .swipe-fg {
-  background: transparent;
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border, var(--line));
 }
 
 .gro-hint {
@@ -371,13 +358,18 @@
   overflow: hidden;
 }
 .gro-celebrate {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 6px;
   margin: 14px var(--pad) 4px;
   padding: 26px 22px 22px;
   border-radius: 24px;
-  background: var(--basil-soft);
+  background:
+    radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--basil) 22%, transparent), transparent 70%),
+    var(--glass-sheen, none),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), var(--shadow-2);
   text-align: center;
 }
 .gro-celebrate h3 {
@@ -414,7 +406,6 @@
 }
 .gro-celebrate-btn {
   margin-top: 10px;
-  background: var(--surface);
   min-height: 44px;
 }
 

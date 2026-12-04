@@ -54,8 +54,9 @@ export function SwipeRow({
 
   const w = () => width.current || ref.current?.offsetWidth || 360
   const progress = (v: number) => Math.min(1, Math.abs(v) / (w() * SWIPE_THRESHOLD))
-  const rightBg = useTransform(x, (v) => (v > 0.5 ? 1 : 0))
-  const leftBg = useTransform(x, (v) => (v < -0.5 ? 1 : 0))
+  // Each background only paints the strip the row has uncovered, so translucent (glass) rows never show it through.
+  const rightClip = useTransform(x, (v) => `inset(0 calc(100% - ${Math.max(0, v)}px) 0 0)`)
+  const leftClip = useTransform(x, (v) => `inset(0 0 0 calc(100% - ${Math.max(0, -v)}px))`)
   const rightIcon = useTransform(x, (v) => (v > 0 ? 0.55 + 0.45 * progress(v) : 0.55))
   const leftIcon = useTransform(x, (v) => (v < 0 ? 0.55 + 0.45 * progress(v) : 0.55))
 
@@ -92,7 +93,7 @@ export function SwipeRow({
   return (
     <div ref={ref} className={`swipe ${className}`} data-swipe="">
       {onRight && (
-        <motion.div className={`swipe-bg swipe-bg-r tone-${onRight.tone} ${armed === 1 ? 'armed' : ''}`} style={{ opacity: rightBg }} aria-hidden>
+        <motion.div className={`swipe-bg swipe-bg-r tone-${onRight.tone} ${armed === 1 ? 'armed' : ''}`} style={{ clipPath: rightClip }} aria-hidden>
           <motion.span className="swipe-icon" style={{ scale: rightIcon }}>
             <motion.span animate={{ scale: armed === 1 ? 1.22 : 1 }} transition={{ type: 'spring', stiffness: 700, damping: 14 }}>
               {onRight.icon}
@@ -102,7 +103,7 @@ export function SwipeRow({
         </motion.div>
       )}
       {onLeft && (
-        <motion.div className={`swipe-bg swipe-bg-l tone-${onLeft.tone} ${armed === -1 ? 'armed' : ''}`} style={{ opacity: leftBg }} aria-hidden>
+        <motion.div className={`swipe-bg swipe-bg-l tone-${onLeft.tone} ${armed === -1 ? 'armed' : ''}`} style={{ clipPath: leftClip }} aria-hidden>
           <span className="swipe-label">{onLeft.label}</span>
           <motion.span className="swipe-icon" style={{ scale: leftIcon }}>
             <motion.span animate={{ scale: armed === -1 ? 1.22 : 1 }} transition={{ type: 'spring', stiffness: 700, damping: 14 }}>
@@ -662,7 +663,7 @@ function AllDone({ onClear }: { onClear: () => void }) {
       exit={{ height: 0, opacity: 0 }}
       transition={COLLAPSE}
     >
-      <div className="gro-celebrate">
+      <div className="gro-celebrate holo-ring">
         <div className="gro-celebrate-art">
           {dots.map((c, i) => {
             const a = (i / dots.length) * Math.PI * 2 - Math.PI / 2

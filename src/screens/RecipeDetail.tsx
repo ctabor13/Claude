@@ -115,7 +115,7 @@ function Detail({ r, origin }: { r: Recipe; origin?: string }) {
         >
           <header className="d-head">
             {(r.sourceName || r.sourceUrl) && (
-              <p className="d-source">
+              <p className="kicker d-source">
                 {r.sourceName || hostname(r.sourceUrl)}
                 {r.cuisine ? <span className="faint"> · {r.cuisine}</span> : null}
               </p>

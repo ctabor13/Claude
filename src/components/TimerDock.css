@@ -1,10 +1,10 @@
-/* Timer ring (shared with cook mode) */
+/* Timer ring (shared with cook mode). Timers are gold: the warm complement to the violet accent. */
 .tring {
   position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--paprika);
+  color: var(--saffron);
 }
 .tring svg {
   position: absolute;
@@ -54,21 +54,18 @@
   height: 46px;
   padding: 0 16px 0 8px;
   border-radius: var(--r-pill);
-  background: var(--ink);
-  color: var(--bg);
-  box-shadow: var(--shadow-3);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--saffron) 12%, transparent), transparent 70%),
+    var(--glass, color-mix(in srgb, var(--surface) 86%, transparent));
+  backdrop-filter: blur(16px) saturate(1.6);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  color: var(--ink);
+  box-shadow: var(--shadow-3), inset 0 0 0 1px color-mix(in srgb, var(--saffron) 30%, transparent);
   transform-origin: 100% 100%;
   white-space: nowrap;
 }
-.tdock-pill .tring {
-  color: var(--paprika);
-}
-.tdock-pill .tring-track {
-  stroke: var(--bg);
-  opacity: 0.22;
-}
 .tdock-pill .tring-in {
-  color: var(--bg);
+  color: var(--gold-ink, var(--saffron));
 }
 .tdock-time {
   font-size: 16.5px;
@@ -80,16 +77,14 @@
   opacity: 0.6;
 }
 .tdock-pill.done {
-  background: var(--paprika);
-  color: #fff;
+  --tdock-gold-ink: color-mix(in srgb, var(--saffron) 16%, #0b0a12);
+  background: var(--saffron);
+  color: var(--tdock-gold-ink);
   animation: tdock-pulse 1.3s var(--ease-out) infinite;
 }
 .tdock-pill.done .tring,
 .tdock-pill.done .tring-in {
-  color: #fff;
-}
-.tdock-pill.done .tring-track {
-  stroke: #fff;
+  color: var(--tdock-gold-ink);
 }
 .tdock-badge {
   position: absolute;
@@ -99,28 +94,24 @@
   height: 22px;
   padding: 0 6px;
   border-radius: 11px;
-  background: var(--paprika);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 12px;
   font-weight: 800;
   line-height: 22px;
   text-align: center;
   box-shadow: 0 0 0 2.5px var(--bg);
 }
-.tdock-pill.done .tdock-badge {
-  background: var(--ink);
-  color: var(--bg);
-}
 
 @keyframes tdock-pulse {
   0% {
-    box-shadow: var(--shadow-3), 0 0 0 0 color-mix(in srgb, var(--paprika) 60%, transparent);
+    box-shadow: var(--shadow-3), 0 0 0 0 color-mix(in srgb, var(--saffron) 60%, transparent);
   }
   70% {
-    box-shadow: var(--shadow-3), 0 0 0 16px color-mix(in srgb, var(--paprika) 0%, transparent);
+    box-shadow: var(--shadow-3), 0 0 0 16px color-mix(in srgb, var(--saffron) 0%, transparent);
   }
   100% {
-    box-shadow: var(--shadow-3), 0 0 0 0 color-mix(in srgb, var(--paprika) 0%, transparent);
+    box-shadow: var(--shadow-3), 0 0 0 0 color-mix(in srgb, var(--saffron) 0%, transparent);
   }
 }
 
@@ -134,8 +125,10 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--r-xl);
-  background: var(--surface);
-  box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
+  background: var(--glass-strong, var(--surface));
+  backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  box-shadow: var(--shadow-3), inset 0 0 0 1px var(--glass-border, var(--line));
   transform-origin: 100% 100%;
   overflow: hidden;
 }
@@ -184,7 +177,7 @@
   transition: background var(--t-med);
 }
 .tdock-row.done {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--saffron) 14%, transparent);
   animation: tdock-row-pulse 1.3s ease-in-out infinite;
 }
 .tdock-ringbtn {
@@ -196,15 +189,10 @@
   flex: none;
 }
 .tdock-ringbtn .tring-in {
-  color: var(--ink);
+  color: var(--gold-ink, var(--saffron));
 }
-.tdock-row.done .tring {
-  color: var(--paprika);
-}
-.tdock-row.done .tring-in {
-  color: var(--paprika);
-}
-.tdock-row.paused .tring {
+.tdock-row.paused .tring,
+.tdock-row.paused .tring-in {
   color: var(--ink-3);
 }
 .tdock-row-text {
@@ -225,12 +213,10 @@
   letter-spacing: -0.02em;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
+  color: var(--gold-ink, var(--saffron));
 }
 .tdock-row.paused .tdock-row-text b {
   color: var(--ink-3);
-}
-.tdock-row.done .tdock-row-text b {
-  color: var(--accent-ink);
 }
 .tdock-row-text > span {
   font-size: 12.5px;
@@ -246,18 +232,15 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
   font-size: 14px;
   font-weight: 800;
   flex: none;
 }
-.tdock-row.done .tdock-btn {
-  background: var(--surface);
-}
 
 @keyframes tdock-row-pulse {
   50% {
-    background: color-mix(in srgb, var(--paprika) 24%, var(--surface));
+    background: color-mix(in srgb, var(--saffron) 26%, transparent);
   }
 }

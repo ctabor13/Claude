@@ -57,7 +57,7 @@ export function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid' }: P
       transition={{ delay: Math.min(index, 12) * 0.035, type: 'spring', stiffness: 380, damping: 32 }}
     >
       <motion.button type="button" className="rcard-hit" onClick={open} whileTap={{ scale: 0.965 }} transition={{ type: 'spring', stiffness: 600, damping: 30 }}>
-        <motion.div layoutId={`img-${origin}-${r.id}`} className="rcard-img" style={{ borderRadius: 22 }}>
+        <motion.div layoutId={`img-${origin}-${r.id}`} className="rcard-img" style={{ borderRadius: 19 }}>
           <RecipeImage image={r.image} color={r.imageColor} alt="" />
         </motion.div>
         {t && (
@@ -71,7 +71,7 @@ export function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid' }: P
           <p className="faint">{r.sourceName || r.cuisine || ' '}</p>
         </div>
       </motion.button>
-      <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} size={18} className="icon-btn glass rcard-heart" />
+      <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} size={18} className="icon-btn glass-lite rcard-heart" />
     </motion.div>
   )
 }

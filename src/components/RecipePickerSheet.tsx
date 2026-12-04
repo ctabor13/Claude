@@ -152,14 +152,14 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
           )}
         </AnimatePresence>
 
-        <div className="rp-slots" role="radiogroup" aria-label="Meal">
+        <div className="seg rp-slots" role="radiogroup" aria-label="Meal">
           {MEAL_SLOTS.map((s) => (
             <button
               key={s.id}
               type="button"
               role="radio"
               aria-checked={slot === s.id}
-              className={`rp-slot ${slot === s.id ? 'on' : ''}`}
+              className={slot === s.id ? 'on' : ''}
               onClick={() => {
                 buzz('selection')
                 setSlot(s.id)
@@ -167,7 +167,7 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
               }}
             >
               {slot === s.id && (
-                <motion.span layoutId="rp-slot-pill" className="rp-slot-pill" transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+                <motion.span layoutId="rp-slot-pill" className="seg-pill" transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
               )}
               <span>{s.label}</span>
             </button>

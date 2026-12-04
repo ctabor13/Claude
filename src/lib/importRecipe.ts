@@ -22,7 +22,7 @@ const MESSAGES: Record<ImportErrorKind, string> = {
   invalid: "That doesn't look like a link. Check it and try again.",
   offline: "You're offline right now. Connect to the internet and try again, or paste the recipe text instead.",
   blocked:
-    "Browsers don't let web apps read other websites, so this link can't be opened here. Links import directly in the Android app. For now, paste the recipe text and we'll do the rest.",
+    "Browsers don't let web apps read other sites, so links import in the Android app. Paste the recipe text instead and we'll do the rest.",
   unreachable: "We couldn't open that page. It might be private, need a login, or be down for a moment.",
   notfound: "We opened the page but couldn't find a recipe on it. Paste the recipe text instead and we'll sort it out.",
   empty: 'Paste a recipe first.',

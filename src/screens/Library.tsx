@@ -90,7 +90,7 @@ export function Library() {
       <header className="screen-pad lib-head">
         <div className="lib-title-row">
           <div>
-            <p className="lib-greet muted">{greeting()}</p>
+            <p className="kicker lib-greet">{greeting()}</p>
             <h1 className="display lib-title">What are we cooking?</h1>
           </div>
           <button type="button" className="icon-btn lib-settings" aria-label="Settings" onClick={() => nav.push({ name: 'settings' })}>
@@ -126,7 +126,7 @@ export function Library() {
       </header>
 
       <div className="scroll-x lib-chips">
-        {chip('fav', 'Favourites', { kind: 'fav' }, 'var(--paprika)')}
+        {chip('fav', 'Favourites', { kind: 'fav' }, 'var(--heart)')}
         {chip('quick', 'Under 30 min', { kind: 'quick' })}
         {cols.map((c) => chip(c.id, c.name, { kind: 'collection', id: c.id }, c.color))}
       </div>
@@ -251,18 +251,18 @@ function TonightCard({ id, slot }: { id: string; slot: string }) {
     <div className="screen-pad" style={{ paddingTop: 0 }}>
       <motion.button
         type="button"
-        className="tonight"
+        className="tonight holo-ring"
         whileTap={{ scale: 0.97 }}
         onClick={() => {
           buzz('light')
           nav.openRecipe(r.id, 'tonight')
         }}
       >
-        <motion.div layoutId={`img-tonight-${r.id}`} className="tonight-img" style={{ borderRadius: 0 }}>
+        <motion.div layoutId={`img-tonight-${r.id}`} className="tonight-img" style={{ borderRadius: 20 }}>
           <RecipeImage image={r.image} color={r.imageColor} eager />
         </motion.div>
         <div className="tonight-text">
-          <span className="tonight-kicker">{slot} · {t ?? 'any time'}</span>
+          <span className="kicker tonight-kicker">{slot} · {t ?? 'any time'}</span>
           <h3 className="display">{r.title}</h3>
         </div>
       </motion.button>

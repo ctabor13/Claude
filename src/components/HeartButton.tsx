@@ -39,8 +39,8 @@ export function HeartButton({ on, onToggle, size = 22, className = 'icon-btn', l
         <Heart
           size={size}
           strokeWidth={2.2}
-          fill={on ? 'var(--paprika)' : 'transparent'}
-          color={on ? 'var(--paprika)' : 'currentColor'}
+          fill={on ? 'var(--heart)' : 'transparent'}
+          color={on ? 'var(--heart)' : 'currentColor'}
         />
       </motion.span>
       <AnimatePresence>
@@ -52,7 +52,7 @@ export function HeartButton({ on, onToggle, size = 22, className = 'icon-btn', l
                 initial={{ x: 0, y: 0, scale: 1 }}
                 animate={{ x: Math.cos(a) * size * 1.15, y: Math.sin(a) * size * 1.15, scale: 0 }}
                 transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                style={{ background: i % 2 ? 'var(--saffron)' : 'var(--paprika)' }}
+                style={{ background: i % 2 ? 'var(--gold)' : 'var(--heart)' }}
               />
             ))}
           </motion.span>

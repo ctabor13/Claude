@@ -24,8 +24,13 @@
   inset: 0;
   display: grid;
   place-items: center;
-  color: rgba(255, 255, 255, 0.75);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.12));
+  color: rgba(255, 255, 255, 0.78);
+  background:
+    radial-gradient(90% 70% at 30% 20%, rgba(255, 255, 255, 0.22), transparent 60%),
+    linear-gradient(160deg, rgba(120, 90, 255, 0.18), rgba(0, 0, 0, 0.28));
+}
+.rimg-empty svg {
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.3));
 }
 
 /* Heart */
@@ -58,8 +63,11 @@
   width: 38px;
   height: 44px;
 }
+.star-on {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 55%, transparent));
+}
 
-/* Toast */
+/* Toast: a small frosted glass capsule */
 .toaster {
   position: absolute;
   left: 0;
@@ -76,61 +84,77 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
+  min-height: 50px;
   max-width: 100%;
-  padding: 6px 6px 6px 14px;
+  padding: 6px 6px 6px 10px;
   border-radius: var(--r-pill);
-  background: var(--ink);
-  color: var(--bg);
-  box-shadow: var(--shadow-3);
+  background: var(--glass-sheen), color-mix(in srgb, var(--surface-2) 86%, transparent);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-3);
   font-size: var(--fs-sm);
   font-weight: 650;
 }
 .toast-icon {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 14px -3px color-mix(in srgb, var(--accent) 80%, transparent);
   flex: none;
 }
 .toast-text {
   padding-right: 8px;
 }
 .toast-action {
-  height: 36px;
-  padding: 0 14px;
+  height: 38px;
+  padding: 0 15px;
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--bg) 16%, transparent);
-  color: var(--saffron);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 28%, transparent);
   font-weight: 800;
 }
 
-/* Tab bar */
-.tabbar {
+/* Tab bar: a floating glass capsule. --tabbar-h covers bar + gap. */
+.tabbar-fade {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 29;
+  height: calc(var(--tabbar-h) + var(--safe-bottom) + 36px);
+  background: linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 70%, transparent) 45%, transparent);
+  pointer-events: none;
+}
+.tabbar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--safe-bottom) + 10px);
   z-index: 30;
   display: grid;
-  grid-template-columns: 1fr 1fr 76px 1fr 1fr;
+  grid-template-columns: 1fr 1fr 72px 1fr 1fr;
   align-items: center;
-  height: calc(var(--tabbar-h) + var(--safe-bottom));
-  padding: 0 6px var(--safe-bottom);
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
-  backdrop-filter: blur(20px) saturate(1.8);
-  -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  box-shadow: 0 -1px 0 var(--line);
+  height: calc(var(--tabbar-h) - 10px);
+  padding: 0 4px;
+  border-radius: 26px;
+  background: var(--glass-sheen), var(--glass-strong);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-3);
 }
 .tab {
+  position: relative;
   display: grid;
   justify-items: center;
-  gap: 2px;
+  align-content: center;
+  gap: 3px;
   height: 100%;
-  padding-top: 8px;
   color: var(--ink-3);
   transition: color var(--t-fast);
 }
@@ -141,107 +165,189 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 58px;
-  height: 32px;
+  width: 54px;
+  height: 30px;
 }
 .tab-icon svg {
   position: relative;
 }
+/* Active tab: a softly glowing violet pill, with a holographic glint on the glass edge above it. */
 .tab-pill {
   position: absolute;
   inset: 0;
   border-radius: var(--r-pill);
-  background: var(--accent-soft);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 32%, transparent), color-mix(in srgb, var(--accent) 16%, transparent));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 40%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent),
+    0 0 20px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.tab-pill::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: -10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--holo);
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--accent) 70%, transparent);
+  opacity: 0.9;
 }
 .tab.on .tab-icon {
   color: var(--accent-ink);
 }
+:root[data-theme='light'] .tab.on .tab-icon {
+  color: var(--accent);
+}
 .tab-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
 }
 .tab-badge {
   position: absolute;
-  top: -3px;
-  right: 6px;
+  top: -5px;
+  right: 4px;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--gold);
+  color: #1d1204;
   font-size: 10.5px;
   font-weight: 800;
   line-height: 18px;
   text-align: center;
-  box-shadow: 0 0 0 2px var(--surface);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 10px -2px color-mix(in srgb, var(--gold) 80%, transparent);
 }
+/* The + button: a holographic glass gem. */
 .tab-add {
+  position: relative;
   justify-self: center;
   display: grid;
   place-items: center;
-  width: 58px;
-  height: 58px;
-  margin-top: -18px;
+  width: 56px;
+  height: 56px;
+  margin-top: -16px;
   border-radius: 20px;
-  background: var(--accent);
   color: #fff;
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background:
+    radial-gradient(80% 60% at 28% 14%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(165deg, #b49dff 0%, #8562fb 48%, #5b37e2 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -3px 8px rgba(36, 8, 110, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 12px 28px -8px rgba(124, 88, 255, 0.85),
+    0 4px 10px rgba(0, 0, 0, 0.35);
+  isolation: isolate;
+}
+.tab-add::before {
+  /* iridescent refraction inside the gem */
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--holo-conic);
+  opacity: 0.38;
+  mix-blend-mode: overlay;
+  z-index: -1;
+}
+.tab-add::after {
+  /* holographic rim */
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 21px;
+  padding: 1.5px;
+  background: var(--holo-conic);
+  opacity: 0.85;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.tab-add svg {
+  filter: drop-shadow(0 1px 2px rgba(40, 10, 120, 0.5));
 }
 
-/* Recipe cards */
+/* Recipe cards: a dark glass frame around a vivid photo. No backdrop blur here (lists are long). */
 .rcard {
   position: relative;
 }
 .rcard-hit {
   display: block;
   width: 100%;
+  padding: 5px;
   text-align: left;
+  border-radius: 24px;
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-2);
+  transition: box-shadow 200ms var(--ease-out);
+}
+.rcard-hit:active {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-1);
 }
 .rcard-img {
   position: relative;
   aspect-ratio: 4 / 5;
   overflow: hidden;
-  box-shadow: var(--shadow-1);
   transform: translateZ(0);
+}
+/* rim light + a faint reflection across the glass over the photo */
+.rcard-img::after,
+.rcard-row-img::after,
+.tonight-img::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: linear-gradient(152deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 26%, transparent 42%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  pointer-events: none;
 }
 .rcard-wide .rcard-img {
   aspect-ratio: 4 / 5;
 }
 .rcard-time {
   position: absolute;
-  left: 10px;
-  top: 10px;
+  left: 13px;
+  top: 13px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  height: 25px;
   padding: 0 9px;
   border-radius: var(--r-pill);
-  background: rgba(20, 14, 10, 0.5);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(12, 9, 24, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   color: #fff;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 750;
+  letter-spacing: 0.01em;
   pointer-events: none;
 }
 .rcard-heart {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 38px;
-  height: 38px;
+  top: 9px;
+  right: 9px;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
 }
 .rcard-text {
-  padding: 10px 4px 0;
+  padding: 10px 7px 8px;
 }
 .rcard-text h3 {
-  font-size: 15.5px;
-  font-weight: 750;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  min-height: 2.56em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -249,7 +355,7 @@
 }
 .rcard-text p {
   margin-top: 3px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -261,13 +367,14 @@
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 8px;
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  padding: 6px 6px 6px 6px;
+  border-radius: 22px;
+  background: var(--glass-sheen), var(--surface);
   text-align: left;
-  box-shadow: var(--shadow-1);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
 }
 .rcard-row-img {
+  position: relative;
   width: 64px;
   height: 80px;
   overflow: hidden;
@@ -277,9 +384,11 @@
   flex: 1;
 }
 .rcard-row-text h3 {
-  font-size: 15.5px;
-  font-weight: 750;
-  line-height: 1.25;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -300,15 +409,18 @@
 .stack-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(10, 6, 3, 0.28);
+  background: rgba(4, 3, 10, 0.5);
   pointer-events: none;
+}
+:root[data-theme='light'] .stack-scrim {
+  background: rgba(22, 16, 50, 0.22);
 }
 .stack-screen {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--bg);
-  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.12);
+  background: var(--atmosphere), var(--bg);
+  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.45);
   touch-action: pan-y;
 }
 .stack-screen.morph {
@@ -318,14 +430,161 @@
 .stack-bg {
   position: absolute;
   inset: 0;
-  background: var(--bg);
+  background: var(--atmosphere), var(--bg);
+}
+
+/* Menus (sheets of actions / options) */
+.menu {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 6px;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 0 8px;
+  border-radius: var(--r-md);
+  font-weight: 700;
+  text-align: left;
+  transition: background var(--t-fast);
+}
+.menu-item:active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.menu-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--glass-sheen), var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+  color: var(--accent-ink);
+}
+.menu-item.danger {
+  color: var(--danger);
+}
+.menu-item.danger .menu-icon {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 24%, transparent);
+  color: var(--danger);
+}
+.menu-radio {
+  width: 22px;
+  height: 22px;
+  margin: 0 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--surface-3);
+  transition: box-shadow var(--t-fast);
+}
+.menu-item.sel .menu-radio {
+  box-shadow: inset 0 0 0 7px var(--accent), 0 0 12px -2px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+/* Segmented control */
+.seg {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 2px 5px rgba(0, 0, 0, 0.16);
+}
+.seg button {
+  position: relative;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ink-3);
+  transition: color var(--t-fast);
+}
+.seg button span {
+  position: relative;
+}
+.seg button.on {
+  color: var(--ink);
+}
+.seg-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-pill);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 16%, transparent)), var(--surface-2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 35%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent), 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+:root[data-theme='light'] .seg-pill {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow-1);
+}
+
+/* Stepper (- value +) */
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--glass-sheen), var(--surface-2);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+}
+.stepper-val {
+  position: relative;
+  width: 40px;
+  height: 28px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.stepper-val span {
+  position: absolute;
+}
+
+/* Tappable timer in step text (gold = time). */
+.timer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px 0 7px;
+  margin: 0 1px;
+  border-radius: var(--r-pill);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent);
+  font-weight: 750;
+  vertical-align: baseline;
+  line-height: 1.6;
+  white-space: nowrap;
+  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast);
+}
+.timer-chip:active {
+  transform: scale(0.94);
+  background: color-mix(in srgb, var(--gold) 24%, transparent);
+}
+.timer-chip svg {
+  transform: translateY(1px);
+}
+.timer-chip.lg {
+  padding: 2px 12px 2px 10px;
 }
 
 /* Plan picker */
 .plan-days {
   gap: 8px;
   margin: 4px calc(var(--pad) * -1) 0;
-  padding: 4px var(--pad) 8px;
+  padding: 4px var(--pad) 10px;
 }
 .plan-day {
   display: grid;
@@ -334,10 +593,11 @@
   width: 58px;
   padding: 10px 0;
   border-radius: var(--r-md);
-  background: var(--surface-2);
+  background: var(--glass-sheen), var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
   flex: none;
   scroll-snap-align: start;
-  transition: background var(--t-fast), color var(--t-fast);
+  transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
 }
 .plan-day span {
   font-size: 12px;
@@ -345,15 +605,17 @@
   color: var(--ink-2);
 }
 .plan-day b {
+  font-family: var(--font-display);
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 650;
 }
 .plan-day.on {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 20px -8px color-mix(in srgb, var(--accent) 90%, transparent);
 }
 .plan-day.on span {
-  color: color-mix(in srgb, var(--bg) 75%, transparent);
+  color: color-mix(in srgb, var(--on-accent) 78%, transparent);
 }
 .plan-sub {
   margin: 8px 2px 14px;
@@ -379,9 +641,10 @@
   padding: 6px 8px;
   border-radius: var(--r-md);
   text-align: left;
+  transition: background var(--t-fast);
 }
 .cb-pick-row:active {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .cb-pick-icon {
   display: grid;
@@ -391,6 +654,7 @@
   border-radius: 12px;
   color: #fff;
   flex: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 12px -4px rgba(0, 0, 0, 0.5);
 }
 .cb-pick-name {
   flex: 1;
@@ -403,10 +667,10 @@
   height: 26px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px var(--surface-3);
-  color: #fff;
-  transition: background var(--t-fast);
+  color: var(--on-accent);
+  transition: background var(--t-fast), box-shadow var(--t-fast);
 }
 .cb-pick-row.on .cb-pick-check {
   background: var(--accent);
-  box-shadow: none;
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--accent) 80%, transparent);
 }

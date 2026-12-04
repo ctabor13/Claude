@@ -5,7 +5,7 @@
 //   node scripts/render-icons.mjs --preview=/tmp/icons.png   # also write a contact sheet
 //
 // Needs Playwright with Chromium (resolved through NODE_PATH or node_modules).
-// The design: a cream bowl with a soft-boiled egg and two basil leaves, on a paprika ground.
+// The design: a glowing violet glass bowl with a holographic rim and a gold spark, on deep violet.
 
 import { createRequire } from 'node:module'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -22,110 +22,108 @@ const RES = join(ROOT, 'android/app/src/main/res')
 
 // Brand (src/styles/tokens.css)
 const C = {
-  paprika: '#ef5130',
-  paprikaHi: '#ff6f4b',
-  paprikaLo: '#d63d1c',
-  cream: '#fff8ef',
-  creamShade: '#f4dfcb',
-  rim: '#ffffff',
-  saffron: '#ffb81f',
-  saffronLo: '#f39a0b',
-  basil: '#1f4d36',
-  basilHi: '#2f7150',
-  bg: '#f5f3f0',
-  bgDark: '#100e0c',
+  violet: '#9d7fff',
+  violetHi: '#c9b8ff',
+  violetDeep: '#5b37e2',
+  groundHi: '#3b2596',
+  ground: '#21145a',
+  groundLo: '#110b2c',
+  gold: '#f2c879',
+  goldHi: '#fff1cc',
+  goldLo: '#d9a443',
+  cyan: '#7fd6ff',
+  rose: '#ff9ad6',
+  bg: '#0b0a12',
+  bgDark: '#0b0a12',
+  // adaptive icon background layer (values/ic_launcher_background.xml)
+  tile: '#1d1250',
 }
 
 // ---------------------------------------------------------------------------
-// The mark, drawn in a 100x100 box centred on (50,50). All of it sits inside a
-// circle of radius ~44 so it survives every launcher mask.
+// The mark, drawn in a 100x100 box centred on (50,50): a glowing violet glass bowl with a
+// holographic rim, and a gold spark rising out of it (the precious thing in the archive).
+// All of it sits inside a circle of radius ~44 so it survives every launcher mask.
 // ---------------------------------------------------------------------------
 
-/** Leaf pointing up from its stem at (0,0). */
-const leafPath = (len, w) =>
-  `M0 0 C${-w} ${-len * 0.24} ${-w} ${-len * 0.73} 0 ${-len} C${w} ${-len * 0.73} ${w} ${-len * 0.24} 0 0 Z`
-const LEAF_L = { t: 'translate(31 50) rotate(-38)', d: leafPath(27, 9), len: 27 }
-const LEAF_R = { t: 'translate(60 50) rotate(30)', d: leafPath(39, 12.5), len: 39 }
-// Soft-boiled egg half.
-const EGG = { t: 'translate(45 41) rotate(-10)', rx: 15, ry: 12.5, yolk: { cx: 0.5, cy: 0.5, r: 7.8 } }
-// Bowl: rim band + deep body + foot.
-const BODY = 'M13 53 H87 C87 73.5 70.5 87 50 87 C29.5 87 13 73.5 13 53 Z'
-const RIM = { x: 8, y: 46.5, w: 84, h: 10, r: 5 }
-const FOOT = { x: 37, y: 84, w: 26, h: 6.5, r: 3 }
+const RIM = { cx: 50, cy: 55, rx: 37, ry: 8.5 }
+const BODY = `M${RIM.cx - RIM.rx} ${RIM.cy} C${RIM.cx - RIM.rx} 77 ${RIM.cx - 19} 88 50 88 C${RIM.cx + 19} 88 ${RIM.cx + RIM.rx} 77 ${RIM.cx + RIM.rx} ${RIM.cy} Z`
+/** Four-point spark centred on (cx, cy): r = arm length, w = waist. */
+const spark = (cx, cy, r, w) =>
+  `M${cx} ${cy - r} C${cx + w * 0.35} ${cy - w} ${cx + w} ${cy - w * 0.35} ${cx + r} ${cy} C${cx + w} ${cy + w * 0.35} ${cx + w * 0.35} ${cy + w} ${cx} ${cy + r} C${cx - w * 0.35} ${cy + w} ${cx - w} ${cy + w * 0.35} ${cx - r} ${cy} C${cx - w} ${cy - w * 0.35} ${cx - w * 0.35} ${cy - w} ${cx} ${cy - r} Z`
+const SPARK = { cx: 50, cy: 29, r: 19, w: 4.2 }
+const SPARK2 = { cx: 71, cy: 19, r: 7, w: 1.7 }
 
-const rimRect = (grow = 0, fill = '') =>
-  `<rect x="${RIM.x - grow}" y="${RIM.y - grow}" width="${RIM.w + grow * 2}" height="${RIM.h + grow * 2}" rx="${RIM.r + grow}"${fill ? ` fill="${fill}"` : ''}/>`
-
-function markColor(id) {
-  const leaf = (l, grad) => `
-  <g transform="${l.t}">
-    <path d="${l.d}" fill="url(#${id}-${grad})"/>
-    <path d="M0 -3 V${-l.len + 6}" stroke="#fff" stroke-opacity=".28" stroke-width="1.7" stroke-linecap="round"/>
-  </g>`
+function markColor(id, { glow = true } = {}) {
   return `
   <defs>
-    <linearGradient id="${id}-bowl" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${C.cream}"/>
-      <stop offset="1" stop-color="${C.creamShade}"/>
+    <linearGradient id="${id}-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${C.violetHi}"/>
+      <stop offset=".45" stop-color="${C.violet}"/>
+      <stop offset="1" stop-color="${C.violetDeep}"/>
     </linearGradient>
-    <radialGradient id="${id}-yolk" cx=".38" cy=".34" r=".75">
-      <stop offset="0" stop-color="#ffd25e"/>
-      <stop offset=".55" stop-color="${C.saffron}"/>
-      <stop offset="1" stop-color="${C.saffronLo}"/>
+    <linearGradient id="${id}-holo" x1="0" y1="0" x2="1" y2=".35">
+      <stop offset="0" stop-color="${C.violet}" stop-opacity="0"/>
+      <stop offset=".3" stop-color="${C.cyan}" stop-opacity=".55"/>
+      <stop offset=".6" stop-color="${C.rose}" stop-opacity=".45"/>
+      <stop offset="1" stop-color="${C.gold}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="${id}-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9ccff"/>
+      <stop offset=".35" stop-color="#bdf0ff"/>
+      <stop offset=".65" stop-color="#ffd0ec"/>
+      <stop offset="1" stop-color="#ffe9b8"/>
+    </linearGradient>
+    <radialGradient id="${id}-in" cx=".5" cy=".2" r=".9">
+      <stop offset="0" stop-color="#2a1872"/>
+      <stop offset="1" stop-color="#140a3a"/>
     </radialGradient>
-    <linearGradient id="${id}-leaf" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="${C.basil}"/>
-      <stop offset="1" stop-color="${C.basilHi}"/>
-    </linearGradient>
-    <linearGradient id="${id}-leaf2" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#2a6145"/>
-      <stop offset="1" stop-color="#3d8a60"/>
-    </linearGradient>
+    <radialGradient id="${id}-spark" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="${C.goldHi}"/>
+      <stop offset=".5" stop-color="${C.gold}"/>
+      <stop offset="1" stop-color="${C.goldLo}"/>
+    </radialGradient>
+    <radialGradient id="${id}-glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#a68bff" stop-opacity=".75"/>
+      <stop offset=".55" stop-color="#7a58ff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#7a58ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="${id}-sglow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="${C.gold}" stop-opacity=".7"/>
+      <stop offset="1" stop-color="${C.gold}" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="${id}-bc"><path d="${BODY}"/></clipPath>
   </defs>
-  <ellipse cx="50" cy="91.5" rx="27" ry="3.2" fill="#5a1606" opacity=".22"/>
-  ${leaf(LEAF_L, 'leaf2')}
-  ${leaf(LEAF_R, 'leaf')}
-  <g transform="${EGG.t}">
-    <ellipse rx="${EGG.rx}" ry="${EGG.ry}" fill="#fffaf2"/>
-    <ellipse rx="${EGG.rx}" ry="${EGG.ry}" fill="none" stroke="#e5c6a8" stroke-width="1.3"/>
-    <circle cx="${EGG.yolk.cx}" cy="${EGG.yolk.cy}" r="${EGG.yolk.r}" fill="url(#${id}-yolk)"/>
-    <circle cx="-2" cy="-2.2" r="2" fill="#fff" opacity=".7"/>
+  ${glow ? `<ellipse cx="50" cy="66" rx="48" ry="34" fill="url(#${id}-glow)"/>` : ''}
+  <circle cx="${SPARK.cx}" cy="${SPARK.cy}" r="17" fill="url(#${id}-sglow)"/>
+  <path d="${BODY}" fill="url(#${id}-body)"/>
+  <g clip-path="url(#${id}-bc)">
+    <rect x="0" y="50" width="100" height="40" fill="url(#${id}-holo)"/>
+    <path d="M19 61 C22 74 32 82.5 45 84.5" stroke="#fff" stroke-opacity=".7" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+    <ellipse cx="50" cy="90" rx="30" ry="6" fill="#2a0f8a" opacity=".35"/>
   </g>
-  <rect x="${FOOT.x}" y="${FOOT.y}" width="${FOOT.w}" height="${FOOT.h}" rx="${FOOT.r}" fill="${C.creamShade}"/>
-  <path d="${BODY}" fill="url(#${id}-bowl)"/>
-  <path d="M20 60 C24 72 34 79.5 46 81" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round" fill="none"/>
-  ${rimRect(0, C.rim)}
-  <rect x="${RIM.x + 3}" y="${RIM.y + RIM.h - 1}" width="${RIM.w - 6}" height="2.2" rx="1.1" fill="#c9a88a" opacity=".35"/>`
+  <ellipse cx="${RIM.cx}" cy="${RIM.cy}" rx="${RIM.rx - 1}" ry="${RIM.ry - 1}" fill="url(#${id}-in)"/>
+  <path d="${spark(SPARK.cx, SPARK.cy, SPARK.r, SPARK.w)}" fill="url(#${id}-spark)"/>
+  <path d="${spark(SPARK2.cx, SPARK2.cy, SPARK2.r, SPARK2.w)}" fill="${C.goldHi}" opacity=".9"/>
+  <ellipse cx="50" cy="${RIM.cy + 1.5}" rx="22" ry="3.2" fill="${C.gold}" opacity=".28"/>
+  <ellipse cx="${RIM.cx}" cy="${RIM.cy}" rx="${RIM.rx}" ry="${RIM.ry}" fill="none" stroke="url(#${id}-rim)" stroke-width="3"/>`
 }
 
 /** Single-colour silhouette for Android 13 themed icons (alpha only; gaps keep the parts legible). */
 function markMono(id, fill = '#fff') {
-  const gap = 3
-  const eggCut = `<g transform="${EGG.t}"><ellipse rx="${EGG.rx + gap}" ry="${EGG.ry + gap}" fill="#000"/></g>`
-  const mask = (name, cuts) => `
-    <mask id="${id}-${name}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
-      <rect width="100" height="100" fill="#fff"/>${cuts}
-    </mask>`
   return `
   <defs>
-    ${mask('leaf', rimRect(gap, '#000') + eggCut)}
-    ${mask('egg', rimRect(gap, '#000'))}
+    <mask id="${id}-m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+      <rect width="100" height="100" fill="#fff"/>
+      <ellipse cx="${RIM.cx}" cy="${RIM.cy}" rx="${RIM.rx - 3.2}" ry="${RIM.ry - 3}" fill="#000"/>
+    </mask>
   </defs>
   <g fill="${fill}">
-    <g mask="url(#${id}-leaf)">
-      <path transform="${LEAF_L.t}" d="${LEAF_L.d}"/>
-      <path transform="${LEAF_R.t}" d="${LEAF_R.d}"/>
+    <g mask="url(#${id}-m)">
+      <path d="${BODY}"/>
+      <ellipse cx="${RIM.cx}" cy="${RIM.cy}" rx="${RIM.rx}" ry="${RIM.ry}"/>
     </g>
-    <g mask="url(#${id}-egg)">
-      <g transform="${EGG.t}">
-        <path fill-rule="evenodd" d="M${-EGG.rx} 0 a${EGG.rx} ${EGG.ry} 0 1 0 ${EGG.rx * 2} 0 a${EGG.rx} ${EGG.ry} 0 1 0 ${-EGG.rx * 2} 0 Z
-          M${EGG.yolk.cx - EGG.yolk.r - 2.2} ${EGG.yolk.cy} a${EGG.yolk.r + 2.2} ${EGG.yolk.r + 2.2} 0 1 0 ${(EGG.yolk.r + 2.2) * 2} 0 a${EGG.yolk.r + 2.2} ${EGG.yolk.r + 2.2} 0 1 0 ${-(EGG.yolk.r + 2.2) * 2} 0 Z"/>
-        <circle cx="${EGG.yolk.cx}" cy="${EGG.yolk.cy}" r="${EGG.yolk.r}"/>
-      </g>
-    </g>
-    <path d="${BODY}"/>
-    <rect x="${FOOT.x}" y="${FOOT.y}" width="${FOOT.w}" height="${FOOT.h}" rx="${FOOT.r}"/>
-    ${rimRect(0)}
+    <path d="${spark(SPARK.cx, SPARK.cy, SPARK.r, SPARK.w)}"/>
+    <path d="${spark(SPARK2.cx, SPARK2.cy, SPARK2.r, SPARK2.w)}"/>
   </g>`
 }
 
@@ -138,10 +136,10 @@ function place(inner, cx, cy, size) {
 function ground(id, w, h) {
   return `
   <defs>
-    <radialGradient id="${id}-g" cx=".5" cy=".28" r=".85">
-      <stop offset="0" stop-color="${C.paprikaHi}"/>
-      <stop offset=".55" stop-color="${C.paprika}"/>
-      <stop offset="1" stop-color="${C.paprikaLo}"/>
+    <radialGradient id="${id}-g" cx=".5" cy=".34" r=".8">
+      <stop offset="0" stop-color="${C.groundHi}"/>
+      <stop offset=".55" stop-color="${C.ground}"/>
+      <stop offset="1" stop-color="${C.groundLo}"/>
     </radialGradient>
   </defs>
   <rect width="${w}" height="${h}" fill="url(#${id}-g)"/>`
@@ -184,7 +182,7 @@ const adaptiveMonochrome = () => svg(108, 108, place(markMono('am'), 54, 54, MAR
 /** Maskable PWA icon: full bleed, mark inside the 80% safe circle. */
 const maskable = () => svg(108, 108, ground('mk', 108, 108) + place(markColor('mk'), 54, 53.5, 64))
 
-/** Android 12+ splash icon: 288dp canvas, paprika disc well inside the 192dp mask circle. */
+/** Android 12+ splash icon: 288dp canvas, violet disc well inside the 192dp mask circle. */
 function splashIcon() {
   const S = 288
   const d = 176
@@ -321,7 +319,7 @@ async function main() {
 /** Contact sheet: launcher masks at several sizes, on light and dark wallpapers. */
 async function renderPreview(page, out) {
   const fg = adaptiveForeground().replace(/^<svg[^>]*>|<\/svg>$/g, '')
-  const mono = place(markMono('pm', C.basil), 54, 54, MARK_ADAPTIVE)
+  const mono = place(markMono('pm', '#3b2596'), 54, 54, MARK_ADAPTIVE)
   const masked = (shape, size, themed = false) => {
     const clip =
       shape === 'circle'
@@ -331,8 +329,8 @@ async function renderPreview(page, out) {
           : 'border-radius:18%'
     // The launcher shows the middle 72dp of the 108dp layers.
     const layer = themed
-      ? `<svg viewBox="18 18 72 72" width="${size}" height="${size}" style="background:#d9e6dc">${mono}</svg>`
-      : `<svg viewBox="18 18 72 72" width="${size}" height="${size}" style="background:${C.paprika}">${fg}</svg>`
+      ? `<svg viewBox="18 18 72 72" width="${size}" height="${size}" style="background:#e4dcff">${mono}</svg>`
+      : `<svg viewBox="18 18 72 72" width="${size}" height="${size}" style="background:${C.tile}">${fg}</svg>`
     return `<div style="width:${size}px;height:${size}px;overflow:hidden;${clip};display:inline-block;margin:8px;vertical-align:middle">${layer}</div>`
   }
   const row = (bg) =>

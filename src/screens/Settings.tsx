@@ -3,7 +3,7 @@ import {
   ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Download, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock,
   Monitor, Moon, Palette, Replace, RotateCcw, Ruler, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import type { Settings } from '../types'
 import { useData, type Data } from '../store/data'
 import { nav } from '../store/nav'
@@ -22,17 +22,18 @@ import './Settings.css'
 const APP_VERSION = '0.1'
 const ICON_SRC = `${import.meta.env.BASE_URL}icon-192.png`
 
+// Row icon tints from the holographic palette: violet, mint, gold, rose, cyan.
 const TINT = {
-  theme: '#6b4fc4',
-  units: '#1f7a5a',
-  awake: '#f08a24',
-  haptics: '#d64560',
-  week: '#3a63c9',
-  proxy: '#2a8fa3',
-  backup: '#1f7a5a',
-  restore: '#3a63c9',
-  reset: '#f08a24',
-  wipe: '#d23b2a',
+  theme: 'var(--violet)',
+  units: 'var(--basil)',
+  awake: 'var(--gold)',
+  haptics: 'var(--heart)',
+  week: '#7fd6ff',
+  proxy: '#7fd6ff',
+  backup: 'var(--basil)',
+  restore: 'var(--violet)',
+  reset: 'var(--gold)',
+  wipe: 'var(--danger)',
 }
 
 const spring = { type: 'spring', stiffness: 420, damping: 36 } as const
@@ -330,7 +331,7 @@ export function SettingsScreen() {
         {pending && (
           <div className="set-restore">
             <div className="set-file">
-              <span className="set-tile" style={{ background: TINT.restore }}>
+              <span className="set-tile">
                 <FileJson size={18} />
               </span>
               <span className="set-file-text">
@@ -533,7 +534,7 @@ function Group({ title, index, children }: { title: string; index: number; child
 
 function Tile({ tint, children }: { tint: string; children: ReactNode }) {
   return (
-    <span className="set-tile" style={{ background: tint }}>
+    <span className="set-tile" style={{ '--t': tint } as CSSProperties}>
       {children}
     </span>
   )

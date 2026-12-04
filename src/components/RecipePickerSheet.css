@@ -9,11 +9,10 @@
   z-index: 3;
   margin: -6px calc(var(--pad) * -1) 0;
   padding: 6px var(--pad) 12px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
 }
 .rp-search {
   background: var(--surface-2);
-  box-shadow: none;
 }
 .rp-search input::-webkit-search-cancel-button {
   display: none;
@@ -39,38 +38,15 @@
 }
 
 .rp-slots {
-  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
   margin-top: 10px;
-  padding: 3px;
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
 }
-.rp-slot {
-  position: relative;
+.rp-slots button {
   height: 38px;
-  border-radius: var(--r-pill);
+  padding: 0 4px;
   font-size: 13.5px;
-  font-weight: 750;
-  color: var(--ink-2);
-  transition: color var(--t-fast);
-}
-.rp-slot span {
-  position: relative;
-}
-.rp-slot.on {
-  color: var(--ink);
-}
-.rp-slot-pill {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-}
-:root[data-theme='dark'] .rp-slot-pill {
-  background: var(--surface-3);
 }
 
 .rp-list {
@@ -104,9 +80,9 @@
 .rp-note-tile {
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--saffron) 22%, var(--surface));
-  color: color-mix(in srgb, var(--saffron) 55%, var(--ink));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--saffron) 35%, transparent);
+  background: var(--gold-soft, var(--surface-2));
+  color: var(--gold-ink, var(--saffron));
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px color-mix(in srgb, var(--saffron) 30%, transparent);
 }
 .rp-row-note {
   margin-bottom: 4px;
