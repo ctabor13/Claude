@@ -30,6 +30,13 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!-- Screenshots of recipe posts and photos of cookbook pages: read with AI, or used as a cover. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
         </activity>
 
         <provider

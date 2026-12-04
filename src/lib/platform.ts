@@ -394,13 +394,15 @@ export interface SharedContent {
   text?: string
   /** The first http(s) link in the share. */
   url?: string
+  /** A shared image (screenshot, photo of a cookbook page) as a JPEG data URL, downscaled natively. */
+  image?: string
 }
 
 interface ShareIntentPlugin {
-  getSharedText(): Promise<{ title?: string; text?: string }>
+  getSharedText(): Promise<{ title?: string; text?: string; image?: string }>
   addListener(
     eventName: 'shareReceived',
-    listener: (data: { title?: string; text?: string }) => void,
+    listener: (data: { title?: string; text?: string; image?: string }) => void,
   ): Promise<PluginListenerHandle>
 }
 
@@ -415,7 +417,9 @@ function trimUrl(url: string): string {
   return out
 }
 
-function normalizeShare(raw: { title?: unknown; text?: unknown; url?: unknown } | null | undefined): SharedContent | null {
+function normalizeShare(
+  raw: { title?: unknown; text?: unknown; url?: unknown; image?: unknown } | null | undefined,
+): SharedContent | null {
   if (!raw) return null
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   let title = str(raw.title)
@@ -431,8 +435,10 @@ function normalizeShare(raw: { title?: unknown; text?: unknown; url?: unknown } 
     text = text.replace(url, '').trim() || undefined
   }
   if (title && title === url) title = undefined
-  if (!title && !text && !url) return null
+  const image = typeof raw.image === 'string' && raw.image.startsWith('data:image/') ? raw.image : undefined
+  if (!title && !text && !url && !image) return null
   const out: SharedContent = {}
+  if (image) out.image = image
   if (title) out.title = title
   if (text) out.text = text
   if (url) out.url = url
