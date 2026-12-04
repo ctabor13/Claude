@@ -639,7 +639,10 @@ function Seg<T extends string | number>({ id, value, options, onChange }: { id: 
 
 function ProxyField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
+  // Follow outside changes (e.g. a restore) without fighting the user's own typing.
+  useEffect(() => {
+    setText((t) => (t.trim() === value ? t : value))
+  }, [value])
   const t = text.trim()
   const bad = !!t && !/^https?:\/\/\S+$/i.test(t)
   return (

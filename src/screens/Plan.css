@@ -63,7 +63,7 @@
   transition: background var(--t-med), box-shadow var(--t-med);
 }
 .plan-strip.stuck {
-  background: var(--glass-strong, color-mix(in srgb, var(--bg) 92%, transparent));
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
   backdrop-filter: var(--blur, blur(18px) saturate(1.6));
   -webkit-backdrop-filter: var(--blur, blur(18px) saturate(1.6));
   box-shadow: inset 0 -1px 0 var(--glass-border, var(--line)), 0 10px 24px -14px rgba(0, 0, 0, 0.5);
@@ -87,7 +87,7 @@
 .plan-pill > span {
   position: relative;
 }
-.plan-pill-bg {
+.plan-pill > .plan-pill-bg {
   position: absolute;
   inset: 0;
   border-radius: var(--r-md);
@@ -190,14 +190,19 @@
 }
 .plan-shop-thumb {
   position: relative;
-  width: 40px;
-  height: 50px;
-  border-radius: 12px;
+  width: 36px;
+  height: 45px;
+  border-radius: 11px;
   overflow: hidden;
   box-shadow: 0 0 0 2.5px var(--surface), var(--shadow-1);
 }
 .plan-shop-thumb + .plan-shop-thumb {
-  margin-left: -18px;
+  margin-left: -17px;
+}
+@media (max-width: 380px) {
+  .plan-shop-thumb:nth-child(3) {
+    display: none;
+  }
 }
 .plan-shop-text {
   flex: 1;
@@ -205,8 +210,11 @@
   gap: 2px;
 }
 .plan-shop-title {
-  font-size: 19px;
-  line-height: 1.15;
+  font-size: 17.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .plan-shop-sub {
   font-size: 13px;

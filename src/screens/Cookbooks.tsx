@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import {
   useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent, type ReactNode,
+  type PointerEvent as ReactPointerEvent, type ReactNode, type Ref,
 } from 'react'
 import type { Collection, Recipe } from '../types'
 import { useData } from '../store/data'
@@ -237,13 +237,14 @@ interface ShelfProps {
   onMenu: (b: Book) => void
   onNew: () => void
   revealId: string | null
-  onFocus: (b: Book) => void
+  /** the centred volume, or null when the empty "new volume" slot is centred */
+  onFocus: (b: Book | null) => void
 }
 
 function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: ShelfProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const [w, setW] = useState(132)
-  const step = w + 12
+  const [w, setW] = useState(0)
+  const step = (w || 132) + 12
   const { scrollX } = useScroll({ container: ref })
   const [focus, setFocus] = useState(1)
   const focusRef = useRef(1)
@@ -264,10 +265,10 @@ function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: She
   // Open on "All recipes", with Favourites to the left and your cookbooks to the right.
   const started = useRef(false)
   useLayoutEffect(() => {
-    if (started.current || !ref.current) return
+    if (started.current || !w || !ref.current) return
     started.current = true
     ref.current.scrollLeft = step
-  }, [step])
+  }, [w, step])
 
   useMotionValueEvent(scrollX, 'change', (v) => {
     const i = Math.max(0, Math.min(count - 1, Math.round(v / step)))
@@ -279,8 +280,7 @@ function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: She
   })
 
   useEffect(() => {
-    const b = books[Math.min(focus, books.length - 1)]
-    if (b) onFocus(b)
+    onFocus(books[focus] ?? null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, books])
 
@@ -307,7 +307,7 @@ function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: She
   }
 
   return (
-    <div className="arc-stage" style={{ '--vol-w': `${w}px`, '--vol-h': `${Math.round(w * 1.42)}px` } as CSSProperties}>
+    <div className="arc-stage" style={{ '--vol-w': `${w || 132}px`, '--vol-h': `${Math.round((w || 132) * 1.42)}px` } as CSSProperties}>
       <div className="arc-spot" aria-hidden />
       <div className="arc-ledge" aria-hidden />
       <div className="arc-shelf scroll-x" ref={ref}>
@@ -413,10 +413,18 @@ function ShelfSlot({ index, step, scrollX, depth, onClick }: { index: number; st
 // Index: every cookbook as a compact glass tile, quick to scan, search and tap
 // ---------------------------------------------------------------------------
 
-function IndexTile({ book, count, label, index, onMenu }: { book: Book; count: number; label: string; index: number; onMenu?: () => void }) {
+function IndexTile({ book, count, label, index, onMenu, ref }: {
+  book: Book
+  count: number
+  label: string
+  index: number
+  onMenu?: () => void
+  ref?: Ref<HTMLDivElement>
+}) {
   const press = useLongPress(() => onMenu?.())
   return (
     <motion.div
+      ref={ref}
       layout="position"
       className="arc-tile"
       style={tint(book.color)}
@@ -478,7 +486,7 @@ export function Cookbooks() {
   const [confirm, setConfirm] = useState<Collection | null>(null)
   const [arrange, setArrange] = useState(false)
   const [reveal, setReveal] = useState<string | null>(null)
-  const [focused, setFocused] = useState<Book>(ALL)
+  const [focused, setFocused] = useState<Book | null>(ALL)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
 
@@ -492,7 +500,7 @@ export function Cookbooks() {
   const found = q ? books.filter((b) => b.name.toLowerCase().includes(q)) : books
   const editing = editor.id ? (cols.find((c) => c.id === editor.id) ?? null) : null
   const ideas = IDEAS.filter((i) => !cols.some((c) => c.name.toLowerCase() === i.name.toLowerCase())).slice(0, 6)
-  const focusedCount = members[focused.id]?.length ?? 0
+  const focusedCount = focused ? (members[focused.id]?.length ?? 0) : 0
 
   const openNew = () => {
     buzz('light')
@@ -525,19 +533,19 @@ export function Cookbooks() {
       <div className="arc-caption">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
-            key={focused.id}
+            key={focused?.id ?? '__slot'}
             className="arc-caption-text"
-            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
-            transition={{ duration: 0.2 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 36 }}
           >
-            <b>{focused.name}</b>
-            <span>{plural(focusedCount, 'recipe')}</span>
+            <b>{focused ? focused.name : 'An empty shelf slot'}</b>
+            <span>{focused ? plural(focusedCount, 'recipe') : 'Room for another cookbook'}</span>
           </motion.div>
         </AnimatePresence>
         <div className="arc-caption-actions">
-          {focused.collection && (
+          {focused?.collection && (
             <button
               type="button"
               className="icon-btn arc-round"
@@ -555,11 +563,20 @@ export function Cookbooks() {
             className="btn arc-open"
             whileTap={{ scale: 0.94 }}
             onClick={() => {
+              if (!focused) return openNew()
               buzz('light')
               nav.push({ name: 'collection', id: focused.id })
             }}
           >
-            Open <ArrowRight size={17} strokeWidth={2.6} />
+            {focused ? (
+              <>
+                Open <ArrowRight size={17} strokeWidth={2.6} />
+              </>
+            ) : (
+              <>
+                <Plus size={17} strokeWidth={2.6} /> New
+              </>
+            )}
           </motion.button>
         </div>
       </div>

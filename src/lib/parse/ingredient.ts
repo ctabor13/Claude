@@ -297,7 +297,7 @@ const JUICE_ZEST = /^(?:the\s+)?((?:finely\s+)?(?:grated\s+)?(?:zest\s+(?:and|&)
  */
 export function parseIngredient(line: string, group: string | null = null): ParsedIngredient {
   const raw = line.trim()
-  let s = collapseSpaces(raw.replace(/[​⁠﻿]/g, ''))
+  let s = collapseSpaces(raw.replace(/[\u200b\u2060\ufeff]/g, ''))
   s = stripLeadingDecoration(s)
   // List numbering "1. ", "2) " (but not "1.5 cups")
   s = s.replace(/^\d{1,2}[.)]\s+(?=\S)/, '')

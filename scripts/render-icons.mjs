@@ -50,8 +50,8 @@ const BODY = `M${RIM.cx - RIM.rx} ${RIM.cy} C${RIM.cx - RIM.rx} 77 ${RIM.cx - 19
 /** Four-point spark centred on (cx, cy): r = arm length, w = waist. */
 const spark = (cx, cy, r, w) =>
   `M${cx} ${cy - r} C${cx + w * 0.35} ${cy - w} ${cx + w} ${cy - w * 0.35} ${cx + r} ${cy} C${cx + w} ${cy + w * 0.35} ${cx + w * 0.35} ${cy + w} ${cx} ${cy + r} C${cx - w * 0.35} ${cy + w} ${cx - w} ${cy + w * 0.35} ${cx - r} ${cy} C${cx - w} ${cy - w * 0.35} ${cx - w * 0.35} ${cy - w} ${cx} ${cy - r} Z`
-const SPARK = { cx: 50, cy: 29, r: 19, w: 4.2 }
-const SPARK2 = { cx: 71, cy: 19, r: 7, w: 1.7 }
+const SPARK = { cx: 50, cy: 33, r: 20, w: 4.4 }
+const SPARK2 = { cx: 72, cy: 22, r: 7.5, w: 1.8 }
 
 function markColor(id, { glow = true } = {}) {
   return `
@@ -91,6 +91,10 @@ function markColor(id, { glow = true } = {}) {
       <stop offset="0" stop-color="${C.gold}" stop-opacity=".7"/>
       <stop offset="1" stop-color="${C.gold}" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="${id}-pool" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="${C.gold}" stop-opacity=".55"/>
+      <stop offset="1" stop-color="${C.gold}" stop-opacity="0"/>
+    </radialGradient>
     <clipPath id="${id}-bc"><path d="${BODY}"/></clipPath>
   </defs>
   ${glow ? `<ellipse cx="50" cy="66" rx="48" ry="34" fill="url(#${id}-glow)"/>` : ''}
@@ -102,10 +106,11 @@ function markColor(id, { glow = true } = {}) {
     <ellipse cx="50" cy="90" rx="30" ry="6" fill="#2a0f8a" opacity=".35"/>
   </g>
   <ellipse cx="${RIM.cx}" cy="${RIM.cy}" rx="${RIM.rx - 1}" ry="${RIM.ry - 1}" fill="url(#${id}-in)"/>
+  <ellipse cx="50" cy="${RIM.cy + 1}" rx="24" ry="5.5" fill="url(#${id}-pool)"/>
+  <ellipse cx="${RIM.cx}" cy="${RIM.cy}" rx="${RIM.rx}" ry="${RIM.ry}" fill="none" stroke="url(#${id}-rim)" stroke-width="3"/>
   <path d="${spark(SPARK.cx, SPARK.cy, SPARK.r, SPARK.w)}" fill="url(#${id}-spark)"/>
   <path d="${spark(SPARK2.cx, SPARK2.cy, SPARK2.r, SPARK2.w)}" fill="${C.goldHi}" opacity=".9"/>
-  <ellipse cx="50" cy="${RIM.cy + 1.5}" rx="22" ry="3.2" fill="${C.gold}" opacity=".28"/>
-  <ellipse cx="${RIM.cx}" cy="${RIM.cy}" rx="${RIM.rx}" ry="${RIM.ry}" fill="none" stroke="url(#${id}-rim)" stroke-width="3"/>`
+  <path d="M${RIM.cx - RIM.rx} ${RIM.cy} A${RIM.rx} ${RIM.ry} 0 0 0 ${RIM.cx + RIM.rx} ${RIM.cy}" fill="none" stroke="url(#${id}-rim)" stroke-width="3"/>`
 }
 
 /** Single-colour silhouette for Android 13 themed icons (alpha only; gaps keep the parts legible). */
@@ -152,7 +157,7 @@ const svg = (w, h, body) =>
 // Variants (all in a 108-unit canvas, like an Android adaptive icon)
 // ---------------------------------------------------------------------------
 
-const MARK_ON_TILE = 78 // mark width on a full tile (rounded square / circle / full bleed)
+const MARK_ON_TILE = 80 // mark width on a full tile (rounded square / circle / full bleed)
 const MARK_ADAPTIVE = 64 // inside the 66dp adaptive safe zone (mark is ~0.9 of its width tall)
 
 /** Square tile with the design. shape: 'square' | 'rounded' | 'circle'. */

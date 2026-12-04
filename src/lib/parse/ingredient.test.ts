@@ -185,7 +185,7 @@ describe('parseIngredient', () => {
   })
 
   it('copes with HTML-ish whitespace', () => {
-    expect(p('1 cup sugar')).toMatchObject({ q: 1, unit: 'cup', name: 'sugar' })
+    expect(p('1\u00a0cup\u00a0sugar')).toMatchObject({ q: 1, unit: 'cup', name: 'sugar' })
   })
 })
 

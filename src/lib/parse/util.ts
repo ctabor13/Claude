@@ -12,7 +12,7 @@ export function escapeRegExp(s: string): string {
 
 /** Collapse runs of whitespace (including NBSP and thin spaces) into single spaces and trim. */
 export function collapseSpaces(s: string): string {
-  return s.replace(/[\s  -   　]+/g, ' ').trim()
+  return s.replace(/[\s\u00a0\u2000-\u200a\u202f\u205f\u3000]+/g, ' ').trim()
 }
 
 // ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ export function cleanText(s: string | null | undefined, keepNewlines = false): s
   let t = stripTags(String(s))
   t = decodeEntities(t)
   t = stripTags(t) // entity-encoded tags ("&lt;p&gt;") only appear after decoding
-  t = t.replace(/[​⁠﻿]/g, '')
+  t = t.replace(/[\u200b\u2060\ufeff]/g, '')
   if (!keepNewlines) return collapseSpaces(t)
   return t
     .split(/\r?\n/)
@@ -96,7 +96,7 @@ export function cleanText(s: string | null | undefined, keepNewlines = false): s
 // ---------------------------------------------------------------------------
 
 const BULLET_CHARS = String.raw`\-–—•*·∙▪▫●◦‣⁃○◯■□▢☐☑☒✓✔✗✘➤➢►▶▸▹→⇒➔➜>~+=`
-const EMOJI = String.raw`\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}️︎‍⃣`
+const EMOJI = String.raw`\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\ufe0f\ufe0e\u200d\u20e3`
 
 const LEADING_DECORATION = new RegExp(`^(?:[\\s${BULLET_CHARS}]|[${EMOJI}])+`, 'u')
 const LEADING_EMOJI = new RegExp(`^(?:\\s|[${EMOJI}])+`, 'u')

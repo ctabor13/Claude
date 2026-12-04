@@ -110,9 +110,9 @@ function isJunk(clean: string): boolean {
 }
 
 /** "1.", "1)", "Step 1:", "(1)", "1️⃣", "#1" at the start of a line. */
-const STEP_NUMBER = /^\s*(?:step\s*\d{1,2}\s*[:.)\-–]?|\d{1,2}\s*[.):](?!\d)|\(\d{1,2}\)|\d{1,2}️?⃣|#\d{1,2}\b[.:)]?)\s*/i
+const STEP_NUMBER = /^\s*(?:step\s*\d{1,2}\s*[:.)\-–]?|\d{1,2}\s*[.):](?!\d)|\(\d{1,2}\)|\d{1,2}\ufe0f?\u20e3|#\d{1,2}\b[.:)]?)\s*/i
 /** A line that is nothing but a step number ("Step 1", "2.", "3️⃣"). */
-const STEP_MARKER = /^\s*(?:step\s*\d{1,2}|\d{1,2}\s*[.):]?|\(\d{1,2}\)|\d{1,2}️?⃣)\s*[:.\-–]?\s*$/i
+const STEP_MARKER = /^\s*(?:step\s*\d{1,2}|\d{1,2}\s*[.):]?|\(\d{1,2}\)|\d{1,2}\ufe0f?\u20e3)\s*[:.\-–]?\s*$/i
 const BULLET_START = /^\s*(?:[-–—•*·▪●◦‣⁃○■□▢☐➤►▶→✓✔]|\p{Extended_Pictographic})/u
 
 const COOKING_VERB =
@@ -186,7 +186,7 @@ const READY_IN = /^(?:ready\s+in|total\s+time|time)\s*:?\s*(.+)$/i
 const SERVINGS_RE = /^(?:serves|servings?|serving\s+size|portions?|yields?|makes|feeds)\b\s*[:\-–]?\s*(.+)$/i
 const SERVINGS_SUFFIX = /^(\d+(?:\s*(?:-|–|to)\s*\d+)?)\s+(servings?|portions?|people|persons)$/i
 const FOR_PEOPLE = /^for\s+(\d+)\s+(?:people|persons|servings|portions)$/i
-const LABELLED = /^(course|category|cuisine|keywords?|tags|author|recipe\s+by|diet)\s*:\s*(.+)$/i
+const LABELLED = /^(course|category|cuisine|keywords?|tags|author|recipe\s+by|diet)\s*:\s*(.+)$|^(course|cuisine|keywords?)\s+([\p{L}][\p{L}\s,&-]{1,60})$/iu
 const CREDIT = /^(?:recipe\s+)?(?:by|from|credit|credits|via|source|adapted\s+from|inspired\s+by|original\s+recipe)\s*[:\-–]?\s*(@[\w.]+|[^@].{0,60})$/i
 const CALORIES = /^(?:calories|energy|kcal)\s*:?\s*(\d+(?:\.\d+)?)\s*(?:kcal|cal|calories)?\b.*$|^(\d+(?:\.\d+)?)\s*(?:kcal|calories)(?:\s+per\s+serving)?$/i
 
@@ -219,8 +219,8 @@ function readMetaSegment(seg: string, meta: Meta): boolean {
     return true
   }
   if ((m = LABELLED.exec(seg))) {
-    const label = m[1].toLowerCase()
-    const value = m[2].trim()
+    const label = (m[1] ?? m[3]).toLowerCase()
+    const value = (m[2] ?? m[4]).trim()
     if (label === 'cuisine') meta.cuisine ??= value.split(/[,;]/)[0].trim()
     else if (label === 'course' || label === 'category') {
       meta.course ??= courseFrom([value])
@@ -263,6 +263,8 @@ interface Entry {
   /** Bullets, emoji and markdown stripped. */
   clean: string
   blankBefore: boolean
+  /** Text that followed a heading on the same line ("Ingredients: flour, sugar, eggs"). */
+  inline?: boolean
 }
 
 interface Region {
@@ -271,7 +273,7 @@ interface Region {
   group: string | null
 }
 
-const EMOJI_SPLIT = /\s*(?:\p{Extended_Pictographic}|️|‍)+\s*/u
+const EMOJI_SPLIT = /\s*(?:\p{Extended_Pictographic}|\ufe0f|\u200d)+\s*/u
 
 function titleFrom(clean: string): { title: string; rest: string } | null {
   let t = clean
@@ -297,10 +299,13 @@ function titleFrom(clean: string): { title: string; rest: string } | null {
   return { title: fixShouting(t), rest }
 }
 
-function splitInlineList(text: string): string[] {
-  // "Ingredients: 2 cups flour, 1 cup sugar, 2 eggs"
+/** "2 cups flour, 1 cup sugar, 2 eggs" on one line; "Ingredients: flour, sugar, eggs" after a heading. */
+function splitInlineList(text: string, inline: boolean): string[] {
   const parts = text.split(/\s*,\s*(?![^(]*\))/).map((p) => p.trim()).filter(Boolean)
-  if (parts.length >= 2 && parts.every((p) => wordCount(p) <= 7)) return parts
+  if (parts.length < 2) return [text]
+  const amountFirst = (p: string) => FRACTION_START.test(stripDecorations(p)) || /^(?:a|an|one|two|three|four|five|six)\s/i.test(p)
+  if (parts.every(amountFirst) && parts.every((p) => wordCount(p) <= 8)) return parts
+  if (inline && parts.length >= 3 && parts.every((p) => wordCount(p) <= 5)) return parts
   return [text]
 }
 
@@ -337,7 +342,7 @@ function buildSteps(entries: Entry[], startGroup: string | null, allowAllCaps: b
   const steps: ParsedStep[] = []
   let group = startGroup
   let forceNew = true
-  const items = entries.filter((e) => !STEP_MARKER.test(e.raw) || true)
+  const items = entries
   const numbered = items.filter((e) => isNumbered(e.raw) && !STEP_MARKER.test(e.raw)).length
   const markers = items.filter((e) => STEP_MARKER.test(e.raw)).length
   const textLines = items.filter((e) => !STEP_MARKER.test(e.raw))
@@ -405,7 +410,7 @@ function buildIngredients(entries: Entry[], startGroup: string | null, allowAllC
       prev.raw = `${prev.raw} ${e.clean}`
       continue
     }
-    for (const part of splitInlineList(e.raw)) lines.push({ raw: part, group })
+    for (const part of splitInlineList(e.raw, !!e.inline)) lines.push({ raw: part, group })
   }
   for (const l of lines) {
     const ing = parseIngredient(collapseSpaces(removeEmoji(l.raw)) || l.raw, l.group)
@@ -447,9 +452,9 @@ function readNutrition(entries: Entry[], out: ParsedRecipe): void {
 function normalizeInput(input: string): string {
   return input
     .replace(/\r\n?/g, '\n')
-    .replace(/[  ]/g, '\n')
-    .replace(/ /g, ' ')
-    .replace(/[​‌⁠﻿]/g, '')
+    .replace(/[\u2028\u2029]/g, '\n')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\u200b\u200c\u2060\ufeff]/g, '')
     .replace(/\t/g, '  ')
 }
 
@@ -524,6 +529,7 @@ export function parseRecipeText(input: string): ParsedRecipe {
     const t = titleFrom(e.clean)
     if (!t) continue
     out.title = t.title
+    description.push(...entries.slice(0, i).map((x) => x.clean))
     if (t.rest) description.push(t.rest)
     start = i + 1
     break
@@ -540,7 +546,7 @@ export function parseRecipeText(input: string): ParsedRecipe {
       }
       const region: Region = { section: h.section, entries: [], group: h.group }
       regions.push(region)
-      if (h.inline) region.entries.push({ raw: h.inline, clean: stripDecorations(h.inline), blankBefore: false })
+      if (h.inline) region.entries.push({ raw: h.inline, clean: stripDecorations(h.inline), blankBefore: false, inline: true })
       continue
     }
     regions[regions.length - 1].entries.push(e)
@@ -586,7 +592,11 @@ export function parseRecipeText(input: string): ParsedRecipe {
           spill.push(e)
           continue
         }
-        const stepLike = !looksLikeIngredient(e.clean) && !isSectionHeader(e.raw, { allowAllCaps }) && looksLikeStep(e.raw, e.clean) && (isNumbered(e.raw) || wordCount(e.clean) >= 8)
+        const stepLike =
+          !looksLikeIngredient(e.clean) &&
+          !isSectionHeader(e.raw, { allowAllCaps }) &&
+          looksLikeStep(e.raw, e.clean) &&
+          (isNumbered(e.raw) || wordCount(e.clean) >= 8 || (e.blankBefore && keep.length > 0 && COOKING_VERB.test(e.clean)))
         if (stepLike && !stepRegions.length) spill.push(e)
         else if (stepLike && wordCount(e.clean) >= 10) continue // prose inside the list
         else keep.push(e)

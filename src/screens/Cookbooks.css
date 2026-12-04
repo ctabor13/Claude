@@ -156,6 +156,7 @@
   align-items: flex-end;
   gap: 12px;
   padding: var(--shelf-top) calc(50% - var(--vol-w) / 2) calc(var(--vol-h) * 0.4);
+  overflow-y: hidden;
   scroll-snap-type: x mandatory;
   overscroll-behavior-x: contain;
 }

@@ -115,6 +115,10 @@ export function Plan() {
     const top = sc.getBoundingClientRect().top
     setStuck(st.getBoundingClientRect().top - top <= 0.5 && sc.scrollTop > 4)
     if (Date.now() < lockActive.current) return
+    // At the very bottom the last days can't reach the strip: keep a tapped day that's on screen.
+    const atBottom = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2
+    const activeEl = active ? dayEls.current.get(active) : undefined
+    if (atBottom && activeEl && activeEl.getBoundingClientRect().top < sc.getBoundingClientRect().bottom - 120) return
     const line = stripBottom() + 28
     let cur: string | null = null
     for (const k of keys) {

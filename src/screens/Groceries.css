@@ -74,7 +74,7 @@
   justify-content: center;
   gap: 8px;
   padding-bottom: 12px;
-  background: var(--glass-strong, color-mix(in srgb, var(--bg) 90%, transparent));
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
   backdrop-filter: var(--blur, blur(18px) saturate(1.6));
   -webkit-backdrop-filter: var(--blur, blur(18px) saturate(1.6));
   box-shadow: inset 0 -1px 0 var(--glass-border, var(--line));
