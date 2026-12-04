@@ -34,6 +34,7 @@ const AI_STAGES = ['Reading it', 'Finding ingredients', 'Reading the steps', 'Ti
 export function AddSheet() {
   const open = useNav((s) => s.addOpen)
   const importText = useNav((s) => s.importText)
+  const importImage = useNav((s) => s.importImage)
   const setAddOpen = useNav((s) => s.setAddOpen)
 
   const [mode, setMode] = useState<Mode>('menu')
@@ -139,13 +140,24 @@ export function AddSheet() {
   }
 
   // Fresh state every time the sheet opens; shared text/links start the right flow straight away.
-  const onOpen = useEffectEvent((importText: string | null) => {
+  const onOpen = useEffectEvent((importText: string | null, importImage: string | null) => {
     setLink({ s: 'idle' })
     setAi({ s: 'idle' })
     setPhotoBusy(false)
     setDir(1)
     setSourceUrl(null)
     setFallbackText('')
+    if (importImage) {
+      // An image shared from another app (main.tsx only sends it here when AI import is ready).
+      const image = dataUrlToBlob(importImage)
+      setUrl('')
+      setText('')
+      if (image) {
+        const shared = importText?.trim() || undefined
+        void runAi({ image, text: shared, sourceUrl: shared ? firstUrl(shared) : null })
+        return
+      }
+    }
     if (!importText?.trim()) {
       setMode('menu')
       setUrl('')
@@ -173,9 +185,9 @@ export function AddSheet() {
   // Syncs to the nav store (the + button, or a share that may arrive before this sheet mounts);
   // layout timing so the first painted frame of the sheet already shows the right pane.
   useLayoutEffect(() => {
-    if (open) onOpen(importText)
+    if (open) onOpen(importText, importImage)
     else run.current++
-  }, [open, importText])
+  }, [open, importText, importImage])
 
   const toText = () => {
     run.current++
@@ -225,14 +237,14 @@ export function AddSheet() {
     }
   }
 
-  const onPickPhoto = async (file: File | undefined) => {
+  const onPickPhoto = async (file: Blob | undefined, source?: string | null) => {
     if (!file) return
     setPhotoBusy(true)
     try {
       const { ref, color } = await storeImage(file)
       pendingImageColors.set(ref, color)
       buzz('success')
-      finish({ ingredients: [], steps: [], image: ref })
+      finish({ ingredients: [], steps: [], image: ref, sourceUrl: source ?? undefined })
     } catch {
       buzz('error')
       toast({ text: "Couldn't use that photo. Try another one.", icon: 'info' })
@@ -354,13 +366,20 @@ export function AddSheet() {
                 <WorkState
                   state={ai}
                   stages={AI_STAGES}
-                  textLabel={lastAi?.text ? 'Back to the text' : undefined}
+                  textLabel={
+                    lastAi?.image ? 'Start a recipe with this photo' : lastAi?.text ? 'Back to the text' : undefined
+                  }
+                  textIcon={lastAi?.image ? <Camera size={18} strokeWidth={2.4} /> : undefined}
                   onCancel={() => {
                     run.current++
-                    go(lastAi?.text ? 'text' : 'menu')
+                    go(lastAi?.text && !lastAi.image ? 'text' : 'menu')
                   }}
                   onText={() => {
                     run.current++
+                    if (lastAi?.image) {
+                      void onPickPhoto(lastAi.image, lastAi.sourceUrl)
+                      return
+                    }
                     if (lastAi?.text) setText(lastAi.text)
                     go('text')
                   }}
@@ -394,6 +413,20 @@ export function AddSheet() {
       />
     </Sheet>
   )
+}
+
+/** Decodes a base64 data URL synchronously, so a shared image can start the AI flow on the sheet's first frame. */
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  const m = /^data:([^;,]+);base64,(.*)$/s.exec(dataUrl)
+  if (!m) return null
+  try {
+    const bin = atob(m[2])
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return new Blob([bytes], { type: m[1] })
+  } catch {
+    return null
+  }
 }
 
 const slide = {
@@ -553,7 +586,7 @@ function LinkPane({
 }
 
 /** Progress, success and failure states shared by link and AI import. */
-function WorkState({ state, stages, textLabel = 'Paste the text instead', onCancel, onText, onRetry }: { state: LinkState; stages: string[]; textLabel?: string; onCancel: () => void; onText: () => void; onRetry: () => void }) {
+function WorkState({ state, stages, textLabel = 'Paste the text instead', textIcon, onCancel, onText, onRetry }: { state: LinkState; stages: string[]; textLabel?: string; textIcon?: ReactNode; onCancel: () => void; onText: () => void; onRetry: () => void }) {
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {(state.s === 'loading' || state.s === 'done') && (
@@ -577,7 +610,7 @@ function WorkState({ state, stages, textLabel = 'Paste the text instead', onCanc
           {state.kind !== 'invalid' && (
             <div className="add-error-actions">
               <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={onText}>
-                <TextQuote size={18} strokeWidth={2.4} /> {textLabel}
+                {textIcon ?? <TextQuote size={18} strokeWidth={2.4} />} {textLabel}
               </motion.button>
               <button type="button" className="btn btn-ghost btn-block" onClick={onRetry}>
                 Try again

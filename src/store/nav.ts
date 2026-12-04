@@ -25,6 +25,8 @@ interface Nav {
   addOpen: boolean
   /** text or link shared into the app, waiting in the import sheet */
   importText: string | null
+  /** an image shared into the app (JPEG data URL), waiting to be read with AI in the import sheet */
+  importImage: string | null
   setTab(t: Tab): void
   push(r: Route): void
   pop(): void
@@ -32,6 +34,8 @@ interface Nav {
   replaceTop(r: Route): void
   setAddOpen(open: boolean): void
   openImport(text: string): void
+  /** Opens the import sheet on an image to read with AI; `text` is anything shared along with it. */
+  openImportImage(image: string, text?: string | null): void
 }
 
 export const useNav = create<Nav>()((set) => ({
@@ -39,6 +43,7 @@ export const useNav = create<Nav>()((set) => ({
   stack: [],
   addOpen: false,
   importText: null,
+  importImage: null,
   setTab: (tab) => set({ tab }),
   push: (route) => set((s) => ({ stack: [...s.stack, { key: uid('k'), route }] })),
   pop: () => set((s) => ({ stack: s.stack.slice(0, -1) })),
@@ -49,12 +54,14 @@ export const useNav = create<Nav>()((set) => ({
     }),
   replaceTop: (route) =>
     set((s) => ({ stack: [...s.stack.slice(0, -1), { key: uid('k'), route }] })),
-  setAddOpen: (addOpen) => set(addOpen ? { addOpen } : { addOpen, importText: null }),
-  openImport: (importText) => set({ addOpen: true, importText }),
+  setAddOpen: (addOpen) => set(addOpen ? { addOpen } : { addOpen, importText: null, importImage: null }),
+  openImport: (importText) => set({ addOpen: true, importText, importImage: null }),
+  openImportImage: (importImage, text) => set({ addOpen: true, importImage, importText: text?.trim() || null }),
 }))
 
 export const nav = {
   push: (r: Route) => useNav.getState().push(r),
   pop: () => useNav.getState().pop(),
   openRecipe: (id: ID, origin?: string) => useNav.getState().push({ name: 'recipe', id, origin }),
+  replaceTop: (r: Route) => useNav.getState().replaceTop(r),
 }

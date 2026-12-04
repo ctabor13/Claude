@@ -10,6 +10,9 @@ import { useNav } from './store/nav'
 import { handleBack, initBackHistory } from './lib/back'
 import { hideSplash, isNative, onBackButton, onSharedContent, registerServiceWorker } from './lib/platform'
 import './lib/aiImport'
+import { aiImportAvailable, firstUrl, pendingImageColors } from './lib/importRecipe'
+import { storeImage } from './lib/images'
+import { toast } from './store/toast'
 
 // Back: Android hardware/gesture back in the native app, browser history on the web.
 initBackHistory(!isNative)
@@ -23,11 +26,43 @@ onBackButton(() => {
   return false
 })
 
-// Links and text shared into the app from other apps open the import flow.
+// Links and text shared into the app from other apps open the import flow. Shared images (screenshots of
+// recipe posts, photos of cookbook pages) are read with AI when a key is saved, else they start a recipe as its cover.
 onSharedContent((p) => {
   const text = [p.title, p.text, p.url].filter(Boolean).join('\n')
-  if (text) useNav.getState().openImport(text)
+  if (p.image) void receiveImage(p.image, text)
+  else if (text) useNav.getState().openImport(text)
 })
+
+async function receiveImage(image: string, text: string) {
+  // On a cold start the share can arrive before saved settings (the API key) have loaded.
+  await whenDataReady()
+  if (aiImportAvailable()) {
+    useNav.getState().openImportImage(image, text)
+    return
+  }
+  try {
+    const blob = await (await fetch(image)).blob()
+    const { ref, color } = await storeImage(blob)
+    pendingImageColors.set(ref, color)
+    const nav = useNav.getState()
+    nav.setAddOpen(false)
+    nav.push({ name: 'edit', draft: { ingredients: [], steps: [], image: ref, sourceUrl: firstUrl(text) ?? undefined } })
+  } catch {
+    toast({ text: "Couldn't open that image.", icon: 'info' })
+  }
+}
+
+function whenDataReady(): Promise<void> {
+  return new Promise((resolve) => {
+    if (useData.getState().ready) return resolve()
+    const stop = useData.subscribe((s) => {
+      if (!s.ready) return
+      stop()
+      resolve()
+    })
+  })
+}
 
 void useData
   .getState()
