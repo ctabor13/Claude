@@ -43,8 +43,9 @@ export default defineConfig({
         },
       },
       workbox: {
-        // App shell, bundled cover art, icons, and the Latin subsets of the two UI fonts.
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,avif,jpg,ico}', '**/*-latin-*.woff2'],
+        // App shell, bundled cover art and the Latin subsets of the two UI fonts. (Icons from
+        // public/ are added via includeAssets and the manifest.)
+        globPatterns: ['**/*.{js,css,html}', 'assets/**/*.{svg,png,webp,avif,jpg,jpeg}', 'assets/**/*-latin-*.woff2'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,

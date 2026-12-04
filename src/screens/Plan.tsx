@@ -1,3 +1,629 @@
-export function Plan() {
-  return <div className="tab-scroll scroll-y screen-pad" data-tab-scroll="plan"><h1 className="display">Plan</h1></div>
+import { AnimatePresence, animate, motion, useMotionValue, useMotionValueEvent, useScroll, useTransform, type PanInfo } from 'motion/react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Plus, ShoppingBasket, Trash2, Users, UtensilsCrossed } from 'lucide-react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type { MealSlot, PlanEntry, Recipe } from '../types'
+import { useData } from '../store/data'
+import { nav, useNav } from '../store/nav'
+import { toast } from '../store/toast'
+import { RecipeImage } from '../components/RecipeImage'
+import { RecipePickerSheet, SLOT_LABELS } from '../components/RecipePickerSheet'
+import { SwipeRow } from './Groceries'
+import { addDays, fmtMonthDay, fmtRange, fmtWeekday, fmtWeekdayLong, fromKey, relativeDay, startOfWeek, toKey, todayKey, weekDays } from '../lib/dates'
+import { plural, shortMinutes, totalMinutes } from '../lib/format'
+import { groceryKey } from '../lib/parse'
+import { buzz } from '../lib/haptics'
+import './Plan.css'
+
+const SLOT_RANK: Record<MealSlot, number> = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 }
+
+const COLLAPSE = {
+  height: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
+  opacity: { duration: 0.2 },
+} as const
+
+/** Today's key, refreshed when the app comes back to the foreground or the clock passes midnight. */
+function useToday() {
+  const [t, setT] = useState(todayKey)
+  useEffect(() => {
+    const check = () => setT(todayKey())
+    document.addEventListener('visibilitychange', check)
+    const id = setInterval(check, 60_000)
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      clearInterval(id)
+    }
+  }, [])
+  return t
 }
+
+function dayName(key: string) {
+  return relativeDay(key) ?? fmtWeekdayLong(fromKey(key))
+}
+
+export function Plan() {
+  const weekStart = useData((s) => s.settings.weekStart)
+  const plan = useData((s) => s.plan)
+  const recipes = useData((s) => s.recipes)
+  const today = useToday()
+
+  const [offset, setOffset] = useState(0)
+  const [dir, setDir] = useState<1 | -1>(1)
+  const [active, setActive] = useState<string | null>(null)
+  const [picker, setPicker] = useState<{ open: boolean; day: string }>({ open: false, day: today })
+  const [fresh, setFresh] = useState<string | null>(null)
+  const [shopped, setShopped] = useState(false)
+
+  const days = useMemo(
+    () => weekDays(addDays(startOfWeek(fromKey(today), weekStart), offset * 7)),
+    [today, weekStart, offset],
+  )
+  const keys = useMemo(() => days.map(toKey), [days])
+  const first = keys[0]
+  const last = keys[6]
+
+  const byDay = useMemo(() => {
+    const m = new Map<string, PlanEntry[]>(keys.map((k) => [k, []]))
+    for (const p of plan) {
+      if (p.recipeId ? !recipes[p.recipeId] : !p.note) continue
+      m.get(p.date)?.push(p)
+    }
+    for (const list of m.values()) list.sort((a, b) => SLOT_RANK[a.slot] - SLOT_RANK[b.slot] || a.order - b.order)
+    return m
+  }, [plan, recipes, keys])
+
+  const weekCount = useMemo(() => [...byDay.values()].reduce((n, l) => n + l.length, 0), [byDay])
+
+  // "Shop for this week": meals still ahead of us in the visible week.
+  const shop = useMemo(() => {
+    const from = first > today ? first : today
+    const entries = plan
+      .filter((p) => p.date >= from && p.date <= last && p.recipeId && recipes[p.recipeId])
+      .sort((a, b) => a.date.localeCompare(b.date) || SLOT_RANK[a.slot] - SLOT_RANK[b.slot])
+    const names = new Set<string>()
+    const thumbs: Recipe[] = []
+    for (const p of entries) {
+      const r = recipes[p.recipeId!]
+      for (const i of r.ingredients) names.add(groceryKey(i.name))
+      if (!thumbs.includes(r)) thumbs.push(r)
+    }
+    return { from, meals: entries.length, ingredients: names.size, thumbs: thumbs.slice(0, 3) }
+  }, [plan, recipes, first, last, today])
+
+  useEffect(() => setShopped(false), [offset, shop.meals])
+
+  /* ---------- scrolling: sticky strip + active day ---------- */
+  const scroller = useRef<HTMLDivElement>(null)
+  const stripRef = useRef<HTMLDivElement>(null)
+  const dayEls = useRef(new Map<string, HTMLElement>())
+  const lockActive = useRef(0)
+  const [stuck, setStuck] = useState(false)
+  const { scrollY } = useScroll({ container: scroller })
+
+  const stripBottom = () => {
+    const sc = scroller.current
+    const st = stripRef.current
+    if (!sc || !st) return 0
+    return st.getBoundingClientRect().bottom - sc.getBoundingClientRect().top
+  }
+
+  useMotionValueEvent(scrollY, 'change', () => {
+    const sc = scroller.current
+    const st = stripRef.current
+    if (!sc || !st) return
+    const top = sc.getBoundingClientRect().top
+    setStuck(st.getBoundingClientRect().top - top <= 0.5 && sc.scrollTop > 4)
+    if (Date.now() < lockActive.current) return
+    const line = stripBottom() + 28
+    let cur: string | null = null
+    for (const k of keys) {
+      const el = dayEls.current.get(k)
+      if (el && el.getBoundingClientRect().top - top <= line) cur = k
+    }
+    setActive(cur)
+  })
+
+  const scrollToDay = useCallback((k: string, behavior: ScrollBehavior = 'smooth') => {
+    const sc = scroller.current
+    const el = dayEls.current.get(k)
+    if (!sc || !el) return
+    const y = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - stripBottomFor(sc, stripRef.current) - 4
+    lockActive.current = Date.now() + (behavior === 'smooth' ? 700 : 80)
+    setActive(k)
+    sc.scrollTo({ top: Math.max(0, y), behavior })
+  }, [])
+
+  /* ---------- week paging: shared x for the strip and the agenda ---------- */
+  const x = useMotionValue(0)
+  const fade = useTransform(x, [-220, 0, 220], [0.2, 1, 0.2])
+  const paging = useRef(false)
+  const stripDragged = useRef(false)
+
+  const changeWeek = useCallback(
+    async (d: 1 | -1, to?: number, after?: () => void) => {
+      if (paging.current) return
+      paging.current = true
+      buzz('selection')
+      const W = Math.min(scroller.current?.offsetWidth ?? 390, 560) * 0.55
+      setDir(d)
+      await animate(x, -d * W, { type: 'tween', duration: 0.13, ease: [0.4, 0, 1, 1] })
+      flushSync(() => {
+        setOffset((o) => (to ?? o + d))
+        setActive(null)
+      })
+      // keep the strip pinned, start the new week from its first day
+      const sc = scroller.current
+      const st = stripRef.current
+      if (sc && st) {
+        const stripTop = st.offsetTop + parseFloat(getComputedStyle(st).marginTop || '0')
+        if (sc.scrollTop > stripTop) sc.scrollTop = stripTop
+      }
+      after?.()
+      x.set(d * W)
+      paging.current = false
+      await animate(x, 0, { type: 'spring', stiffness: 380, damping: 36, mass: 0.9 })
+    },
+    [x],
+  )
+
+  const swipeEnd = (info: PanInfo) => {
+    if (info.offset.x < -64 || info.velocity.x < -480) void changeWeek(1)
+    else if (info.offset.x > 64 || info.velocity.x > 480) void changeWeek(-1)
+    else animate(x, 0, { type: 'spring', stiffness: 500, damping: 36 })
+  }
+
+  // Horizontal pan on the agenda (ignoring rows, which have their own swipe).
+  const pan = useRef<{ ok: boolean; axis: 'x' | 'y' | null }>({ ok: false, axis: null })
+  const panOrigin = useRef<EventTarget | null>(null)
+
+  const goToday = () => {
+    const t = today
+    if (offset === 0) {
+      buzz('selection')
+      scrollToDay(t)
+      return
+    }
+    void changeWeek(offset > 0 ? -1 : 1, 0, () => {
+      requestAnimationFrame(() => scrollToDay(t, 'auto'))
+    })
+  }
+
+  /* ---------- actions ---------- */
+  const openPicker = (day: string) => {
+    buzz('light')
+    setPicker({ open: true, day })
+  }
+
+  const onPick = (recipeId: string | null, slot: MealSlot, note?: string) => {
+    const day = picker.day
+    const id = useData.getState().addPlanEntry(day, slot, recipeId, note ?? null)
+    setFresh(id)
+    setTimeout(() => setFresh((f) => (f === id ? null : f)), 2400)
+    // make sure the new meal is on screen once the sheet is gone
+    setTimeout(() => {
+      const sc = scroller.current
+      const el = dayEls.current.get(day)
+      if (!sc || !el) return
+      const r = el.getBoundingClientRect()
+      const top = sc.getBoundingClientRect().top
+      if (r.top - top < stripBottom() || r.bottom > window.innerHeight - 90) scrollToDay(day)
+    }, 260)
+  }
+
+  const shopWeek = () => {
+    const n = useData.getState().addPlanToGroceries(shop.from, last)
+    if (!n) {
+      toast({ text: 'Those recipes have no ingredients yet', icon: 'info' })
+      return
+    }
+    buzz('success')
+    setShopped(true)
+    toast({
+      text: `${plural(n, 'item')} added to your list`,
+      icon: 'cart',
+      action: { label: 'View list', run: () => useNav.getState().setTab('groceries') },
+    })
+  }
+
+  const rel = offset === 0 ? 'This week' : offset === 1 ? 'Next week' : offset === -1 ? 'Last week' : null
+  const range = fmtRange(days[0], days[6])
+  const year = days[6].getFullYear() !== fromKey(today).getFullYear() ? ` ${days[6].getFullYear()}` : ''
+  const title = rel ?? range + year
+  const kicker = rel ? range + year : offset > 0 ? `In ${offset} weeks` : `${-offset} weeks ago`
+  const firstFuture = keys.find((k) => k >= today) ?? first
+
+  return (
+    <div className="tab-scroll scroll-y plan" ref={scroller} data-tab-scroll="plan">
+      <header className="screen-pad plan-head">
+        <div className="plan-title-row">
+          <div className="plan-titles">
+            <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+              <motion.div
+                key={offset}
+                custom={dir}
+                variants={titleVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+              >
+                <p className="plan-kicker muted">{kicker}</p>
+                <h1 className="display plan-title">{title}</h1>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <div className="plan-nav">
+            <AnimatePresence initial={false}>
+              {offset !== 0 && (
+                <motion.button
+                  key="today"
+                  type="button"
+                  className="plan-today"
+                  initial={{ opacity: 0, scale: 0.6 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.6 }}
+                  transition={{ type: 'spring', stiffness: 600, damping: 30 }}
+                  whileTap={{ scale: 0.92 }}
+                  onClick={goToday}
+                >
+                  Today
+                </motion.button>
+              )}
+            </AnimatePresence>
+            <button type="button" className="icon-btn" aria-label="Previous week" onClick={() => void changeWeek(-1)}>
+              <ChevronLeft size={22} strokeWidth={2.4} />
+            </button>
+            <button type="button" className="icon-btn" aria-label="Next week" onClick={() => void changeWeek(1)}>
+              <ChevronRight size={22} strokeWidth={2.4} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className={`plan-strip ${stuck ? 'stuck' : ''}`} ref={stripRef}>
+        <motion.div
+          className="plan-strip-days"
+          style={{ x, opacity: fade }}
+          drag="x"
+          dragDirectionLock
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.45}
+          dragMomentum={false}
+          onDragStart={() => (stripDragged.current = true)}
+          onDragEnd={(_, info) => {
+            setTimeout(() => (stripDragged.current = false), 60)
+            swipeEnd(info)
+          }}
+        >
+          {days.map((d, i) => {
+            const k = keys[i]
+            const entries = byDay.get(k) ?? []
+            return (
+              <button
+                key={k}
+                type="button"
+                className={`plan-pill ${k === today ? 'today' : ''} ${k < today ? 'past' : ''} ${active === k ? 'on' : ''}`}
+                aria-label={`${fmtWeekdayLong(d)} ${fmtMonthDay(d)}, ${plural(entries.length, 'meal')}`}
+                onClick={() => {
+                  if (stripDragged.current) return
+                  buzz('selection')
+                  scrollToDay(k)
+                }}
+              >
+                {active === k && (
+                  <motion.span layoutId="plan-pill-on" className="plan-pill-bg" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
+                )}
+                <span className="plan-pill-wd">{fmtWeekday(d)}</span>
+                <span className="plan-pill-n">{d.getDate()}</span>
+                <span className="plan-pill-dots">
+                  {entries.slice(0, 4).map((e) => (
+                    <i key={e.id} className={`slot-${e.slot}`} />
+                  ))}
+                </span>
+              </button>
+            )
+          })}
+        </motion.div>
+      </div>
+
+      <motion.div
+        className="plan-body"
+        style={{ x, opacity: fade }}
+        onPointerDownCapture={(e) => (panOrigin.current = e.target)}
+        onPanStart={() => {
+          const t = panOrigin.current as Element | null
+          pan.current = { ok: !paging.current && !t?.closest?.('[data-swipe]'), axis: null }
+        }}
+        onPan={(_, info) => {
+          const p = pan.current
+          if (!p.ok) return
+          if (!p.axis) p.axis = Math.abs(info.offset.x) > Math.abs(info.offset.y) * 1.2 ? 'x' : 'y'
+          if (p.axis === 'x') x.set(info.offset.x * 0.45)
+        }}
+        onPanEnd={(_, info) => {
+          const p = pan.current
+          pan.current = { ok: false, axis: null }
+          if (p.ok && p.axis === 'x') swipeEnd(info)
+        }}
+      >
+        <AnimatePresence initial={false} mode="popLayout">
+          {shop.meals > 0 ? (
+            <ShopCard key="shop" meals={shop.meals} ingredients={shop.ingredients} thumbs={shop.thumbs} done={shopped} onShop={shopWeek} />
+          ) : weekCount === 0 ? (
+            <motion.div
+              key="empty"
+              className="empty plan-empty"
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+            >
+              <div className="art">
+                <CalendarDays size={36} strokeWidth={2} />
+              </div>
+              <h3>{offset < 0 ? 'Nothing was planned' : 'A fresh week'}</h3>
+              <p>
+                {offset < 0
+                  ? 'Nothing was on the menu this week. Jump back to today to plan ahead.'
+                  : 'Plan a few meals and Mise will turn them into one tidy shopping list.'}
+              </p>
+              <motion.button
+                type="button"
+                className="btn btn-primary plan-empty-btn"
+                whileTap={{ scale: 0.95 }}
+                onClick={() => (offset < 0 ? goToday() : openPicker(firstFuture))}
+              >
+                {offset < 0 ? (
+                  'Back to this week'
+                ) : (
+                  <>
+                    <Plus size={18} strokeWidth={2.6} /> Plan a meal
+                  </>
+                )}
+              </motion.button>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {days.map((d, i) => {
+          const k = keys[i]
+          return (
+            <DaySection
+              key={k}
+              dayKey={k}
+              date={d}
+              entries={byDay.get(k) ?? []}
+              recipes={recipes}
+              isToday={k === today}
+              past={k < today}
+              fresh={fresh}
+              onAdd={openPicker}
+              setEl={(el) => {
+                if (el) dayEls.current.set(k, el)
+                else dayEls.current.delete(k)
+              }}
+            />
+          )
+        })}
+
+        {weekCount > 0 && <p className="plan-hint faint">Swipe a meal left to remove it · swipe the week to change it</p>}
+      </motion.div>
+
+      <RecipePickerSheet
+        open={picker.open}
+        onClose={() => setPicker((p) => ({ ...p, open: false }))}
+        title={`Add to ${dayName(picker.day)}`}
+        onPick={onPick}
+      />
+    </div>
+  )
+}
+
+function stripBottomFor(sc: HTMLElement, st: HTMLElement | null) {
+  // Height the strip will cover once it's pinned to the top.
+  return st ? st.offsetHeight + parseFloat(getComputedStyle(st).marginTop || '0') : 0
+}
+
+const titleVariants = {
+  enter: (d: number) => ({ x: d * 36, opacity: 0 }),
+  center: { x: 0, opacity: 1 },
+  exit: (d: number) => ({ x: d * -36, opacity: 0 }),
+}
+
+function ShopCard({
+  meals,
+  ingredients,
+  thumbs,
+  done,
+  onShop,
+}: {
+  meals: number
+  ingredients: number
+  thumbs: Recipe[]
+  done: boolean
+  onShop: () => void
+}) {
+  return (
+    <motion.div
+      className="plan-shop-wrap"
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+    >
+      <motion.button type="button" className="plan-shop" whileTap={{ scale: 0.97 }} onClick={onShop}>
+        <span className="plan-shop-thumbs" aria-hidden>
+          {thumbs.map((r, i) => (
+            <span key={r.id} className="plan-shop-thumb" style={{ zIndex: 3 - i }}>
+              <RecipeImage image={r.image} color={r.imageColor} />
+            </span>
+          ))}
+        </span>
+        <span className="plan-shop-text">
+          <span className="display plan-shop-title">Shop for this week</span>
+          <span className="plan-shop-sub">
+            {plural(meals, 'meal')} planned · {plural(ingredients, 'ingredient')}
+          </span>
+        </span>
+        <span className="plan-shop-btn">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={done ? 'done' : 'cart'}
+              initial={{ scale: 0.3, rotate: -40, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              exit={{ scale: 0.3, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 600, damping: 18 }}
+            >
+              {done ? <Check size={22} strokeWidth={3} /> : <ShoppingBasket size={21} strokeWidth={2.4} />}
+            </motion.span>
+          </AnimatePresence>
+        </span>
+      </motion.button>
+    </motion.div>
+  )
+}
+
+function DaySection({
+  dayKey,
+  date,
+  entries,
+  recipes,
+  isToday,
+  past,
+  fresh,
+  onAdd,
+  setEl,
+}: {
+  dayKey: string
+  date: Date
+  entries: PlanEntry[]
+  recipes: Record<string, Recipe>
+  isToday: boolean
+  past: boolean
+  fresh: string | null
+  onAdd: (k: string) => void
+  setEl: (el: HTMLElement | null) => void
+}) {
+  const rel = relativeDay(dayKey)
+  return (
+    <section className={`plan-day ${isToday ? 'today' : ''} ${past ? 'past' : ''}`} ref={setEl} aria-label={fmtWeekdayLong(date)}>
+      <div className="plan-day-head">
+        <div className="plan-day-name">
+          <h2 className="display">{rel ?? fmtWeekdayLong(date)}</h2>
+          <span>
+            {rel ? `${fmtWeekdayLong(date)}, ` : ''}
+            {fmtMonthDay(date)}
+          </span>
+        </div>
+        <motion.button
+          type="button"
+          className="plan-add"
+          whileTap={{ scale: 0.9 }}
+          aria-label={`Add a meal on ${fmtWeekdayLong(date)}`}
+          onClick={() => onAdd(dayKey)}
+        >
+          <Plus size={16} strokeWidth={2.8} /> Add
+        </motion.button>
+      </div>
+      <div className="plan-meals">
+        <AnimatePresence initial={false}>
+          {entries.map((e) => (
+            <MealRow key={e.id} entry={e} recipe={e.recipeId ? recipes[e.recipeId] : undefined} fresh={fresh === e.id} />
+          ))}
+          {entries.length === 0 && (
+            <motion.div
+              key="none"
+              className="plan-meal-wrap"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={COLLAPSE}
+            >
+              <div className="plan-meal-pad">
+                <button type="button" className="plan-none" onClick={() => onAdd(dayKey)}>
+                  {past ? 'Nothing planned' : (
+                    <>
+                      <Plus size={16} strokeWidth={2.6} /> Plan a meal
+                    </>
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </section>
+  )
+}
+
+const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEntry; recipe?: Recipe; fresh: boolean }) {
+  const remove = () => {
+    const undo = useData.getState().removePlanEntry(entry.id)
+    buzz('warning')
+    toast({ text: `Removed ${recipe?.title ?? entry.note ?? 'meal'}`, icon: 'trash', action: { label: 'Undo', run: undo } })
+  }
+  const t = recipe ? shortMinutes(totalMinutes(recipe)) : null
+  const servings = entry.servings ?? null
+
+  return (
+    <motion.div
+      className="plan-meal-wrap"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={COLLAPSE}
+    >
+      <div className="plan-meal-pad">
+        <SwipeRow
+          className={`plan-swipe ${fresh ? 'fresh' : ''}`}
+          onLeft={{ icon: <Trash2 size={21} strokeWidth={2.4} />, label: 'Remove', tone: 'danger', dismiss: true, onCommit: remove }}
+        >
+          {recipe ? (
+            <motion.button
+              type="button"
+              className="plan-meal"
+              whileTap={{ scale: 0.98 }}
+              onClick={() => {
+                buzz('light')
+                nav.openRecipe(recipe.id, `plan-${entry.id}`)
+              }}
+            >
+              <motion.div layoutId={`img-plan-${entry.id}-${recipe.id}`} className="plan-meal-img" style={{ borderRadius: 13 }}>
+                <RecipeImage image={recipe.image} color={recipe.imageColor} />
+              </motion.div>
+              <span className="plan-meal-text">
+                <span className={`plan-slot slot-${entry.slot}`}>{SLOT_LABELS[entry.slot]}</span>
+                <b>{recipe.title}</b>
+                {(t || servings) && (
+                  <small>
+                    {t && (
+                      <span>
+                        <Clock size={12} strokeWidth={2.6} /> {t}
+                      </span>
+                    )}
+                    {servings && (
+                      <span>
+                        <Users size={12} strokeWidth={2.6} /> {servings}
+                      </span>
+                    )}
+                  </small>
+                )}
+              </span>
+              <ChevronRight size={18} className="plan-meal-chev" />
+            </motion.button>
+          ) : (
+            <div className="plan-meal plan-meal-note">
+              <span className="plan-meal-img plan-note-tile">
+                <UtensilsCrossed size={20} strokeWidth={2.2} />
+              </span>
+              <span className="plan-meal-text">
+                <span className={`plan-slot slot-${entry.slot}`}>{SLOT_LABELS[entry.slot]}</span>
+                <b>{entry.note}</b>
+              </span>
+            </div>
+          )}
+        </SwipeRow>
+      </div>
+    </motion.div>
+  )
+})

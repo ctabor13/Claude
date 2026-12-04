@@ -1,0 +1,434 @@
+/* Add / import sheet */
+.add-sheet .sheet-body {
+  padding-bottom: calc(22px + var(--safe-bottom));
+}
+.add-autoh {
+  overflow: hidden;
+  /* room for focus rings and tile shadows inside the clipped area */
+  margin: -6px -6px 0;
+}
+.add-autoh > div {
+  position: relative;
+  padding: 6px 6px 2px;
+}
+.add-pane {
+  width: 100%;
+}
+
+.add-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -10px;
+}
+.add-back {
+  color: var(--ink);
+}
+
+/* Menu tiles */
+.add-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.add-tile {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  min-height: 148px;
+  padding: 16px 16px 18px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  text-align: left;
+  overflow: hidden;
+}
+.add-tile[disabled] {
+  opacity: 0.8;
+}
+.add-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+}
+.add-tile-title {
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.add-tile-sub {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.add-tile-link {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.add-tile-link .add-tile-icon {
+  background: rgba(255, 255, 255, 0.22);
+  color: inherit;
+  box-shadow: none;
+}
+.add-tile-link .add-tile-sub {
+  color: color-mix(in srgb, var(--on-accent) 82%, transparent);
+}
+.add-tile-link::after {
+  /* a soft glow, like light on a plate */
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: -50px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.28), transparent);
+  pointer-events: none;
+}
+.add-tile-text .add-tile-icon {
+  background: var(--basil-soft);
+  color: var(--basil);
+  box-shadow: none;
+}
+.add-tile-write .add-tile-icon {
+  background: color-mix(in srgb, var(--saffron) 24%, var(--surface));
+  color: color-mix(in srgb, var(--saffron) 45%, var(--ink));
+  box-shadow: none;
+}
+.add-tile-photo .add-tile-icon {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+.add-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+.add-tip svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.add-spin {
+  animation: add-spin 0.9s linear infinite;
+}
+@keyframes add-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Link */
+.add-url {
+  height: 56px;
+  padding-right: 6px;
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-1);
+}
+.add-url.busy {
+  color: var(--accent);
+}
+.add-url input {
+  font-weight: 600;
+}
+.add-clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  color: var(--surface);
+  flex: none;
+}
+.add-paste {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 750;
+  flex: none;
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.add-paste:active {
+  transform: scale(0.94);
+}
+.add-hint {
+  margin: 12px 4px 16px;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.45;
+}
+.add-go {
+  min-height: 54px;
+  font-size: 16px;
+}
+
+.add-work {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+.add-progress {
+  display: grid;
+  gap: 12px;
+}
+.add-skel {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding: 10px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-1);
+}
+.add-skel-img {
+  width: 84px;
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+  overflow: hidden;
+  flex: none;
+  background: var(--surface-2);
+}
+.add-skel-lines {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding-right: 6px;
+}
+.add-skel-lines > span {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+}
+.add-skel-pills {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.add-skel-pills span {
+  display: block;
+  width: 72px;
+  height: 22px;
+  border-radius: var(--r-pill);
+}
+.shimmer {
+  background: linear-gradient(
+      100deg,
+      transparent 20%,
+      color-mix(in srgb, var(--surface) 75%, transparent) 50%,
+      transparent 80%
+    )
+    var(--surface-2);
+  background-size: 220% 100%, 100% 100%;
+  animation: add-shimmer 1.25s ease-in-out infinite;
+}
+@keyframes add-shimmer {
+  from {
+    background-position: 130% 0, 0 0;
+  }
+  to {
+    background-position: -30% 0, 0 0;
+  }
+}
+.add-skel.found .add-skel-lines h3 {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.add-skel.found .add-skel-lines p {
+  font-size: 13px;
+  font-weight: 650;
+}
+.add-skel.found .add-skel-lines {
+  gap: 4px;
+}
+.add-found-check {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--basil);
+  color: #fff;
+  box-shadow: 0 0 0 3px var(--surface), var(--shadow-2);
+}
+:root[data-theme='dark'] .add-found-check {
+  color: #0d1a12;
+}
+.add-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 26px;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--ink);
+  overflow: hidden;
+}
+.add-stage svg {
+  color: var(--accent);
+  flex: none;
+}
+.add-stage.done {
+  color: var(--basil);
+}
+.add-host {
+  margin-top: -8px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* Error */
+.add-error {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 22px 18px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  text-align: center;
+}
+.add-error-icon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-1);
+}
+.add-error h3 {
+  font-size: 21px;
+  line-height: 1.15;
+}
+.add-error p {
+  max-width: 34ch;
+  font-size: 14.5px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.add-error-actions {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* Text */
+.add-text-box {
+  position: relative;
+}
+.add-textarea {
+  min-height: 34vh;
+  max-height: 46vh;
+  resize: none;
+  padding-bottom: 20px;
+  font-size: 16px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-1);
+}
+.add-paste-float {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: var(--shadow-2);
+}
+.add-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 12px 0 14px;
+}
+.add-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.add-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.add-pill-title {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.add-pill-ing {
+  background: var(--basil-soft);
+  color: var(--basil);
+}
+.add-pill-steps {
+  background: color-mix(in srgb, var(--saffron) 22%, var(--surface));
+  color: color-mix(in srgb, var(--saffron) 40%, var(--ink));
+}
+.add-pill-src {
+  padding-right: 4px;
+  color: var(--ink-2);
+}
+.add-pill-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  flex: none;
+}
+.add-count {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.add-count b {
+  font-weight: 850;
+}

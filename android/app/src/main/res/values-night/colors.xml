@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- --bg from src/styles/tokens.css (dark) -->
+    <!-- Brand background, dark (bg in src/styles/tokens.css) -->
     <color name="mise_background">#100E0C</color>
 </resources>

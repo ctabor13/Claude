@@ -1,0 +1,263 @@
+/* Timer ring (shared with cook mode) */
+.tring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--paprika);
+}
+.tring svg {
+  position: absolute;
+  inset: 0;
+}
+.tring-track {
+  stroke: currentColor;
+  opacity: 0.2;
+}
+.tring-arc {
+  stroke: currentColor;
+  transition: stroke-dashoffset 260ms linear, opacity 200ms;
+}
+.tring-in {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+/* Dock */
+.tdock-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background: color-mix(in srgb, var(--scrim) 45%, transparent);
+}
+.tdock {
+  position: absolute;
+  right: 14px;
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 84px);
+  z-index: 80;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.tdock > * {
+  pointer-events: auto;
+}
+
+.tdock-pill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 16px 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: var(--shadow-3);
+  transform-origin: 100% 100%;
+  white-space: nowrap;
+}
+.tdock-pill .tring {
+  color: var(--paprika);
+}
+.tdock-pill .tring-track {
+  stroke: var(--bg);
+  opacity: 0.22;
+}
+.tdock-pill .tring-in {
+  color: var(--bg);
+}
+.tdock-time {
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.tdock-pill.paused .tdock-time {
+  opacity: 0.6;
+}
+.tdock-pill.done {
+  background: var(--paprika);
+  color: #fff;
+  animation: tdock-pulse 1.3s var(--ease-out) infinite;
+}
+.tdock-pill.done .tring,
+.tdock-pill.done .tring-in {
+  color: #fff;
+}
+.tdock-pill.done .tring-track {
+  stroke: #fff;
+}
+.tdock-badge {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--paprika);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 22px;
+  text-align: center;
+  box-shadow: 0 0 0 2.5px var(--bg);
+}
+.tdock-pill.done .tdock-badge {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+@keyframes tdock-pulse {
+  0% {
+    box-shadow: var(--shadow-3), 0 0 0 0 color-mix(in srgb, var(--paprika) 60%, transparent);
+  }
+  70% {
+    box-shadow: var(--shadow-3), 0 0 0 16px color-mix(in srgb, var(--paprika) 0%, transparent);
+  }
+  100% {
+    box-shadow: var(--shadow-3), 0 0 0 0 color-mix(in srgb, var(--paprika) 0%, transparent);
+  }
+}
+
+/* Expanded card */
+.tdock-card {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(352px, calc(100vw - 28px));
+  max-height: min(62vh, 520px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
+  transform-origin: 100% 100%;
+  overflow: hidden;
+}
+.tdock-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px 2px 18px;
+}
+.tdock-head h3 {
+  font-family: var(--font-display);
+  font-variation-settings: 'SOFT' 100;
+  font-size: 21px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.tdock-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 22px;
+  text-align: center;
+}
+.tdock-collapse {
+  margin-left: auto;
+  color: var(--ink-2);
+}
+.tdock-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 8px 10px;
+  display: grid;
+  gap: 4px;
+}
+.tdock-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 6px 6px;
+  border-radius: var(--r-lg);
+  transition: background var(--t-med);
+}
+.tdock-row.done {
+  background: var(--accent-soft);
+  animation: tdock-row-pulse 1.3s ease-in-out infinite;
+}
+.tdock-ringbtn {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  flex: none;
+}
+.tdock-ringbtn .tring-in {
+  color: var(--ink);
+}
+.tdock-row.done .tring {
+  color: var(--paprika);
+}
+.tdock-row.done .tring-in {
+  color: var(--paprika);
+}
+.tdock-row.paused .tring {
+  color: var(--ink-3);
+}
+.tdock-row-text {
+  flex: 1;
+  display: grid;
+  gap: 0;
+  padding: 2px 4px;
+  text-align: left;
+  min-height: 44px;
+  align-content: center;
+}
+.tdock-row-text[disabled] {
+  cursor: default;
+}
+.tdock-row-text b {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.tdock-row.paused .tdock-row-text b {
+  color: var(--ink-3);
+}
+.tdock-row.done .tdock-row-text b {
+  color: var(--accent-ink);
+}
+.tdock-row-text > span {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tdock-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  flex: none;
+}
+.tdock-row.done .tdock-btn {
+  background: var(--surface);
+}
+
+@keyframes tdock-row-pulse {
+  50% {
+    background: color-mix(in srgb, var(--paprika) 24%, var(--surface));
+  }
+}

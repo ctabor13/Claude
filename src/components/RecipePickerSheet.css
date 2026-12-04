@@ -1,0 +1,181 @@
+/* Recipe picker sheet (meal planner) */
+.rp {
+  display: grid;
+  gap: 4px;
+}
+.rp-top {
+  position: sticky;
+  top: -6px;
+  z-index: 3;
+  margin: -6px calc(var(--pad) * -1) 0;
+  padding: 6px var(--pad) 12px;
+  background: var(--surface);
+}
+.rp-search {
+  background: var(--surface-2);
+  box-shadow: none;
+}
+.rp-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.rp-clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  color: var(--surface);
+  flex: none;
+}
+.rp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 4px;
+  font-weight: 750;
+  color: var(--ink-2);
+}
+
+.rp-slots {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 10px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+.rp-slot {
+  position: relative;
+  height: 38px;
+  border-radius: var(--r-pill);
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--ink-2);
+  transition: color var(--t-fast);
+}
+.rp-slot span {
+  position: relative;
+}
+.rp-slot.on {
+  color: var(--ink);
+}
+.rp-slot-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+:root[data-theme='dark'] .rp-slot-pill {
+  background: var(--surface-3);
+}
+
+.rp-list {
+  display: grid;
+  gap: 2px;
+  margin: 0 -6px;
+}
+.rp-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 72px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background var(--t-fast);
+}
+.rp-row:active {
+  background: var(--surface-2);
+}
+.rp-img,
+.rp-note-tile {
+  width: 48px;
+  height: 60px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex: none;
+  box-shadow: var(--shadow-1);
+}
+.rp-note-tile {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--saffron) 22%, var(--surface));
+  color: color-mix(in srgb, var(--saffron) 55%, var(--ink));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--saffron) 35%, transparent);
+}
+.rp-row-note {
+  margin-bottom: 4px;
+}
+.rp-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.rp-text b {
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rp-text small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-fav {
+  color: var(--paprika);
+  flex: none;
+}
+.rp-plus {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  flex: none;
+  margin-right: 4px;
+}
+
+.rp-empty {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 15px;
+}
+
+.rp-note {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+}
+.rp-ideas-label {
+  margin: 8px 0 0 4px;
+  font-size: 13px;
+  font-weight: 750;
+}
+.rp-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rp-note-submit {
+  margin-top: 14px;
+}

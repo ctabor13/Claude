@@ -11,6 +11,7 @@ import { createRequire } from 'node:module'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { deflateSync, inflateSync } from 'node:zlib'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
@@ -220,12 +221,50 @@ async function render(page, svgText, w, h, out) {
   await page.setContent(
     `<!doctype html><html><head><style>html,body{margin:0;background:transparent}svg{display:block;width:${w}px;height:${h}px}</style></head><body>${svgText}</body></html>`,
   )
-  const buf = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: w, height: h } })
+  const buf = recompressPng(
+    await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: w, height: h } }),
+  )
   if (out) {
     await mkdir(dirname(out), { recursive: true })
     await writeFile(out, buf)
   }
   return buf
+}
+
+// Chromium writes PNGs with fast compression; re-deflating the pixel data at level 9 is
+// lossless and roughly halves the files (smaller APK and service-worker precache).
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+  return c >>> 0
+})
+function crc32(bytes) {
+  let c = 0xffffffff
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+function recompressPng(buf) {
+  const chunks = []
+  const idat = []
+  for (let off = 8; off < buf.length; ) {
+    const len = buf.readUInt32BE(off)
+    const type = buf.toString('latin1', off + 4, off + 8)
+    const data = buf.subarray(off + 8, off + 8 + len)
+    off += 12 + len
+    if (type !== 'IDAT') chunks.push({ type, data })
+    else if (idat.push(data) === 1) chunks.push({ type })
+  }
+  const packed = deflateSync(inflateSync(Buffer.concat(idat)), { level: 9, memLevel: 9 })
+  const parts = [buf.subarray(0, 8)]
+  for (const { type, data = packed } of chunks) {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(data.length, 0)
+    head.write(type, 4, 'latin1')
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0)
+    parts.push(head, data, crc)
+  }
+  return Buffer.concat(parts)
 }
 
 const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }

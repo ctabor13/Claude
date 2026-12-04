@@ -1,0 +1,644 @@
+// Platform bridge. The one module that knows whether Mise runs as the Android app (Capacitor),
+// an installed PWA, a browser tab, or inside a sandboxed iframe (preview hosts).
+//
+// Rules: every export works or quietly no-ops everywhere, and never throws (async ones resolve
+// or reject only where documented). Capacitor plugins are loaded with dynamic import() and only
+// on native, so the web/iframe build never executes native code paths.
+//
+// Call from src/main.tsx at startup: registerServiceWorker(), onBackButton(), onSharedContent(),
+// and hideSplash() once the first screen has rendered.
+
+import type { PluginListenerHandle } from '@capacitor/core'
+
+// ---------------------------------------------------------------------------
+// Detection
+// ---------------------------------------------------------------------------
+
+type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string }
+
+function detectPlatform(): 'android' | 'ios' | 'web' {
+  try {
+    // Capacitor's native bridge defines window.Capacitor before any app script runs.
+    const cap = (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor
+    if (cap?.isNativePlatform?.() === true) {
+      const name = cap.getPlatform?.()
+      if (name === 'android' || name === 'ios') return name
+    }
+  } catch {
+    /* fall through to web */
+  }
+  return 'web'
+}
+
+export const platformName: 'android' | 'ios' | 'web' = detectPlatform()
+export const isNative: boolean = platformName !== 'web'
+
+/** Load a module once; a failed load may be retried later. */
+function lazy<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null
+  return () =>
+    (pending ??= load().catch((err: unknown) => {
+      pending = null
+      throw err
+    }))
+}
+
+const loadCore = lazy(() => import('@capacitor/core'))
+const loadApp = lazy(() => import('@capacitor/app'))
+const loadHaptics = lazy(() => import('@capacitor/haptics'))
+const loadShare = lazy(() => import('@capacitor/share'))
+const loadStatusBar = lazy(() => import('@capacitor/status-bar'))
+const loadSplash = lazy(() => import('@capacitor/splash-screen'))
+const loadKeepAwake = lazy(() => import('@capacitor-community/keep-awake'))
+
+const ignore = () => {}
+
+// ---------------------------------------------------------------------------
+// Haptics
+// ---------------------------------------------------------------------------
+
+export type HapticKind = 'selection' | 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error'
+
+// navigator.vibrate patterns (ms), kept short so taps feel like ticks rather than buzzes.
+const VIBRATION: Record<HapticKind, number | number[]> = {
+  selection: 6,
+  light: 10,
+  medium: 16,
+  heavy: 24,
+  success: [12, 60, 18],
+  warning: [18, 70, 18],
+  error: [22, 50, 22, 50, 28],
+}
+
+/** Tactile feedback. Fire and forget. */
+export function haptic(kind: HapticKind): void {
+  if (!isNative) {
+    try {
+      // Unsupported on iOS Safari and refused in cross-origin iframes until the user taps; both no-op.
+      navigator.vibrate?.(VIBRATION[kind])
+    } catch {
+      /* ignore */
+    }
+    return
+  }
+  void loadHaptics()
+    .then(({ Haptics, ImpactStyle, NotificationType }) => {
+      switch (kind) {
+        // Capacitor's Android impact presets are long (43-60 ms) buzzes, so the light kinds use
+        // short one-shot pulses at the device's default strength instead.
+        case 'selection':
+          return Haptics.vibrate({ duration: 8 })
+        case 'light':
+          return Haptics.vibrate({ duration: 12 })
+        case 'medium':
+          return Haptics.vibrate({ duration: 20 })
+        case 'heavy':
+          return Haptics.impact({ style: ImpactStyle.Heavy })
+        case 'success':
+          return Haptics.notification({ type: NotificationType.Success })
+        case 'warning':
+          return Haptics.notification({ type: NotificationType.Warning })
+        case 'error':
+          return Haptics.notification({ type: NotificationType.Error })
+      }
+    })
+    .catch(ignore)
+}
+
+// ---------------------------------------------------------------------------
+// Keep the screen on (cook mode)
+// ---------------------------------------------------------------------------
+
+let wakeWanted = false
+let wakeLock: WakeLockSentinel | null = null
+let wakeHooked = false
+
+async function acquireWakeLock(): Promise<void> {
+  if (!wakeWanted || (wakeLock && !wakeLock.released)) return
+  if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
+  if (document.visibilityState !== 'visible') return // re-acquired on visibilitychange
+  const lock = await navigator.wakeLock.request('screen')
+  if (!wakeWanted) {
+    await lock.release().catch(ignore)
+    return
+  }
+  wakeLock = lock
+  lock.addEventListener('release', () => {
+    if (wakeLock === lock) wakeLock = null
+  })
+}
+
+/** Keep the screen awake while `on`. Resolves when applied; never rejects. */
+export async function keepAwake(on: boolean): Promise<void> {
+  wakeWanted = on
+  try {
+    if (isNative) {
+      const { KeepAwake } = await loadKeepAwake()
+      await (on ? KeepAwake.keepAwake() : KeepAwake.allowSleep())
+      return
+    }
+    if (on) {
+      if (!wakeHooked) {
+        wakeHooked = true
+        // The browser drops the lock whenever the page is hidden; take it again on return.
+        document.addEventListener('visibilitychange', () => {
+          if (wakeWanted && document.visibilityState === 'visible') void acquireWakeLock().catch(ignore)
+        })
+      }
+      await acquireWakeLock()
+    } else if (wakeLock) {
+      const lock = wakeLock
+      wakeLock = null
+      await lock.release()
+    }
+  } catch {
+    /* unsupported, or refused by permissions policy in an iframe */
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Share out
+// ---------------------------------------------------------------------------
+
+export interface ShareData {
+  title?: string
+  text?: string
+  url?: string
+}
+
+function clean(data: ShareData): ShareData {
+  const out: ShareData = {}
+  for (const key of ['title', 'text', 'url'] as const) {
+    const value = data[key]?.trim()
+    if (value) out[key] = value
+  }
+  return out
+}
+
+function shareAsText({ title, text, url }: ShareData): string {
+  const parts: string[] = []
+  if (title && !text?.startsWith(title)) parts.push(title)
+  if (text) parts.push(text)
+  if (url && !text?.includes(url)) parts.push(url)
+  return parts.join('\n')
+}
+
+async function copyToClipboard(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+      return true
+    }
+  } catch {
+    /* try the legacy path */
+  }
+  try {
+    const area = document.createElement('textarea')
+    area.value = value
+    area.setAttribute('readonly', '')
+    area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
+
+function isCancel(err: unknown): boolean {
+  const e = err as { name?: string; message?: string } | null
+  return e?.name === 'AbortError' || /cancel/i.test(e?.message ?? '')
+}
+
+/**
+ * Share via the system share sheet, falling back to the clipboard.
+ * 'failed' also covers the user dismissing the share sheet, so don't show an error for it.
+ */
+export async function share(data: ShareData): Promise<'shared' | 'copied' | 'failed'> {
+  try {
+    const payload = clean(data)
+    if (!payload.title && !payload.text && !payload.url) return 'failed'
+    if (isNative) {
+      try {
+        const { Share } = await loadShare()
+        await Share.share({ ...payload, dialogTitle: payload.title ?? 'Share' })
+        return 'shared'
+      } catch (err) {
+        if (isCancel(err)) return 'failed'
+      }
+    } else if (typeof navigator.share === 'function') {
+      try {
+        if (navigator.canShare && !navigator.canShare(payload)) throw new Error('cannot share this')
+        await navigator.share(payload)
+        return 'shared'
+      } catch (err) {
+        if (isCancel(err)) return 'failed'
+        // NotAllowedError (iframe permissions policy, no user gesture) and friends: copy instead.
+      }
+    }
+    return (await copyToClipboard(shareAsText(payload))) ? 'copied' : 'failed'
+  } catch {
+    return 'failed'
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Android back button
+// ---------------------------------------------------------------------------
+
+const backHandlers: Array<() => boolean> = []
+let backListening = false
+
+/**
+ * Native only: handle the hardware back button / back gesture. The newest handler runs first;
+ * return true if it handled the back (popped a screen). If every handler returns false the app is
+ * sent to the background like a normal Android app. On web this is a no-op (use history).
+ */
+export function onBackButton(handler: () => boolean): () => void {
+  if (!isNative) return ignore
+  const entry = () => handler()
+  backHandlers.push(entry)
+  if (!backListening) {
+    backListening = true
+    void loadApp()
+      .then(({ App }) =>
+        App.addListener('backButton', () => {
+          for (let i = backHandlers.length - 1; i >= 0; i--) {
+            try {
+              if (backHandlers[i]()) return
+            } catch {
+              /* a broken handler must not trap the user */
+            }
+          }
+          void App.minimizeApp().catch(() => App.exitApp().catch(ignore))
+        }),
+      )
+      .catch(() => {
+        backListening = false
+      })
+  }
+  return () => {
+    const i = backHandlers.indexOf(entry)
+    if (i !== -1) backHandlers.splice(i, 1)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fetch a web page (recipe import)
+// ---------------------------------------------------------------------------
+
+const MOBILE_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+const FETCH_TIMEOUT_MS = 20_000
+
+async function webGet(url: string): Promise<string> {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null
+  try {
+    const res = await fetch(url, {
+      redirect: 'follow',
+      credentials: 'omit',
+      headers: { Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8' },
+      signal: ctrl?.signal,
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.text()
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+function withProxy(proxy: string, url: string): string {
+  // "https://proxy.example/?url={url}" or a plain prefix such as "https://corsproxy.io/?url=".
+  return proxy.includes('{url}') ? proxy.replace('{url}', encodeURIComponent(url)) : proxy + encodeURIComponent(url)
+}
+
+function reason(err: unknown): string {
+  if (err instanceof Error) return err.name === 'AbortError' ? 'timed out' : err.message
+  return String(err)
+}
+
+/**
+ * Download a page as text. Native: CapacitorHttp (no CORS) with a mobile browser User-Agent.
+ * Web: direct fetch, then `corsProxy + encodeURIComponent(url)` if a proxy is set.
+ * Rejects with an Error whose message can be shown to the user.
+ */
+export async function fetchText(url: string, opts: { corsProxy?: string } = {}): Promise<string> {
+  let target: URL
+  try {
+    target = new URL(url.trim())
+  } catch {
+    throw new Error(`That doesn't look like a web link: ${url}`)
+  }
+  if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+    throw new Error(`Only web links (http/https) can be imported: ${url}`)
+  }
+  const host = target.hostname
+
+  if (isNative) {
+    let res: { status: number; data: unknown }
+    try {
+      const { CapacitorHttp } = await loadCore()
+      res = await CapacitorHttp.get({
+        url: target.href,
+        headers: {
+          'User-Agent': MOBILE_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': navigator.language || 'en',
+        },
+        responseType: 'text',
+        connectTimeout: 15_000,
+        readTimeout: FETCH_TIMEOUT_MS,
+      })
+    } catch (err) {
+      throw new Error(`Couldn't reach ${host} (${reason(err)}). Check your connection and try again.`)
+    }
+    if (res.status >= 400) throw new Error(`${host} refused the request (HTTP ${res.status}).`)
+    return typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '')
+  }
+
+  let direct: unknown
+  try {
+    return await webGet(target.href)
+  } catch (err) {
+    direct = err
+  }
+  const proxy = opts.corsProxy?.trim()
+  if (proxy) {
+    try {
+      return await webGet(withProxy(proxy, target.href))
+    } catch (err) {
+      throw new Error(`Couldn't load ${host}, even through the CORS proxy (${reason(err)}).`)
+    }
+  }
+  const msg = reason(direct)
+  if (/^HTTP \d+/.test(msg)) throw new Error(`${host} refused the request (${msg}).`)
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(`You're offline, so ${host} can't be loaded right now.`)
+  }
+  throw new Error(
+    `Couldn't load ${host} from the browser (many sites block this). Add a CORS proxy in Settings, use the Android app, or paste the recipe text instead.`,
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Share in (Android share sheet -> Mise)
+// ---------------------------------------------------------------------------
+
+export interface SharedContent {
+  /** Page title / subject, when the sending app provides one. */
+  title?: string
+  /** Shared text with the link (if any) taken out. Absent when the share was only a link. */
+  text?: string
+  /** The first http(s) link in the share. */
+  url?: string
+}
+
+interface ShareIntentPlugin {
+  getSharedText(): Promise<{ title?: string; text?: string }>
+  addListener(
+    eventName: 'shareReceived',
+    listener: (data: { title?: string; text?: string }) => void,
+  ): Promise<PluginListenerHandle>
+}
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>"'`]+/i
+
+function trimUrl(url: string): string {
+  let out = url.replace(/[.,;:!?'"»”’\]}]+$/, '')
+  // Keep a closing parenthesis only when it is balanced (Wikipedia-style links).
+  while (out.endsWith(')') && (out.match(/\(/g)?.length ?? 0) < (out.match(/\)/g)?.length ?? 0)) {
+    out = out.slice(0, -1).replace(/[.,;:!?'"»”’\]}]+$/, '')
+  }
+  return out
+}
+
+function normalizeShare(raw: { title?: unknown; text?: unknown; url?: unknown } | null | undefined): SharedContent | null {
+  if (!raw) return null
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  let title = str(raw.title)
+  let text = str(raw.text)
+  let url = str(raw.url)
+  if (!url && text) {
+    const m = URL_IN_TEXT.exec(text)
+    if (m) {
+      url = trimUrl(m[0])
+      text = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim() || undefined
+    }
+  } else if (url && text?.includes(url)) {
+    text = text.replace(url, '').trim() || undefined
+  }
+  if (title && title === url) title = undefined
+  if (!title && !text && !url) return null
+  const out: SharedContent = {}
+  if (title) out.title = title
+  if (text) out.text = text
+  if (url) out.url = url
+  return out
+}
+
+const shareSubscribers = new Set<(p: SharedContent) => void>()
+const shareQueue: SharedContent[] = []
+let shareSourcesStarted = false
+let lastShare = { key: '', at: 0 }
+
+function flushShares() {
+  if (shareSubscribers.size === 0) return // keep them until someone listens
+  for (const payload of shareQueue.splice(0)) {
+    for (const cb of [...shareSubscribers]) {
+      try {
+        cb(payload)
+      } catch {
+        /* subscriber errors stay with the subscriber */
+      }
+    }
+  }
+}
+
+function emitShare(raw: Parameters<typeof normalizeShare>[0]) {
+  const payload = normalizeShare(raw)
+  if (!payload) return
+  const key = JSON.stringify(payload)
+  const now = Date.now()
+  if (key === lastShare.key && now - lastShare.at < 2000) return
+  lastShare = { key, at: now }
+  shareQueue.push(payload)
+  setTimeout(flushShares, 0)
+}
+
+/** Web: the installed PWA's share_target opens ./?title=&text=&url=. Read once, then tidy the URL. */
+function readShareTargetParams() {
+  try {
+    const here = new URL(window.location.href)
+    const keys = ['title', 'text', 'url'] as const
+    if (!keys.some((k) => here.searchParams.has(k))) return
+    const raw: Record<string, string | undefined> = {}
+    for (const k of keys) {
+      raw[k] = here.searchParams.get(k) ?? undefined
+      here.searchParams.delete(k)
+    }
+    try {
+      history.replaceState(history.state, '', here.pathname + here.search + here.hash)
+    } catch {
+      /* sandboxed / opaque origin */
+    }
+    emitShare(raw)
+  } catch {
+    /* ignore */
+  }
+}
+
+function startShareSources() {
+  if (shareSourcesStarted) return
+  shareSourcesStarted = true
+  if (!isNative) {
+    readShareTargetParams()
+    return
+  }
+  void (async () => {
+    try {
+      const { registerPlugin } = await loadCore()
+      // Native side: android/app/src/main/java/app/mise/recipes/ShareIntentPlugin.java
+      const plugin = registerPlugin<ShareIntentPlugin>('ShareIntent')
+      await plugin.addListener('shareReceived', (data) => emitShare(data)) // warm start
+      emitShare(await plugin.getSharedText()) // cold start
+    } catch {
+      /* plugin missing (e.g. iOS): nothing to receive */
+    }
+  })()
+}
+
+/**
+ * Text and links shared into Mise from other apps: the Android share sheet in the native app
+ * (cold and warm start), or the installed PWA's share target on the web. Shares that arrive
+ * before anyone subscribes are queued; delivery is always async. Returns an unsubscribe function.
+ */
+export function onSharedContent(cb: (p: SharedContent) => void): () => void {
+  const subscriber = (p: SharedContent) => cb(p)
+  shareSubscribers.add(subscriber)
+  try {
+    startShareSources()
+  } catch {
+    /* ignore */
+  }
+  if (shareQueue.length) setTimeout(flushShares, 0)
+  return () => {
+    shareSubscribers.delete(subscriber)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// System bars, splash, service worker
+// ---------------------------------------------------------------------------
+
+/**
+ * Match the system bars to the app theme. `theme` is the app's theme ('dark' = light icons),
+ * `color` the background behind the bars. Web: updates <meta name="theme-color">.
+ */
+export function setStatusBar(theme: 'light' | 'dark', color: string): void {
+  try {
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color))
+  } catch {
+    /* ignore */
+  }
+  if (!isNative) return
+  void (async () => {
+    try {
+      // SystemBars (Capacitor core) styles both the status bar and the navigation bar.
+      const { SystemBars, SystemBarsStyle } = await loadCore()
+      await SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light })
+    } catch {
+      try {
+        const { StatusBar, Style } = await loadStatusBar()
+        await StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light })
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      // Only has an effect before Android 15; newer Android is always edge-to-edge (bars are transparent).
+      const { StatusBar } = await loadStatusBar()
+      await StatusBar.setBackgroundColor({ color })
+    } catch {
+      /* ignore */
+    }
+  })()
+}
+
+let splashHidden = false
+
+/** Fade out the native launch splash. Call once the first screen has rendered. No-op on web. */
+export function hideSplash(): void {
+  if (!isNative || splashHidden) return
+  splashHidden = true
+  let done = false
+  const run = () => {
+    if (done) return
+    done = true
+    void loadSplash()
+      .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 200 }))
+      .catch(ignore)
+  }
+  // Let the first frame paint underneath before fading.
+  try {
+    requestAnimationFrame(() => requestAnimationFrame(run))
+  } catch {
+    /* ignore */
+  }
+  setTimeout(run, 250)
+}
+
+if (isNative) {
+  // Safety net: the splash is configured not to auto-hide, so never leave it up if startup stalls.
+  setTimeout(hideSplash, 8000)
+}
+
+/**
+ * Register the PWA service worker (offline + installable). Skipped in Capacitor (assets are
+ * bundled; a worker would only risk stale files), in dev, in iframes (preview hosts, where it is
+ * refused or would cache stale builds), and on insecure origins. Updates apply automatically:
+ * when a new version takes over, the page reloads the next time it is hidden.
+ */
+export function registerServiceWorker(): void {
+  if (isNative || import.meta.env.DEV) return
+  try {
+    if (window.self !== window.top) return
+    if (!window.isSecureContext || !('serviceWorker' in navigator)) return
+    const sw = navigator.serviceWorker // throws SecurityError in sandboxed iframes
+    const hadController = !!sw.controller
+    let reloadScheduled = false
+    sw.addEventListener('controllerchange', () => {
+      if (!hadController || reloadScheduled) return // first install, nothing stale on screen
+      reloadScheduled = true
+      const reload = () => {
+        try {
+          window.location.reload()
+        } catch {
+          /* ignore */
+        }
+      }
+      if (document.visibilityState === 'hidden') reload()
+      else
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') reload()
+        })
+    })
+    const register = () => {
+      sw.register('./sw.js', { scope: './' })
+        .then((reg) => {
+          const check = () => {
+            if (document.visibilityState === 'visible') void reg.update().catch(ignore)
+          }
+          setInterval(check, 60 * 60 * 1000)
+          document.addEventListener('visibilitychange', check)
+        })
+        .catch(ignore)
+    }
+    if (document.readyState === 'complete') register()
+    else window.addEventListener('load', register, { once: true })
+  } catch {
+    /* service workers unavailable here */
+  }
+}
