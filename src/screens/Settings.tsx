@@ -56,12 +56,17 @@ export function SettingsScreen() {
   useEffect(() => {
     let live = true
     void storageKind().then((k) => live && setBackend(k))
-    navigator.storage
-      ?.estimate?.()
-      .then((e) => live && setUsage(e.usage ?? null))
-      .catch(() => {})
+    const measure = () =>
+      navigator.storage
+        ?.estimate?.()
+        .then((e) => live && setUsage(e.usage ?? null))
+        .catch(() => {})
+    measure()
+    // Saves are debounced: measure again once this change has landed.
+    const t = setTimeout(measure, 1500)
     return () => {
       live = false
+      clearTimeout(t)
     }
   }, [recipeCount])
 

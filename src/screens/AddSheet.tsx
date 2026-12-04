@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Globe, Link2, LoaderCircle, PenLine,
   SearchX, Share2, Sparkles, TextQuote, WandSparkles, X,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sheet } from '../components/Sheet'
 import { RecipeImage } from '../components/RecipeImage'
 import { useNav } from '../store/nav'
@@ -14,31 +14,11 @@ import { buzz } from '../lib/haptics'
 import { storeImage } from '../lib/images'
 import { hostname, plural } from '../lib/format'
 import {
-  ImportError, firstUrl, importFromText, importFromUrl, isJustUrl, normalizeUrl, pendingImageColors, previewText,
-  type ImportErrorKind,
+  ImportError, aiImportAvailable, aiImportHandler, firstUrl, importFromText, importFromUrl, isJustUrl, normalizeUrl,
+  pendingImageColors, previewText, type AiImportInput, type ImportErrorKind,
 } from '../lib/importRecipe'
 import type { ParsedRecipe } from '../lib/parse'
 import './AddSheet.css'
-
-/* ------------------------------------------------------------ AI import seam
- * Optional "read it with AI" path (Claude reading messy captions and photos of cookbook pages), wired
- * from src/lib/ai.ts. Off by default. To turn it on: set AI_IMPORT_ENABLED to true and call
- * registerAiImport(handler) at startup. The sheet then shows a "Read it with AI" tile (photo) and a
- * "Tidy up with AI" button under pasted text. The handler resolves to a ParsedRecipe or rejects with
- * an Error whose message is shown to the user as is.
- */
-export const AI_IMPORT_ENABLED = false
-export interface AiImportInput {
-  text?: string
-  image?: Blob
-  sourceUrl?: string | null
-}
-export type AiImportHandler = (input: AiImportInput) => Promise<ParsedRecipe>
-let aiHandler: AiImportHandler | null = null
-export function registerAiImport(handler: AiImportHandler | null) {
-  aiHandler = handler
-}
-const aiAvailable = () => AI_IMPORT_ENABLED && aiHandler !== null
 
 type Mode = 'menu' | 'link' | 'text' | 'ai'
 type LinkState =
@@ -129,7 +109,7 @@ export function AddSheet() {
   }
 
   const runAi = async (input: AiImportInput) => {
-    const handler = aiHandler
+    const handler = aiImportHandler()
     if (!handler) return
     setLastAi(input)
     go('ai')
@@ -159,11 +139,7 @@ export function AddSheet() {
   }
 
   // Fresh state every time the sheet opens; shared text/links start the right flow straight away.
-  useLayoutEffect(() => {
-    if (!open) {
-      run.current++
-      return
-    }
+  const onOpen = useEffectEvent((importText: string | null) => {
     setLink({ s: 'idle' })
     setAi({ s: 'idle' })
     setPhotoBusy(false)
@@ -193,6 +169,12 @@ export function AddSheet() {
       setUrl('')
       setSourceUrl(found)
     }
+  })
+  // Syncs to the nav store (the + button, or a share that may arrive before this sheet mounts);
+  // layout timing so the first painted frame of the sheet already shows the right pane.
+  useLayoutEffect(() => {
+    if (open) onOpen(importText)
+    else run.current++
   }, [open, importText])
 
   const toText = () => {
@@ -316,7 +298,7 @@ export function AddSheet() {
                   useNav.getState().push({ name: 'edit' })
                 }}
                 onPhoto={() => fileInput.current?.click()}
-                onAi={aiAvailable() ? () => aiFileInput.current?.click() : undefined}
+                onAi={aiImportAvailable() ? () => aiFileInput.current?.click() : undefined}
               />
             )}
             {mode === 'link' && (
@@ -364,7 +346,7 @@ export function AddSheet() {
                     textInput.current?.focus()
                   }
                 }}
-                onAi={aiAvailable() ? () => void runAi({ text, sourceUrl }) : undefined}
+                onAi={aiImportAvailable() ? () => void runAi({ text, sourceUrl }) : undefined}
               />
             )}
             {mode === 'ai' && (

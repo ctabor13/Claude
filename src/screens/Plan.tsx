@@ -249,9 +249,9 @@ export function Plan() {
 
   const rel = offset === 0 ? 'This week' : offset === 1 ? 'Next week' : offset === -1 ? 'Last week' : null
   const range = fmtRange(days[0], days[6])
-  const year = days[6].getFullYear() !== fromKey(today).getFullYear() ? ` ${days[6].getFullYear()}` : ''
-  const title = rel ?? range + year
-  const kicker = rel ? range + year : offset > 0 ? `In ${offset} weeks` : `${-offset} weeks ago`
+  const year = days[6].getFullYear() !== fromKey(today).getFullYear() ? ` · ${days[6].getFullYear()}` : ''
+  const title = rel ?? range
+  const kicker = (rel ? range : offset > 0 ? `In ${offset} weeks` : `${-offset} weeks ago`) + year
   const firstFuture = keys.find((k) => k >= today) ?? first
 
   return (

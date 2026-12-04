@@ -11,7 +11,7 @@ import { toast } from '../store/toast'
 import { Sheet } from '../components/Sheet'
 import { RecipeImage } from '../components/RecipeImage'
 import { COLLECTION_COLORS } from '../components/CollectionIcon'
-import { useBackHandler } from '../lib/back'
+import { pushBack } from '../lib/back'
 import { buzz } from '../lib/haptics'
 import { deleteImage, storeImage } from '../lib/images'
 import { findTimers, formatIngredient, type ParsedRecipe } from '../lib/parse'
@@ -136,11 +136,18 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
   const dirty = changed || (isNew && hasContent)
   const canSave = form.title.trim().length > 0
 
-  // Android back: ask before throwing work away. Registered after mount so it sits above the
+  // Android back: ask before throwing work away. Registered a tick late so it sits above the
   // screen's own back entry (child effects run before the parent StackScreen's).
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
-  useBackHandler(mounted && dirty && !confirm && !leaving, () => setConfirm(true))
+  const guard = dirty && !confirm && !leaving
+  useEffect(() => {
+    if (!guard) return
+    let undo: (() => void) | null = null
+    const t = setTimeout(() => (undo = pushBack(() => setConfirm(true))), 0)
+    return () => {
+      clearTimeout(t)
+      undo?.()
+    }
+  }, [guard])
 
   // A blank recipe: put the cursor in the title once the screen has slid up.
   useEffect(() => {
@@ -156,27 +163,16 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
     if (!vv) return
     const onResize = () => {
       const el = document.activeElement
-      if (el instanceof HTMLElement && scroller.current?.contains(el)) ensureVisible(el)
+      if (el instanceof HTMLElement && scroller.current?.contains(el)) ensureVisible(scroller.current, el)
     }
     vv.addEventListener('resize', onResize)
     return () => vv.removeEventListener('resize', onResize)
   }, [])
 
-  const ensureVisible = (el: HTMLElement) => {
-    const sc = scroller.current
-    if (!sc || document.activeElement !== el) return
-    const viewH = window.visualViewport?.height ?? window.innerHeight
-    const r = el.getBoundingClientRect()
-    const top = sc.getBoundingClientRect().top + 76
-    const bottom = viewH - 20
-    if (r.top < top) sc.scrollBy({ top: r.top - top, behavior: 'smooth' })
-    else if (r.bottom > bottom) sc.scrollBy({ top: Math.min(r.bottom - bottom, r.top - top), behavior: 'smooth' })
-  }
-
   const onFocusIn = (e: FocusEvent) => {
     const el = e.target
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      setTimeout(() => ensureVisible(el), 320)
+      setTimeout(() => ensureVisible(scroller.current, el), 320)
     }
   }
 
@@ -636,6 +632,17 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
 }
 
 /* --------------------------------------------------------------- pieces */
+
+/** Scrolls the editor so a focused field sits below the top bar and above the keyboard. */
+function ensureVisible(sc: HTMLElement | null, el: HTMLElement) {
+  if (!sc || document.activeElement !== el) return
+  const viewH = window.visualViewport?.height ?? window.innerHeight
+  const r = el.getBoundingClientRect()
+  const top = sc.getBoundingClientRect().top + 76
+  const bottom = viewH - 20
+  if (r.top < top) sc.scrollBy({ top: r.top - top, behavior: 'smooth' })
+  else if (r.bottom > bottom) sc.scrollBy({ top: Math.min(r.bottom - bottom, r.top - top), behavior: 'smooth' })
+}
 
 const FIELD_SIZING = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')
 

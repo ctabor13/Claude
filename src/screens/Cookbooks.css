@@ -171,13 +171,13 @@
   -webkit-box-reflect: below 3px linear-gradient(transparent 62%, rgba(255, 255, 255, var(--a-reflect)));
 }
 /* Depth of field: only the nearest neighbours are blurred (Android GPUs pay for each blurred layer). */
-.arc-vol.dof1 {
+.arc-vol[data-dof="1"] {
   filter: blur(0.7px) saturate(0.85);
 }
-.arc-vol.dof2 {
+.arc-vol[data-dof="2"] {
   filter: blur(1.6px) saturate(0.7);
 }
-.arc-vol.dof3 {
+.arc-vol[data-dof="3"] {
   -webkit-box-reflect: unset;
 }
 .arc-vol-hit {
@@ -218,7 +218,7 @@
   transform: translateZ(0);
 }
 /* The volume in focus gets an iridescent rim. */
-.arc-vol.dof0 .vol::before,
+.arc-vol[data-dof="0"] .vol::before,
 .cb-ed-vol .vol::before,
 .cbs-artifact .vol::before {
   content: '';
@@ -1158,8 +1158,8 @@ button.arc-row-more:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arc-vol.dof1,
-  .arc-vol.dof2 {
+  .arc-vol[data-dof="1"],
+  .arc-vol[data-dof="2"] {
     filter: none;
   }
 }

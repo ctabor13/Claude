@@ -218,7 +218,8 @@ export function Groceries() {
     const sc = scroller.current
     const bar = barRef.current
     if (!sc || !bar) return
-    const line = bar.getBoundingClientRect().bottom + 0.5
+    // offsetHeight, not the rect: the bar slides in with a transform
+    const line = sc.getBoundingClientRect().top + bar.offsetHeight + 0.5
     sc.querySelectorAll<HTMLElement>('.gro-aisle-head').forEach((h) => {
       h.classList.toggle('stuck', h.getBoundingClientRect().top <= line)
     })
@@ -665,7 +666,7 @@ const GroceryRow = memo(function GroceryRow({
 })
 
 function AllDone({ onClear }: { onClear: () => void }) {
-  const dots = ['var(--paprika)', 'var(--saffron)', 'var(--basil)', 'var(--paprika)', 'var(--saffron)', 'var(--basil)', 'var(--paprika)', 'var(--saffron)']
+  const dots = ['var(--accent)', 'var(--gold)', 'var(--basil)', 'var(--accent)', 'var(--gold)', 'var(--basil)', 'var(--accent)', 'var(--gold)']
   return (
     <motion.div
       className="gro-celebrate-wrap"

@@ -85,8 +85,8 @@
   display: grid;
   place-items: center;
   background: var(--gold-soft, var(--surface-2));
-  color: var(--gold-ink, var(--saffron));
-  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px color-mix(in srgb, var(--saffron) 30%, transparent);
+  color: var(--gold-ink);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent);
 }
 .rp-row-note {
   margin-bottom: 4px;
@@ -117,7 +117,7 @@
   text-overflow: ellipsis;
 }
 .rp-fav {
-  color: var(--paprika);
+  color: var(--heart);
   flex: none;
 }
 .rp-plus {

@@ -103,7 +103,7 @@ export function Library() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${all.length} recipes, ingredients, tags`}
+            placeholder="Search recipes, ingredients, tags"
             enterKeyHint="search"
             type="search"
           />

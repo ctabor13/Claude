@@ -426,6 +426,9 @@
 :root[data-theme='light'] .stack-scrim {
   background: rgba(22, 16, 50, 0.22);
 }
+:root[data-theme='light'] .stack-screen:not(.morph) {
+  box-shadow: -10px 0 40px rgba(30, 16, 90, 0.16);
+}
 .stack-screen {
   position: absolute;
   inset: 0;

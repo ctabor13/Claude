@@ -266,6 +266,30 @@ export function previewText(text: string): { title: string | null; ingredients: 
   }
 }
 
+/* ---------------------------------------------------------- AI import seam
+ * Optional "read it with AI" path (Claude reading messy captions and photos of cookbook pages), wired
+ * from src/lib/ai.ts. Off by default. To turn it on: set AI_IMPORT_ENABLED to true and call
+ * registerAiImport(handler) at startup. The add sheet then shows a "Read it with AI" tile (photo) and a
+ * "Tidy up with AI" button under pasted text, with the same progress / found / error states as link
+ * import. The handler resolves to a ParsedRecipe or rejects with an Error whose message is shown to
+ * the user as is.
+ */
+export const AI_IMPORT_ENABLED = false
+
+export interface AiImportInput {
+  text?: string
+  image?: Blob
+  sourceUrl?: string | null
+}
+export type AiImportHandler = (input: AiImportInput) => Promise<ParsedRecipe>
+
+let aiHandler: AiImportHandler | null = null
+export function registerAiImport(handler: AiImportHandler | null) {
+  aiHandler = handler
+}
+export const aiImportHandler = () => aiHandler
+export const aiImportAvailable = () => AI_IMPORT_ENABLED && aiHandler !== null
+
 /* ----------------------------------------------------------------- drafts */
 
 /** Cover colours for photos picked before the editor opens (ParsedRecipe has no colour field). */

@@ -1,6 +1,6 @@
 /* Meal planner. Colours come from tokens only so the theme can change underneath. */
 .plan {
-  --plan-gold: var(--gold, var(--saffron));
+  --plan-gold: var(--gold);
   --plan-green: var(--basil);
 }
 
@@ -26,10 +26,12 @@
   white-space: nowrap;
 }
 .plan-title {
-  font-size: clamp(30px, 8.6vw, 38px);
+  font-size: clamp(28px, 8.2vw, 38px);
   line-height: 1.04;
   margin-top: 2px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .plan-nav {
   display: flex;

@@ -45,6 +45,9 @@
 :root[data-theme='light'] .d-hero::after {
   height: 30%;
 }
+:root[data-theme='light'] .d-hero::before {
+  background: linear-gradient(to bottom, rgba(6, 4, 14, 0.24), rgba(6, 4, 14, 0));
+}
 @keyframes d-fade-in {
   from {
     opacity: 0;

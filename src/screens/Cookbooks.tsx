@@ -238,16 +238,20 @@ interface ShelfProps {
   onMenu: (b: Book) => void
   onNew: () => void
   revealId: string | null
-  /** the centred volume, or null when the empty "new volume" slot is centred */
-  onFocus: (b: Book | null) => void
+  /** index of the centred volume; books.length means the empty "new volume" slot */
+  onFocus: (i: number) => void
 }
 
-function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: ShelfProps) {
+/*
+  The shelf never re-renders while it scrolls: every volume derives its transforms from the scroll
+  motion value, and its depth-of-field bucket is written straight to data-dof. Only the caption
+  below (a sibling) re-renders when a different volume reaches the centre.
+*/
+const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: ShelfProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(0)
   const step = (w || 132) + 12
   const { scrollX } = useScroll({ container: ref })
-  const [focus, setFocus] = useState(1)
   const focusRef = useRef(1)
   const [lifted, setLifted] = useState<string | null>(null)
   const count = books.length + 1 // + the "new volume" slot
@@ -271,19 +275,16 @@ function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: She
     ref.current.scrollLeft = step
   }, [w, step])
 
+  const onFocusRef = useRef(onFocus)
+  onFocusRef.current = onFocus
   useMotionValueEvent(scrollX, 'change', (v) => {
     const i = Math.max(0, Math.min(count - 1, Math.round(v / step)))
     if (i !== focusRef.current) {
       focusRef.current = i
-      setFocus(i)
+      onFocusRef.current(i)
       buzz('selection')
     }
   })
-
-  useEffect(() => {
-    onFocus(books[focus] ?? null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, books])
 
   // Glide to a volume that was just created.
   useEffect(() => {
@@ -293,19 +294,20 @@ function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: She
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealId])
 
-  const goTo = (i: number) => ref.current?.scrollTo({ left: i * step, behavior: 'smooth' })
-
-  // Stable handlers, so memoised volumes only re-render when their own depth changes.
+  // Stable handlers, so memoised volumes never re-render because of the shelf.
   const stepRef = useRef(step)
   stepRef.current = step
   const onMenuRef = useRef(onMenu)
   onMenuRef.current = onMenu
-  const open = useCallback((b: Book, i: number) => {
+  const onNewRef = useRef(onNew)
+  onNewRef.current = onNew
+  const open = useCallback((b: Book | null, i: number) => {
     if (i !== focusRef.current) {
       buzz('selection')
       ref.current?.scrollTo({ left: i * stepRef.current, behavior: 'smooth' })
       return
     }
+    if (!b) return onNewRef.current()
     buzz('light')
     setLifted(b.id)
     setTimeout(() => nav.push({ name: 'collection', id: b.id }), 170)
@@ -327,60 +329,63 @@ function Shelf({ books, members, labels, onMenu, onNew, revealId, onFocus }: She
             index={i}
             step={step}
             scrollX={scrollX}
-            depth={Math.abs(i - focus)}
             lifted={lifted === b.id}
             onOpen={open}
             onMenu={b.collection ? menu : undefined}
           />
         ))}
-        <ShelfSlot
-          index={books.length}
-          step={step}
-          scrollX={scrollX}
-          depth={Math.abs(books.length - focus)}
-          onClick={() => {
-            if (focusRef.current !== books.length) {
-              buzz('selection')
-              goTo(books.length)
-            } else onNew()
-          }}
-        />
+        <ShelfSlot index={books.length} step={step} scrollX={scrollX} onOpen={open} />
       </div>
     </div>
   )
-}
+})
 
-/** Per-item coverflow transforms from the shelf's scroll position. d = distance from centre in volumes. */
+/**
+ * Per-item coverflow transforms from the shelf's scroll position (d = distance from centre in volumes).
+ * Returns a ref for the item: its depth-of-field bucket (0 = in focus .. 3 = far) is set as data-dof
+ * without a React render, so only the nearest neighbours carry blur and reflections.
+ */
 function useShelfMotion(scrollX: MotionValue<number>, index: number, step: number) {
+  const ref = useRef<HTMLDivElement>(null)
   const d = useTransform(scrollX, (v) => (index * step - v) / step)
   const scale = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.12)
   const rotateY = useTransform(d, (x) => Math.max(-38, Math.min(38, -x * 24)))
   const x = useTransform(d, (x) => -Math.max(-3, Math.min(3, x)) * step * 0.1)
   const opacity = useTransform(d, (x) => 1 - Math.min(Math.abs(x), 3) * 0.24)
+  const zIndex = useTransform(d, (x) => 20 - Math.min(3, Math.round(Math.abs(x))))
   const sheen = useTransform(d, (x) => Math.max(0, 1 - Math.abs(x) * 1.8))
   const sheenX = useTransform(d, (x) => `${Math.max(-1, Math.min(1, x)) * 45}%`)
-  return { scale, rotateY, x, opacity, sheen, sheenX }
+  const bucket = useRef(-1)
+  const setDof = (x: number) => {
+    const b = Math.min(3, Math.round(Math.abs(x)))
+    if (b === bucket.current || !ref.current) return
+    bucket.current = b
+    ref.current.dataset.dof = String(b)
+  }
+  useMotionValueEvent(d, 'change', setDof)
+  useLayoutEffect(() => {
+    bucket.current = -1
+    setDof(d.get())
+  })
+  const style = { scale, rotateY, x, opacity, zIndex, transformPerspective: 800 }
+  return { ref, style, sheen, sheenX }
 }
 
-const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX, depth, lifted, onOpen, onMenu }: {
+const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX, lifted, onOpen, onMenu }: {
   book: Book
   recipes: Recipe[]
   label: string
   index: number
   step: number
   scrollX: MotionValue<number>
-  depth: number
   lifted: boolean
-  onOpen: (b: Book, i: number) => void
+  onOpen: (b: Book | null, i: number) => void
   onMenu?: (b: Book) => void
 }) {
   const m = useShelfMotion(scrollX, index, step)
   const press = useLongPress(() => onMenu?.(book))
   return (
-    <motion.div
-      className={`arc-vol dof${Math.min(depth, 3)}`}
-      style={{ scale: m.scale, rotateY: m.rotateY, x: m.x, opacity: m.opacity, transformPerspective: 800, zIndex: 20 - depth }}
-    >
+    <motion.div ref={m.ref} className="arc-vol" style={m.style}>
       <motion.button
         type="button"
         className="arc-vol-hit"
@@ -402,11 +407,16 @@ const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX
   )
 })
 
-function ShelfSlot({ index, step, scrollX, depth, onClick }: { index: number; step: number; scrollX: MotionValue<number>; depth: number; onClick: () => void }) {
+const ShelfSlot = memo(function ShelfSlot({ index, step, scrollX, onOpen }: {
+  index: number
+  step: number
+  scrollX: MotionValue<number>
+  onOpen: (b: Book | null, i: number) => void
+}) {
   const m = useShelfMotion(scrollX, index, step)
   return (
-    <motion.div className={`arc-vol dof${Math.min(depth, 3)}`} style={{ scale: m.scale, rotateY: m.rotateY, x: m.x, opacity: m.opacity, transformPerspective: 800, zIndex: 20 - depth }}>
-      <motion.button type="button" className="arc-vol-hit arc-slot" whileTap={{ scale: 0.95 }} onClick={onClick} aria-label="New cookbook">
+    <motion.div ref={m.ref} className="arc-vol" style={m.style}>
+      <motion.button type="button" className="arc-vol-hit arc-slot" whileTap={{ scale: 0.95 }} onClick={() => onOpen(null, index)} aria-label="New cookbook">
         <span className="arc-slot-plus">
           <Plus size={24} strokeWidth={2.2} />
         </span>
@@ -414,7 +424,7 @@ function ShelfSlot({ index, step, scrollX, depth, onClick }: { index: number; st
       </motion.button>
     </motion.div>
   )
-}
+})
 
 // ---------------------------------------------------------------------------
 // Index: every cookbook as a compact glass tile, quick to scan, search and tap
@@ -491,11 +501,12 @@ function ShelfSection({ books, members, labels, onMenu, onNew, onEdit, revealId 
   onEdit: (id: string) => void
   revealId: string | null
 }) {
-  const [focused, setFocused] = useState<Book | null>(ALL)
+  const [focus, setFocus] = useState(1)
+  const focused: Book | null = books[focus] ?? null
   const focusedCount = focused ? (members[focused.id]?.length ?? 0) : 0
   return (
     <>
-      <Shelf books={books} members={members} labels={labels} onMenu={onMenu} onNew={onNew} revealId={revealId} onFocus={setFocused} />
+      <Shelf books={books} members={members} labels={labels} onMenu={onMenu} onNew={onNew} revealId={revealId} onFocus={setFocus} />
       <div className="arc-caption">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
