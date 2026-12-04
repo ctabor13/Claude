@@ -34,6 +34,8 @@ interface Nav {
   importText: string | null
   /** an image shared into the app (JPEG data URL), waiting to be read with AI in the import sheet */
   importImage: string | null
+  /** a tag the Library should filter by (set by tapping a tag on a recipe); the Library clears it once applied */
+  libraryTag: string | null
   setTab(t: Tab): void
   push(r: Route): void
   pop(): void
@@ -43,6 +45,9 @@ interface Nav {
   openImport(text: string): void
   /** Opens the import sheet on an image to read with AI; `text` is anything shared along with it. */
   openImportImage(image: string, text?: string | null): void
+  /** Closes pushed screens and shows the Library filtered to one tag. */
+  showTag(tag: string): void
+  clearLibraryTag(): void
 }
 
 export const useNav = create<Nav>()((set) => ({
@@ -51,6 +56,7 @@ export const useNav = create<Nav>()((set) => ({
   addOpen: false,
   importText: null,
   importImage: null,
+  libraryTag: null,
   setTab: (tab) => set({ tab }),
   push: (route) => set((s) => ({ stack: [...s.stack, { key: uid('k'), route }] })),
   pop: () => set((s) => ({ stack: s.stack.slice(0, -1) })),
@@ -64,6 +70,8 @@ export const useNav = create<Nav>()((set) => ({
   setAddOpen: (addOpen) => set(addOpen ? { addOpen } : { addOpen, importText: null, importImage: null }),
   openImport: (importText) => set({ addOpen: true, importText, importImage: null }),
   openImportImage: (importImage, text) => set({ addOpen: true, importImage, importText: text?.trim() || null }),
+  showTag: (libraryTag) => set({ tab: 'recipes', stack: [], libraryTag }),
+  clearLibraryTag: () => set({ libraryTag: null }),
 }))
 
 export const nav = {

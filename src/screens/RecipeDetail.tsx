@@ -199,7 +199,18 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           {r.tags.length > 0 && (
             <div className="d-tags">
               {r.tags.map((t) => (
-                <span key={t} className="d-tag">#{t}</span>
+                <button
+                  key={t}
+                  type="button"
+                  className="d-tag"
+                  aria-label={`Show recipes tagged ${t}`}
+                  onClick={() => {
+                    buzz('light')
+                    useNav.getState().showTag(t)
+                  }}
+                >
+                  #{t}
+                </button>
               ))}
             </div>
           )}

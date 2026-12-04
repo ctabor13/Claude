@@ -370,6 +370,7 @@ export function AddSheet() {
                     lastAi?.image ? 'Start a recipe with this photo' : lastAi?.text ? 'Back to the text' : undefined
                   }
                   textIcon={lastAi?.image ? <Camera size={18} strokeWidth={2.4} /> : undefined}
+                  errorIcon={<WandSparkles size={26} />}
                   onCancel={() => {
                     run.current++
                     go(lastAi?.text && !lastAi.image ? 'text' : 'menu')
@@ -586,7 +587,7 @@ function LinkPane({
 }
 
 /** Progress, success and failure states shared by link and AI import. */
-function WorkState({ state, stages, textLabel = 'Paste the text instead', textIcon, onCancel, onText, onRetry }: { state: LinkState; stages: string[]; textLabel?: string; textIcon?: ReactNode; onCancel: () => void; onText: () => void; onRetry: () => void }) {
+function WorkState({ state, stages, textLabel = 'Paste the text instead', textIcon, errorIcon, onCancel, onText, onRetry }: { state: LinkState; stages: string[]; textLabel?: string; textIcon?: ReactNode; errorIcon?: ReactNode; onCancel: () => void; onText: () => void; onRetry: () => void }) {
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {(state.s === 'loading' || state.s === 'done') && (
@@ -603,7 +604,7 @@ function WorkState({ state, stages, textLabel = 'Paste the text instead', textIc
       {state.s === 'error' && (
         <motion.div key="error" className="add-error" initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
           <span className="add-error-icon">
-            {state.kind === 'offline' ? <CloudOff size={26} /> : state.kind === 'notfound' ? <SearchX size={26} /> : <Globe size={26} />}
+            {state.kind === 'offline' ? <CloudOff size={26} /> : state.kind === 'notfound' ? <SearchX size={26} /> : errorIcon ?? <Globe size={26} />}
           </span>
           <h3 className="display">{state.title ?? ERROR_TITLES[state.kind]}</h3>
           <p className="muted">{state.message}</p>

@@ -227,6 +227,11 @@
   border-radius: var(--r-pill);
   box-shadow: inset 0 0 0 1px var(--glass-border);
   background: color-mix(in srgb, var(--surface) 60%, transparent);
+  transition: transform var(--t-fast) var(--ease-out), color var(--t-fast);
+}
+.d-tag:active {
+  transform: scale(0.94);
+  color: var(--accent-ink);
 }
 
 .d-section {

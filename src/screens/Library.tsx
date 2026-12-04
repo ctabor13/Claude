@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react'
 import { ArrowDownUp, ChefHat, Heart, LayoutGrid, Plus, Rows3, Search, Settings2, X } from 'lucide-react'
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
 import { RecipeCard, useCardEnter } from '../components/RecipeCard'
@@ -36,6 +36,16 @@ export function Library() {
   const enter = useCardEnter()
 
   const scroller = useRef<HTMLDivElement>(null)
+
+  // A tag tapped on a recipe page: show just that tag's recipes.
+  const libraryTag = useNav((s) => s.libraryTag)
+  useEffect(() => {
+    if (!libraryTag) return
+    setQuery('')
+    setFilter({ kind: 'tag', tag: libraryTag })
+    useNav.getState().clearLibraryTag()
+    scroller.current?.scrollTo({ top: 0 })
+  }, [libraryTag])
   const { scrollY } = useScroll({ container: scroller })
   const [compact, setCompact] = useState(false)
   useMotionValueEvent(scrollY, 'change', (v) => setCompact(v > 64))
@@ -64,6 +74,12 @@ export function Library() {
 
   const favs = useMemo(() => all.filter((r) => r.favorite), [all])
   const browsing = !q.trim() && filter.kind === 'all'
+
+  // The tag chip appears at the start of a snapping row, and snapping would keep the old chip in view: bring it in.
+  const activeTag = filter.kind === 'tag' ? filter.tag : null
+  useLayoutEffect(() => {
+    if (activeTag) scroller.current?.querySelector('.lib-chips')?.scrollTo({ left: 0 })
+  }, [activeTag])
 
   const chip = (key: string, label: string, f: Filter, dot?: string) => {
     const on = JSON.stringify(f) === JSON.stringify(filter)
@@ -128,6 +144,7 @@ export function Library() {
       </header>
 
       <div className="scroll-x lib-chips">
+        {filter.kind === 'tag' && chip('tag', '#' + filter.tag, filter)}
         {chip('fav', 'Favourites', { kind: 'fav' }, 'var(--heart)')}
         {chip('quick', 'Under 30 min', { kind: 'quick' })}
         {cols.map((c) => chip(c.id, c.name, { kind: 'collection', id: c.id }, c.color))}
