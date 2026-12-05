@@ -380,6 +380,64 @@
   filter: drop-shadow(0 1px 2px rgba(40, 10, 120, 0.5));
 }
 
+/* Wide: the tab bar stands up as a glass navigation rail down the left edge, the + gem at its head. */
+@media (min-width: 900px) {
+  .tabbar-fade {
+    display: none;
+  }
+  .tabbar {
+    left: 12px;
+    right: auto;
+    top: calc(var(--safe-top) + 12px);
+    bottom: calc(var(--safe-bottom) + 12px);
+    width: calc(var(--rail-w) - 20px);
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 16px 0;
+    border-radius: 30px;
+  }
+  .tab-add {
+    order: -1;
+    flex: none;
+    width: 58px;
+    height: 58px;
+    margin: 0 0 18px;
+  }
+  .tab {
+    flex: none;
+    width: 100%;
+    height: 76px;
+    gap: 5px;
+  }
+  .tab-icon {
+    width: 54px;
+    height: 36px;
+  }
+  .tab-label {
+    font-size: 12px;
+  }
+  /* the holographic glint sits on the pill's outer edge, toward the content */
+  .tab-pill::before {
+    left: auto;
+    right: -7px;
+    top: 22%;
+    bottom: 22%;
+    width: 2px;
+    height: auto;
+  }
+  .tab-badge {
+    right: 2px;
+  }
+}
+@media (min-width: 1400px) {
+  .tab-label {
+    font-size: 13px;
+  }
+}
+
 /* Recipe cards: a dark glass frame around a vivid photo. No backdrop blur here (lists are long). */
 .rcard {
   position: relative;
@@ -519,6 +577,19 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Big screens: card text read from across the kitchen */
+@media (min-width: 1400px) {
+  .rcard-text h3 {
+    font-size: 17px;
+  }
+  .rcard-text p {
+    font-size: 13.5px;
+  }
+  .rcard-row-text h3 {
+    font-size: 17px;
+  }
 }
 
 .rcard-row {

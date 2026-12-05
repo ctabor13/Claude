@@ -117,6 +117,57 @@ describe('recipe photos', () => {
   })
 })
 
+describe('several recipes at once', () => {
+  it('deletes them and their plan entries, and one undo brings everything back', () => {
+    const a = st().addRecipe({ title: 'A' })
+    const b = st().addRecipe({ title: 'B' })
+    const keep = st().addRecipe({ title: 'Keep' })
+    const pa = st().addPlanEntry('2026-12-07', 'dinner', a)
+    st().addPlanEntry('2026-12-08', 'dinner', keep)
+    const undo = st().deleteRecipes([a, b, 'missing'])
+    expect(st().recipes[a]).toBeUndefined()
+    expect(st().recipes[b]).toBeUndefined()
+    expect(st().recipes[keep]?.title).toBe('Keep')
+    expect(st().plan.some((p) => p.id === pa)).toBe(false)
+    undo()
+    expect(st().recipes[a]?.title).toBe('A')
+    expect(st().recipes[b]?.title).toBe('B')
+    expect(st().plan.some((p) => p.id === pa)).toBe(true)
+    expect(st().plan.filter((p) => p.recipeId === keep)).toHaveLength(1)
+  })
+
+  it('cleans up photos only once undo has expired, and keeps shared ones', () => {
+    vi.useFakeTimers()
+    try {
+      const a = st().addRecipe({ title: 'A', image: 'img:a' })
+      const b = st().addRecipe({ title: 'B', image: 'img:shared' })
+      st().addRecipe({ title: 'Copy of B', image: 'img:shared' })
+      st().deleteRecipes([a, b])
+      vi.advanceTimersByTime(9000)
+      expect(deleteImage).toHaveBeenCalledWith('img:a')
+      expect(deleteImage).not.toHaveBeenCalledWith('img:shared')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('adds them to a cookbook, skipping ones already in it', () => {
+    const c = st().addCollection('Weeknights', '#9d7fff')
+    const a = st().addRecipe({ title: 'A', collectionIds: [c] })
+    const b = st().addRecipe({ title: 'B' })
+    expect(st().addRecipesToCollection([a, b], c)).toBe(1)
+    expect(st().recipes[a].collectionIds).toEqual([c])
+    expect(st().recipes[b].collectionIds).toEqual([c])
+  })
+
+  it('adds all their ingredients to the grocery list in one go', () => {
+    const a = st().addRecipe({ title: 'A', ingredients: [{ raw: '2 carrots', quantity: 2, unit: null, name: 'carrots' }] as never })
+    const b = st().addRecipe({ title: 'B', ingredients: [{ raw: '1 carrot', quantity: 1, unit: null, name: 'carrot' }, { raw: '1 onion', quantity: 1, unit: null, name: 'onion' }] as never })
+    expect(st().addRecipesToGroceries([a, b])).toBeGreaterThan(0)
+    expect(st().groceries.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
 describe('renaming a recipe', () => {
   it('updates the recipe name shown on its grocery items', () => {
     const r = st().addRecipe({ title: 'Soup', ingredients: [{ raw: '2 carrots', quantity: 2, unit: null, name: 'carrots' }] as never })

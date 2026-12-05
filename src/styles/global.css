@@ -158,9 +158,24 @@ p {
 @media (min-width: 900px) {
   :root {
     --rail-w: 92px;
+    /* no bottom tab bar here: the navigation is a rail on the left */
+    --tabbar-h: 0px;
+    --pad: 28px;
   }
   .app {
     max-width: none;
+  }
+}
+/* Big (a 1920px kitchen display, read from a step or two away): everything a notch larger. */
+@media (min-width: 1400px) {
+  :root {
+    --pad: 40px;
+    --fs-xs: 13.5px;
+    --fs-sm: 15.5px;
+    --fs-md: 17.5px;
+    --fs-lg: 22px;
+    --fs-xl: 31px;
+    --fs-2xl: 40px;
   }
 }
 /* The atmosphere: a fixed, static layer (painted once) behind every tab. A ~3% film grain
@@ -444,6 +459,16 @@ p {
   font-weight: 700;
   color: var(--accent-ink);
 }
+@media (min-width: 900px) {
+  .section-title h2 {
+    font-size: 22px;
+  }
+}
+@media (min-width: 1400px) {
+  .section-title h2 {
+    font-size: 26px;
+  }
+}
 
 /* Screen chrome shared by tabs */
 .screen-pad {
@@ -513,6 +538,12 @@ p {
 .tabs {
   position: absolute;
   inset: 0;
+}
+/* Wide: the tabs fill what the navigation rail leaves. */
+@media (min-width: 900px) {
+  .tabs {
+    left: var(--rail-w);
+  }
 }
 .tab-pane {
   position: absolute;

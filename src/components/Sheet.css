@@ -95,3 +95,52 @@
 .sheet-layer[data-leaving] {
   pointer-events: none;
 }
+
+/* Wide: a floating glass card in the middle of the screen, rounded all round. */
+@media (min-width: 900px) {
+  .sheet-layer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(var(--safe-top) + 28px) 28px calc(var(--safe-bottom) + 28px);
+  }
+  .sheet {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    max-width: 640px;
+    max-height: 100%;
+    padding-bottom: 0;
+    border-radius: var(--r-xl);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      inset 0 0 0 1px var(--glass-border),
+      var(--shadow-3),
+      0 0 80px -24px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .sheet::after {
+    display: none;
+  }
+  .sheet-full {
+    height: min(100%, 880px);
+  }
+  .sheet-head {
+    padding-top: 18px;
+  }
+  .sheet-grab {
+    display: none;
+  }
+  .sheet-body {
+    padding-bottom: 26px;
+  }
+}
+@media (min-width: 1400px) {
+  .sheet {
+    max-width: 720px;
+  }
+  .sheet-title {
+    font-size: 24px;
+  }
+}

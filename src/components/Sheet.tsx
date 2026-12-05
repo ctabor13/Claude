@@ -34,6 +34,17 @@ export function Sheet({ open, onClose, ...rest }: Props) {
   return createPortal(<AnimatePresence>{open && <Panel key="sheet" onClose={onClose} {...rest} />}</AnimatePresence>, overlayRoot())
 }
 
+/** Wide screens (a kitchen display, a laptop): sheets are centered floating cards that fade and scale in. */
+function wideScreen(): boolean {
+  try {
+    return window.matchMedia('(min-width: 900px)').matches
+  } catch {
+    return false
+  }
+}
+/** how far a card rises as it fades in, on wide screens */
+const CARD_RISE = 36
+
 /** Touches that start on these never drag the sheet. */
 const NO_DRAG = 'input, textarea, select, [contenteditable], .scroll-x, .swipe, [data-no-drag], input[type="range"]'
 /** a flick down faster than this (px/s) dismisses from anywhere */
@@ -42,14 +53,17 @@ const FLING = 650
 function Panel({ onClose, title, action, children, size = 'auto', className }: Omit<Props, 'open'>) {
   const [isPresent, safeToRemove] = usePresence()
   const reduce = useReduceMotion()
+  const [wide] = useState(wideScreen)
   const ref = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   /** the sheet's own height: how far it travels, and what the scrim's opacity is measured against */
   const height = useRef(0)
-  const y = useMotionValue(reduce ? 0 : appHeight())
-  /** reduced motion: the sheet fades instead of sliding */
-  const fade = useMotionValue(reduce ? 0 : 1)
-  const transform = useTransform(() => `translate3d(0, ${y.get()}px, 0)`)
+  const y = useMotionValue(reduce ? 0 : wide ? CARD_RISE : appHeight())
+  /** reduced motion: the sheet fades instead of sliding; wide: the card fades (and scales) as it rises */
+  const fade = useMotionValue(reduce || wide ? 0 : 1)
+  const transform = useTransform(() =>
+    wide && !reduce ? `translate3d(0, ${y.get()}px, 0) scale(${(0.955 + 0.045 * fade.get()).toFixed(4)})` : `translate3d(0, ${y.get()}px, 0)`,
+  )
   const scrim = useTransform(() => {
     const h = height.current || appHeight()
     return Math.max(0, Math.min(1, 1 - y.get() / h)) * fade.get()
@@ -79,6 +93,14 @@ function Panel({ onClose, title, action, children, size = 'auto', className }: O
       settle(go(animate(fade, 1, { duration: 0.16 })))
       return
     }
+    if (wide) {
+      animate(fade, 1, { duration: 0.22, ease: [0.22, 1, 0.36, 1] })
+      y.jump(CARD_RISE)
+      settle(go(animate(y, 0, spring.sheet)))
+      const ro = new ResizeObserver(() => (height.current = el.offsetHeight))
+      ro.observe(el)
+      return () => ro.disconnect()
+    }
     y.jump(height.current)
     settle(go(animate(y, 0, spring.sheet)))
     const ro = new ResizeObserver(() => (height.current = el.offsetHeight))
@@ -94,7 +116,14 @@ function Panel({ onClose, title, action, children, size = 'auto', className }: O
     setMoving(true)
     let a: AnimationPlaybackControlsWithThen
     if (reduce) a = go(animate(fade, 0, { duration: 0.12 }))
-    else if (flung.current && run.current) a = run.current
+    else if (wide) {
+      // the card sinks a little and fades, or, flung, carries on down as it fades
+      if (flung.current && run.current) a = animate(fade, 0, { duration: 0.2 })
+      else {
+        a = go(animate(fade, 0, { duration: 0.16, ease: [0.4, 0, 1, 1] }))
+        animate(y, CARD_RISE, { duration: 0.18, ease: [0.4, 0, 1, 1] })
+      }
+    } else if (flung.current && run.current) a = run.current
     else a = go(animate(y, height.current + 8, { ...spring.sheet, velocity: y.getVelocity(), restDelta: 2 }))
     void a.then(() => safeToRemove?.())
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -211,7 +240,7 @@ function Panel({ onClose, title, action, children, size = 'auto', className }: O
         className={`sheet ${size === 'full' ? 'sheet-full' : ''} ${className ?? ''}`}
         role="dialog"
         aria-modal="true"
-        style={{ transform, opacity: reduce ? fade : undefined }}
+        style={{ transform, opacity: reduce || wide ? fade : undefined }}
       >
         <div className="sheet-head">
           <div className="sheet-grab" />

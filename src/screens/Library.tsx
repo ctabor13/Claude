@@ -156,39 +156,42 @@ export function Library() {
         {cols.map((c) => chip(c.id, c.name, { kind: 'collection', id: c.id }, c.color))}
       </div>
 
-      {browsing && tonight && (
-        <section>
-          <div className="section-title">
-            <h2>Tonight</h2>
-            <button
-              type="button"
-              className="link"
-              onClick={() => nav.push({ name: 'cook', id: tonight.recipe.id, servings: tonight.entry.servings ?? undefined })}
-            >
-              Start cooking
-            </button>
-          </div>
-          <TonightCard id={tonight.recipe.id} slot={tonight.entry.slot} servings={tonight.entry.servings} />
-        </section>
-      )}
+      {/* Tonight and Favourites: one after the other on a phone, side by side on a wide screen */}
+      <div className={`lib-feature ${browsing && tonight && favs.length > 0 ? 'both' : ''}`}>
+        {browsing && tonight && (
+          <section>
+            <div className="section-title">
+              <h2>Tonight</h2>
+              <button
+                type="button"
+                className="link"
+                onClick={() => nav.push({ name: 'cook', id: tonight.recipe.id, servings: tonight.entry.servings ?? undefined })}
+              >
+                Start cooking
+              </button>
+            </div>
+            <TonightCard id={tonight.recipe.id} slot={tonight.entry.slot} servings={tonight.entry.servings} />
+          </section>
+        )}
 
-      {browsing && favs.length > 0 && (
-        <section>
-          <div className="section-title">
-            <h2>Favourites</h2>
-            <button type="button" className="link" onClick={() => setFilter({ kind: 'fav' })}>
-              See all
-            </button>
-          </div>
-          <div className="scroll-x lib-carousel">
-            {favs.map((r, i) => (
-              <div key={r.id} className="lib-carousel-item">
-                <RecipeCard recipe={r} origin="fav" index={i} enter={enter} />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+        {browsing && favs.length > 0 && (
+          <section>
+            <div className="section-title">
+              <h2>Favourites</h2>
+              <button type="button" className="link" onClick={() => setFilter({ kind: 'fav' })}>
+                See all
+              </button>
+            </div>
+            <div className="scroll-x lib-carousel">
+              {favs.map((r, i) => (
+                <div key={r.id} className="lib-carousel-item">
+                  <RecipeCard recipe={r} origin="fav" index={i} enter={enter} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
 
       <section>
         <div className="section-title">

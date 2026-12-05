@@ -42,6 +42,8 @@ interface Actions {
   addRecipe(draft: RecipeDraft): ID
   updateRecipe(id: ID, patch: Partial<Recipe>): void
   deleteRecipe(id: ID): () => void
+  /** Deletes several recipes at once (their plan entries too); the returned undo brings them all back. */
+  deleteRecipes(ids: ID[]): () => void
   toggleFavorite(id: ID): void
   setRating(id: ID, rating: number | null): void
   markCooked(id: ID): void
@@ -50,12 +52,16 @@ interface Actions {
   updateCollection(id: ID, patch: Partial<Collection>): void
   deleteCollection(id: ID): () => void
   setRecipeCollections(recipeId: ID, ids: ID[]): void
+  /** Puts several recipes in a cookbook (ones already in it are left as they are). Returns how many were added. */
+  addRecipesToCollection(recipeIds: ID[], collectionId: ID): number
   // plan
   addPlanEntry(date: string, slot: MealSlot, recipeId: ID | null, note?: string | null): ID
   updatePlanEntry(id: ID, patch: Partial<PlanEntry>): void
   removePlanEntry(id: ID): () => void
   // groceries
   addRecipeToGroceries(recipeId: ID, factor?: number, ingredientIds?: ID[]): number
+  /** Every ingredient of several recipes, merged into the list in one go. Returns the items touched. */
+  addRecipesToGroceries(recipeIds: ID[]): number
   addPlanToGroceries(fromKey: string, toKey: string): number
   /** Adds typed lines; a line matching an unchecked item (same name + unit) adds to it. Returns the ids touched. */
   addGroceryText(text: string): ID[]
@@ -208,26 +214,36 @@ export const useData = create<Store>()((set, get) => {
     },
 
     deleteRecipe(id) {
+      return get().deleteRecipes([id])
+    },
+
+    deleteRecipes(ids) {
       const s = get()
-      const recipe = s.recipes[id]
-      const plan = s.plan
-      if (!recipe) return () => {}
+      const gone = ids.map((id) => s.recipes[id]).filter((r): r is Recipe => !!r)
+      if (!gone.length) return () => {}
+      const goneIds = new Set(gone.map((r) => r.id))
+      const removedPlan = s.plan.filter((p) => p.recipeId && goneIds.has(p.recipeId))
       commit((st) => {
         const recipes = { ...st.recipes }
-        delete recipes[id]
-        return { recipes, plan: st.plan.filter((p) => p.recipeId !== id) }
+        for (const id of goneIds) delete recipes[id]
+        return { recipes, plan: st.plan.filter((p) => !(p.recipeId && goneIds.has(p.recipeId))) }
       })
       let undone = false
-      // Delete the stored photo only if the user doesn't undo and no other recipe (e.g. a duplicate) still uses it.
+      // Delete stored photos only if the user doesn't undo and no other recipe (e.g. a duplicate) still uses them.
       const t = setTimeout(() => {
-        if (undone || !recipe.image) return
-        if (Object.values(get().recipes).some((o) => o.image === recipe.image)) return
-        void deleteImage(recipe.image)
+        if (undone) return
+        const inUse = new Set(Object.values(get().recipes).map((o) => o.image))
+        for (const image of new Set(gone.map((r) => r.image))) if (image && !inUse.has(image)) void deleteImage(image)
       }, 8000)
       return () => {
         undone = true
         clearTimeout(t)
-        commit((st) => ({ recipes: { ...st.recipes, [id]: recipe }, plan }))
+        commit((st) => {
+          const recipes = { ...st.recipes }
+          for (const r of gone) recipes[r.id] = r
+          const have = new Set(st.plan.map((p) => p.id))
+          return { recipes, plan: [...st.plan, ...removedPlan.filter((p) => !have.has(p.id))] }
+        })
       }
     },
 
@@ -290,6 +306,23 @@ export const useData = create<Store>()((set, get) => {
       get().updateRecipe(recipeId, { collectionIds: ids })
     },
 
+    addRecipesToCollection(recipeIds, collectionId) {
+      if (!get().collections[collectionId]) return 0
+      let added = 0
+      commit((s) => {
+        const recipes = { ...s.recipes }
+        const now = Date.now()
+        for (const id of recipeIds) {
+          const r = recipes[id]
+          if (!r || r.collectionIds.includes(collectionId)) continue
+          recipes[id] = { ...r, collectionIds: [...r.collectionIds, collectionId], updatedAt: now }
+          added++
+        }
+        return added ? { recipes } : {}
+      })
+      return added
+    },
+
     addPlanEntry(date, slot, recipeId, note) {
       const id = uid('p')
       commit((s) => ({
@@ -318,6 +351,17 @@ export const useData = create<Store>()((set, get) => {
       return mergeIntoGroceries(
         ings.map((ingredient) => ({ ingredient, factor, recipeId: r.id, title: r.title })),
       )
+    },
+
+    addRecipesToGroceries(recipeIds) {
+      const s = get()
+      const inputs: Parameters<typeof aggregateGroceries>[0] = []
+      for (const id of recipeIds) {
+        const r = s.recipes[id]
+        if (!r) continue
+        for (const ingredient of r.ingredients) inputs.push({ ingredient, factor: 1, recipeId: r.id, title: r.title })
+      }
+      return mergeIntoGroceries(inputs)
     },
 
     addPlanToGroceries(fromKey, toKey) {

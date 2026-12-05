@@ -162,3 +162,91 @@
   line-height: 1.12;
   text-wrap: balance;
 }
+
+/* On a phone, Tonight and Favourites simply follow one another. */
+.lib-feature {
+  display: contents;
+}
+
+/* Wide (a kitchen display, a laptop): the search at a reading width, Tonight beside Favourites, a grid that fills
+   the screen with as many columns as fit. */
+@media (min-width: 900px) {
+  .lib-head {
+    padding-top: calc(var(--safe-top) + 30px);
+  }
+  .lib-title {
+    font-size: 38px;
+  }
+  .lib-search {
+    max-width: 620px;
+  }
+  .lib-feature.both {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: start;
+  }
+  .lib-feature.both > section:first-child {
+    padding-right: 0;
+  }
+  .lib-feature.both > section:first-child .section-title,
+  .lib-feature.both > section:first-child .screen-pad {
+    padding-right: 10px;
+  }
+  .lib-feature.both > section:last-child .section-title {
+    padding-left: 18px;
+  }
+  .lib-feature.both .lib-carousel {
+    padding-left: 18px;
+    scroll-padding: 0 var(--pad) 0 18px;
+  }
+  /* Tonight: a landscape slab, the dish on the left */
+  .tonight {
+    grid-template-columns: 46% 1fr;
+    max-width: 760px;
+  }
+  .tonight-img {
+    aspect-ratio: 1 / 1;
+  }
+  .tonight-text {
+    padding: 18px 18px 20px;
+  }
+  .tonight-text h3 {
+    font-size: 26px;
+  }
+  .lib-carousel-item {
+    width: 196px;
+    max-width: none;
+  }
+  .lib-grid {
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+    gap: 20px 16px;
+  }
+  .lib-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .section-title {
+    margin-top: 34px;
+  }
+}
+@media (min-width: 1400px) {
+  .lib-title {
+    font-size: 46px;
+  }
+  .lib-search {
+    max-width: 720px;
+  }
+  .tonight-text h3 {
+    font-size: 32px;
+  }
+  .lib-carousel-item {
+    width: 236px;
+  }
+  .lib-grid {
+    grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+    gap: 26px 20px;
+  }
+  .lib-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

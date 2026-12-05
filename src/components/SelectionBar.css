@@ -1,0 +1,195 @@
+/* The selection bar takes the tab bar's place while recipes are being selected (html.selecting). */
+html.selecting .tabbar,
+html.selecting .tabbar-fade {
+  transform: translateY(140%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.selbar {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--safe-bottom) + 10px);
+  z-index: 40;
+  max-width: 540px;
+  margin: 0 auto;
+  padding: 10px 10px 8px;
+  border-radius: 26px;
+  background: var(--glass-sheen), var(--glass-strong);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 0 0 1px var(--glass-border),
+    0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 0 36px -10px color-mix(in srgb, var(--accent) 70%, transparent),
+    var(--shadow-3);
+}
+
+.selbar-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 8px;
+}
+
+.selbar-x {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.selbar-count {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.selbar-count b {
+  display: inline-block;
+  min-width: 1ch;
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.selbar-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.selbar-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.selbar-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 58px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: opacity 0.2s, background 0.2s;
+}
+.selbar-act-icon {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+.selbar-act.danger {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.selbar-act.danger .selbar-act-icon {
+  color: var(--danger);
+}
+.selbar-act:disabled {
+  opacity: 0.4;
+}
+
+/* Plan several: the days they will land on */
+.batch-plan-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.batch-plan-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.batch-plan-day {
+  flex: none;
+  width: 92px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.batch-plan-day b {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.batch-plan-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+/* Wide screens: the bar floats at the bottom of the content, right of the navigation rail */
+@media (min-width: 900px) {
+  .selbar {
+    left: calc(var(--rail-w) + 24px);
+    right: 24px;
+    max-width: 640px;
+  }
+}
+
+/* A recipe card in select mode */
+.sel-card {
+  position: relative;
+}
+.sel-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: transparent;
+  background: rgba(14, 10, 30, 0.45);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.sel-card.on .sel-check {
+  color: #140b30;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px #fff, 0 0 16px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+.sel-ring {
+  position: absolute;
+  inset: -3px;
+  z-index: 2;
+  border-radius: calc(var(--r-lg) + 3px);
+  box-shadow: 0 0 0 3px var(--accent), 0 0 26px -2px color-mix(in srgb, var(--accent) 85%, transparent);
+  pointer-events: none;
+}
