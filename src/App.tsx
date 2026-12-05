@@ -76,6 +76,13 @@ export default function App() {
     setVisited((v) => (v.has(tab) ? v : new Set(v).add(tab)))
   }, [tab])
   usePrewarmTabs(ready, visited, setVisited)
+  // Once a day, a quiet copy of the recipes and cookbooks (Settings > Your data > Earlier copies).
+  useEffect(() => {
+    if (!ready) return
+    return onIdle(() => {
+      void import('./lib/safety').then((m) => m.dailySnapshot(useData.getState()))
+    }, 6000)
+  }, [ready])
 
   const [prevTab, setPrevTab] = useState(tab)
   const dir = TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(prevTab) ? 1 : -1

@@ -14,6 +14,8 @@ import {
   backupFileName, collectImages, dataOf, exportBackup, imageRefs, internImages, mergeData, parseBackupFile, type ParsedBackup,
 } from '../lib/backup'
 import { storageKind } from '../lib/persist'
+import { takeSnapshot } from '../lib/safety'
+import { EarlierCopiesSheet } from '../components/EarlierCopies'
 import { deleteImage } from '../lib/images'
 import { isNative, share } from '../lib/platform'
 import { buzz, setHapticsEnabled } from '../lib/haptics'
@@ -22,7 +24,7 @@ import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
 import { friendlyMessage, handleAsked, markHandleAsked, useAuth, useSync } from '../lib/cloud'
 import { Avatar, HandleSheet, JoinSheet, SignInSheet } from '../components/AccountSheets'
-import { Bell, BellOff, BookHeart, Heart, MessageCircle, MessagesSquare, MonitorPlay, Star, UserRound } from 'lucide-react'
+import { ArchiveRestore, Bell, BellOff, BookHeart, Heart, MessageCircle, MessagesSquare, MonitorPlay, Star, UserRound } from 'lucide-react'
 import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
 import { enablePush, openNotificationSettings, setPushPref, usePush } from '../lib/cloud/push'
 import { looksLikeYouTubeKey, setYouTubeKey, useYouTubeKey } from '../lib/videos/key'
@@ -105,6 +107,7 @@ export function SettingsScreen() {
   const syncPending = useSync((s) => s.pending)
   const signedIn = authStatus === 'signedIn'
   const [sheet, setSheet] = useState<null | 'signin' | 'handle' | 'join'>(null)
+  const [copies, setCopies] = useState(false)
   const [joinLater, setJoinLater] = useState(false)
   const closeSheet = () => setSheet(null)
   // Right after signing in: pick a @handle (once per account on this device), then, if this phone has its own
@@ -378,6 +381,16 @@ export function SettingsScreen() {
             onClick={pickFile}
           />
           <ActionRow
+            tint={TINT.restore}
+            icon={<ArchiveRestore size={18} />}
+            title="Earlier copies"
+            sub="Put recipes back in the cookbooks they were in on an earlier day"
+            onClick={() => {
+              buzz('light')
+              setCopies(true)
+            }}
+          />
+          <ActionRow
             tint={TINT.reset}
             icon={<RotateCcw size={18} />}
             title="Reset to sample recipes"
@@ -533,6 +546,9 @@ export function SettingsScreen() {
       <OnDemand open={sheet === 'signin'}>
         <SignInSheet open={sheet === 'signin'} onClose={closeSheet} />
       </OnDemand>
+      <OnDemand open={copies}>
+        <EarlierCopiesSheet open={copies} onClose={() => setCopies(false)} />
+      </OnDemand>
       <OnDemand open={sheet === 'handle'}>
         <HandleSheet open={sheet === 'handle'} onClose={closeSheet} />
       </OnDemand>
@@ -559,6 +575,8 @@ export function SettingsScreen() {
  */
 function swapData(apply: () => void, message: () => string) {
   const prev = dataOf(useData.getState())
+  // Restoring, resetting or deleting everything: an earlier copy is kept first (Settings > Earlier copies).
+  void takeSnapshot('restore', prev)
   apply()
   const next = dataOf(useData.getState())
   buzz('success')

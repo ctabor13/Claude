@@ -19,6 +19,7 @@ import {
 import { useData } from '../../store/data'
 import { load, remove, save } from '../persist'
 import { isNative } from '../platform'
+import { emptiesCookbooks, takeSnapshot } from '../safety'
 import { useAuth, type CloudUser } from './auth'
 import { CloudError } from './errors'
 import { firebase } from './firebase'
@@ -34,12 +35,25 @@ let engineUid: string | null = null
 /** Name typed at sign-up, for the profile created right after. */
 let pendingName: string | null = null
 
+let lastSyncCopy = 0
+
 /** The app's store, as the sync engine sees it. */
 const appLocal: LocalSide = {
   get: () => useData.getState(),
   subscribe: (fn) => useData.subscribe(fn),
-  apply: (patch) => useData.getState().applyRemote(patch),
-  replace: (data) => useData.getState().replaceAll(data),
+  apply: (patch) => {
+    // A copy first when a change from another device takes several recipes out of their cookbooks (lib/safety).
+    const cur = useData.getState()
+    if (emptiesCookbooks(cur, patch) && Date.now() - lastSyncCopy > 30 * 60_000) {
+      lastSyncCopy = Date.now()
+      void takeSnapshot('sync', cur)
+    }
+    useData.getState().applyRemote(patch)
+  },
+  replace: (data) => {
+    void takeSnapshot('sync', useData.getState())
+    useData.getState().replaceAll(data)
+  },
 }
 
 export function startSession(): void {
