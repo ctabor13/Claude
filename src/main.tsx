@@ -15,6 +15,7 @@ import './lib/aiImport'
 import { aiImportAvailable, firstUrl, pendingImageColors } from './lib/importRecipe'
 import { storeImage } from './lib/images'
 import { toast } from './store/toast'
+import { isWalmartShare, receiveWalmartShare } from './lib/walmart'
 
 initKeyboardWatch()
 
@@ -33,6 +34,8 @@ onBackButton(() => {
 // Links and text shared into the app from other apps open the import flow. Shared images (screenshots of
 // recipe posts, photos of cookbook pages) are read with AI when a key is saved, else they start a recipe as its cover.
 onSharedContent((p) => {
+  // Send to Walmart: a Walmart product shared back from the Walmart app or browser is a product pick, not a recipe.
+  if (isWalmartShare(p)) return void receiveWalmartShare(p)
   const text = [p.title, p.text, p.url].filter(Boolean).join('\n')
   if (p.image) void receiveImage(p.image, text)
   else if (text) useNav.getState().openImport(text)

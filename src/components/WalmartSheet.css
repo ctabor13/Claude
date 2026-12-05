@@ -1,0 +1,481 @@
+/* Send to Walmart sheet (components/WalmartSheet.tsx). Prefix: .wm- */
+
+.wm {
+  display: grid;
+  gap: 4px;
+}
+.wm-collapse,
+.wm-item,
+.wm-paste {
+  overflow: hidden;
+}
+
+/* First use: how picking works */
+.wm-intro {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 14px;
+  margin: 2px 0 8px;
+  padding: 16px 16px 16px 14px;
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+}
+.wm-intro-art {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 20px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.wm-intro h3 {
+  font-size: 17px;
+  line-height: 1.25;
+  margin-top: 1px;
+}
+.wm-intro ol {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: wm-step;
+}
+.wm-intro li {
+  position: relative;
+  padding-left: 26px;
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1.42;
+  color: var(--ink-2);
+  counter-increment: wm-step;
+}
+.wm-intro li::before {
+  content: counter(wm-step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+.wm-intro b {
+  color: var(--ink);
+  font-weight: 750;
+}
+
+/* Sections */
+.wm-section {
+  display: grid;
+}
+.wm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 4px 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.wm-n {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.wm-card {
+  border-radius: var(--r-lg);
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+  overflow: hidden;
+}
+.wm-item + .wm-item {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.wm-tip {
+  margin: 10px 4px 0;
+  font-size: 12.5px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+
+/* Rows */
+.wm-row {
+  padding: 12px 12px 12px 14px;
+}
+.wm-row.fresh {
+  animation: wm-fresh 2.2s var(--ease-out);
+}
+@keyframes wm-fresh {
+  0%,
+  30% {
+    background: color-mix(in srgb, var(--basil) 14%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.wm-row-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.wm-ico {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+  color: var(--ink-3);
+}
+.wm-ico.ok {
+  background: var(--basil);
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--basil) 70%, transparent);
+  color: var(--bg);
+}
+.wm-ico.ok.opened {
+  background: var(--accent-fill);
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--accent) 70%, transparent);
+  color: var(--on-accent);
+}
+.wm-row.fresh .wm-ico.ok {
+  animation: wm-pop 380ms var(--ease-out);
+}
+@keyframes wm-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.wm-todo.waiting .wm-ico {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: wm-wait 1.6s ease-in-out infinite;
+}
+@keyframes wm-wait {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+.wm-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+.wm-text-btn {
+  align-self: stretch;
+  align-content: center;
+  margin: -6px 0;
+  padding: 6px 0;
+  border-radius: var(--r-sm);
+}
+.wm-name {
+  font-size: 15.5px;
+  font-weight: 620;
+  line-height: 1.32;
+  color: var(--ink);
+}
+.wm-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.wm-sub {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wm-wait {
+  color: var(--accent-ink);
+}
+
+.wm-stepper {
+  gap: 2px;
+  flex: none;
+}
+.wm-stepper button {
+  width: 36px;
+  height: 36px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.wm-stepper button[disabled] {
+  opacity: 0.35;
+}
+.wm-stepper .stepper-val {
+  width: 28px;
+  font-size: 17px;
+}
+
+/* Small pill actions under a row */
+.wm-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0 0 42px;
+}
+.wm-matched .wm-acts {
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 12px 0 0;
+}
+.wm-matched .wm-pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  padding: 0 10px;
+}
+.wm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 720;
+  white-space: nowrap;
+  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast), box-shadow var(--t-fast);
+}
+.wm-pill:active {
+  transform: scale(0.95);
+}
+.wm-pill svg {
+  color: var(--accent-ink);
+}
+.wm-pill-find {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 16%, transparent)), var(--surface-2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 40%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.wm-pill-find svg {
+  color: var(--ink);
+}
+.wm-pill.lit {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1.5px var(--accent), 0 0 14px -4px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.wm-pill-danger,
+.wm-matched .wm-pill-danger {
+  flex: none;
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+.wm-pill-danger svg {
+  color: var(--danger);
+}
+:root[data-theme='light'] .wm-pill-find {
+  background: var(--accent-soft), var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+:root[data-theme='light'] .wm-pill-find svg {
+  color: var(--accent-ink);
+}
+
+/* Paste a link */
+.wm-paste {
+  padding: 0 12px 12px 56px;
+}
+.wm-paste-field {
+  height: 46px;
+  padding: 0 4px 0 12px;
+  color: var(--accent-ink);
+}
+.wm-paste-field input {
+  min-width: 0;
+  font-size: 16px;
+}
+.wm-paste-x {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  flex: none;
+}
+.wm-paste-x:active {
+  background: var(--surface-2);
+}
+.wm-spin {
+  animation: wm-spin 0.8s linear infinite;
+}
+@keyframes wm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.wm-error {
+  margin: 8px 2px 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+/* A product shared in with no pick waiting */
+.wm-incoming {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 8px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(110% 80% at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 62%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-1);
+}
+.wm-incoming-title {
+  font-size: 17px;
+  line-height: 1.3;
+}
+.wm-incoming-q {
+  margin-top: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.wm-assign {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.wm-assign .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wm-incoming-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wm-incoming-acts .btn {
+  min-height: 42px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* Sticky footer: the cart button stays in reach while the list scrolls */
+.wm-foot {
+  position: sticky;
+  bottom: -22px;
+  z-index: 2;
+  margin: 10px calc(var(--pad) * -1) -22px;
+  padding: 18px var(--pad) 18px;
+  background: linear-gradient(to bottom, transparent, var(--surface) 18px);
+}
+.wm-go {
+  min-height: 54px;
+  font-size: 16px;
+}
+/* nothing matched yet: a quiet, solid button (the default 40% opacity would show the list through it) */
+.wm-go[disabled] {
+  opacity: 1;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.wm-go-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wm-caption {
+  margin: 10px 8px 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 620;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+.wm-links {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.wm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--accent-ink);
+}
+.wm-link:active {
+  background: var(--accent-soft);
+}
+.wm-link.on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.wm-empty {
+  padding: 24px 24px 32px;
+}
+
+/* Narrow phones: the row's actions take the full width so both pills fit on one line. */
+@media (max-width: 380px) {
+  .wm-acts {
+    padding-left: 0;
+  }
+  .wm-paste {
+    padding-left: 12px;
+  }
+}

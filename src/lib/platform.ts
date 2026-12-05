@@ -249,6 +249,42 @@ export async function share(data: ShareData): Promise<'shared' | 'copied' | 'fai
 }
 
 // ---------------------------------------------------------------------------
+// Open a link outside the app
+// ---------------------------------------------------------------------------
+
+/**
+ * Opens a web link in the app that handles it (the Walmart app for walmart.com links, when installed and
+ * verified) or the browser, never inside Igloo Eats. Native: the WebView has no multi-window support, so
+ * window.open navigates it, and Capacitor hands any navigation to another host to Android as an ACTION_VIEW
+ * intent (BridgeWebViewClient.shouldOverrideUrlLoading -> Bridge.launchIntent) while the app stays put.
+ * Web: a new tab. Returns false when nothing could be opened (e.g. a sandboxed iframe that blocks pop-ups),
+ * so the caller can offer the link another way.
+ */
+export function openExternal(url: string): boolean {
+  let href: string
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false
+    href = u.href
+  } catch {
+    return false
+  }
+  try {
+    const win = window.open(href, '_blank')
+    if (isNative) return true
+    if (!win) return false
+    try {
+      win.opener = null
+    } catch {
+      /* already cross-origin */
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Android back button
 // ---------------------------------------------------------------------------
 

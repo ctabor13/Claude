@@ -1,14 +1,16 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react'
 import {
-  Beef, CalendarDays, Carrot, Check, CheckCheck, ChevronDown, Croissant, CupSoda, Fish, Milk, MoreHorizontal, Package,
-  Plus, Share2, ShoppingBasket, Snowflake, Soup, Sparkles, SprayCan, Trash2, Undo2, Wheat,
+  Beef, CalendarDays, Carrot, Check, CheckCheck, ChevronDown, ChevronRight, Croissant, CupSoda, Fish, Milk, MoreHorizontal, Package,
+  Plus, Share2, ShoppingBasket, ShoppingCart, Snowflake, Soup, Sparkles, SprayCan, Trash2, Undo2, Wheat,
 } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AisleKey, GroceryItem } from '../types'
 import { useData } from '../store/data'
 import { useNav } from '../store/nav'
 import { toast } from '../store/toast'
-import { Sheet } from '../components/Sheet'
+import { OnDemand, Sheet } from '../components/Sheet'
+import { WalmartSheet } from '../components/WalmartSheet'
+import { matchKey, useWalmart } from '../lib/walmart'
 import { AISLE_LABELS, AISLE_ORDER, formatQuantity, unitLabel } from '../lib/parse'
 import { share } from '../lib/platform'
 import { plural } from '../lib/format'
@@ -129,6 +131,24 @@ export function Groceries() {
   const checkedCount = useMemo(() => items.reduce((n, g) => n + (g.checked ? 1 : 0), 0), [items])
   const remaining = total - checkedCount
   const allDone = total > 0 && listCount === 0
+
+  // Send to Walmart: how many of the products still to buy already have a Walmart match.
+  const walmartOpen = useWalmart((s) => s.open)
+  const walmartMatches = useWalmart((s) => s.matches)
+  useEffect(() => {
+    void useWalmart.getState().hydrate()
+  }, [])
+  const walmart = useMemo(() => {
+    const keys = new Set(items.filter((g) => !g.checked).map((g) => matchKey(g.name)))
+    let ready = 0
+    for (const k of keys) if (walmartMatches[k]) ready++
+    return { ready, total: keys.size }
+  }, [items, walmartMatches])
+  const walmartSub = walmart.ready
+    ? `${walmart.ready} of ${plural(walmart.total, 'item')} ready for your cart`
+    : 'Fill your Walmart cart from this list'
+  // (the sheet buzzes as it opens)
+  const openWalmart = () => useWalmart.getState().setOpen(true)
 
   // A little celebration when the last thing goes in the basket.
   const wasAllDone = useRef(allDone)
@@ -313,6 +333,19 @@ export function Groceries() {
             </motion.p>
           )}
         </AnimatePresence>
+
+        {remaining > 0 && (
+          <button type="button" className="gro-walmart press" onClick={openWalmart}>
+            <span className="gro-walmart-icon">
+              <ShoppingCart size={18} strokeWidth={2.4} />
+            </span>
+            <span className="gro-walmart-text">
+              Send to Walmart
+              <small>{walmartSub}</small>
+            </span>
+            <ChevronRight size={18} strokeWidth={2.4} className="gro-walmart-chev" />
+          </button>
+        )}
       </header>
 
       {total === 0 ? (
@@ -423,6 +456,16 @@ export function Groceries() {
             }}
           />
           <MenuButton
+            icon={<ShoppingCart size={20} />}
+            label="Send to Walmart"
+            sub={remaining ? walmartSub : 'Nothing left to buy'}
+            disabled={remaining === 0}
+            onClick={() => {
+              setMenu(false)
+              useWalmart.getState().setOpen(true)
+            }}
+          />
+          <MenuButton
             icon={<CheckCheck size={20} />}
             label="Clear checked"
             sub={checkedCount ? plural(checkedCount, 'item') : 'Nothing checked yet'}
@@ -445,6 +488,10 @@ export function Groceries() {
           />
         </div>
       </Sheet>
+
+      <OnDemand open={walmartOpen}>
+        <WalmartSheet />
+      </OnDemand>
     </div>
   )
 }

@@ -405,3 +405,55 @@
 .menu-item.danger .gro-menu-text small {
   color: color-mix(in srgb, currentColor 70%, var(--ink-3));
 }
+
+/* Send to Walmart (opens components/WalmartSheet) */
+.gro-walmart {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  margin-top: 12px;
+  padding: 8px 12px 8px 9px;
+  border-radius: var(--r-md);
+  background: var(--glass-sheen, none), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), inset 0 0 0 1px var(--glass-border, var(--line)), var(--shadow-1);
+  text-align: left;
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.gro-walmart:active {
+  transform: scale(0.985);
+}
+.gro-walmart-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  flex: none;
+  background: var(--accent-fill, var(--accent));
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.gro-walmart-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--ink);
+}
+.gro-walmart-text small {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gro-walmart-chev {
+  flex: none;
+  color: var(--ink-3);
+}
