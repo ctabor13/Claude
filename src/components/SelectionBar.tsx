@@ -233,7 +233,7 @@ export function SelectionBar({ all, scope = LIBRARY, origin = 'grid', cookbook }
     real
       ? { key: 'remove', icon: <ListMinus size={20} />, label: 'Remove', danger: true, onClick: takeOut }
       : favs
-        ? { key: 'unfav', icon: <HeartOff size={20} />, label: 'Unheart', danger: true, onClick: unfavourite }
+        ? { key: 'unfav', icon: <HeartOff size={20} />, label: 'Remove', danger: true, onClick: unfavourite }
         : { key: 'delete', icon: <Trash2 size={20} />, label: 'Delete', danger: true, onClick: remove },
   ]
 
