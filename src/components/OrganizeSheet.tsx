@@ -18,6 +18,7 @@ import { closeOrganize, isFiled, unfiledIds, useOrganize } from '../lib/organize
 import { organize } from '../lib/organize/run'
 import type { Idea, Plan } from '../lib/organize/offline'
 import { landFiled, type Flight } from '../lib/organize/finish'
+import { takeSnapshot } from '../lib/safety'
 import { bestGuess } from '../lib/organize/score'
 import { useBackHandler } from '../lib/back'
 import { useWide } from '../lib/useWide'
@@ -318,6 +319,8 @@ function Review() {
     const create = ideas.filter((i) => ideaOn[i.key]).map((i) => ({ key: i.key, name: i.name, color: i.color, icon: i.icon }))
     // The photos as they are on screen now, before the review closes.
     const thumbs = [...(body.current?.querySelectorAll<HTMLElement>('[data-org-thumb]') ?? [])].filter((el) => changes[el.dataset.orgThumb!])
+    // An earlier copy first (Settings > Your data > Earlier copies), as before any change this big.
+    void takeSnapshot('organize', useData.getState())
     const { filed, created, undo } = useData.getState().fileRecipes(changes, create)
     if (!filed) return
     const resolve = (t: string) => (t.startsWith(NEW) ? created[t.slice(NEW.length)] : t)
