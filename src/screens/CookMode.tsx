@@ -187,7 +187,9 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
       const t = e.target as HTMLElement | null
       if (t?.closest?.('input, textarea, [contenteditable="true"]')) return
       if (useNav.getState().stack.at(-1)?.route.name !== 'cook') return
-      if (e.key === 'ArrowRight') {
+      // Space and Enter turn the page too, unless a button has the focus (then they press it).
+      const onButton = !!t?.closest?.('button, a, [role="button"]')
+      if (e.key === 'ArrowRight' || ((e.key === ' ' || e.key === 'Enter') && !onButton)) {
         e.preventDefault()
         goTo(indexRef.current + 1)
       } else if (e.key === 'ArrowLeft') {
