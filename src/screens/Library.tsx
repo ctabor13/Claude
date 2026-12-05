@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react'
-import { ArrowDownUp, ChefHat, Heart, LayoutGrid, Plus, Rows3, Search, Settings2, X } from 'lucide-react'
+import { ArrowDownUp, ChefHat, Heart, LayoutGrid, MessageCircle, Plus, Rows3, Search, Settings2, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
@@ -11,6 +11,8 @@ import { shortMinutes, totalMinutes } from '../lib/format'
 import { todayKey } from '../lib/dates'
 import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
+import { useAuth } from '../lib/cloud'
+import { useUnreadTotal } from '../lib/cloud/social'
 import './Library.css'
 
 type Filter = { kind: 'all' } | { kind: 'fav' } | { kind: 'quick' } | { kind: 'collection'; id: string } | { kind: 'tag'; tag: string }
@@ -111,9 +113,12 @@ export function Library() {
             <p className="kicker lib-greet">{greeting()}</p>
             <h1 className="display lib-title">What are we cooking?</h1>
           </div>
-          <button type="button" className="icon-btn lib-settings" aria-label="Settings" onClick={() => nav.push({ name: 'settings' })}>
-            <Settings2 size={22} />
-          </button>
+          <div className="lib-head-btns">
+            <InboxButton />
+            <button type="button" className="icon-btn lib-settings" aria-label="Settings" onClick={() => nav.push({ name: 'settings' })}>
+              <Settings2 size={22} />
+            </button>
+          </div>
         </div>
 
         <label className="field lib-search">
@@ -242,6 +247,43 @@ export function Library() {
         </div>
       </Sheet>
     </div>
+  )
+}
+
+/** Messages and recipes friends sent, with the unread count. Only in builds with accounts. */
+function InboxButton() {
+  const status = useAuth((s) => s.status)
+  const unread = useUnreadTotal()
+  if (status === 'disabled') return null
+  const label = unread ? `Inbox, ${unread} unread` : 'Inbox'
+  return (
+    <button
+      type="button"
+      className="icon-btn lib-settings lib-inbox"
+      aria-label={label}
+      onClick={() => {
+        buzz('light')
+        nav.push({ name: 'inbox' })
+      }}
+    >
+      <MessageCircle size={22} />
+      <AnimatePresence>
+        {unread > 0 && (
+          <motion.span
+            key="badge"
+            className="so-badge lib-badge"
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            exit={{ scale: 0, transition: { duration: 0.14 } }}
+            transition={spring.pop}
+          >
+            <motion.span key={unread} initial={{ y: 6, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={spring.pop}>
+              {unread > 99 ? '99+' : unread}
+            </motion.span>
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </button>
   )
 }
 

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useIsPresent, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, ExternalLink, Flame, Minus, MoreHorizontal,
+  ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, ExternalLink, Flame, Lock, Minus, MoreHorizontal,
   Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -20,6 +20,9 @@ import { hostname, minutesLabel, noteSuffix, plural, totalMinutes } from '../lib
 import { buzz } from '../lib/haptics'
 import { share } from '../lib/platform'
 import { appWidth, fade, originEl, spring as springs } from '../lib/motion'
+import { useAuth } from '../lib/cloud'
+import { SendSheet } from '../components/social/SendSheet'
+import { RecipeComments } from '../components/social/Comments'
 import './RecipeDetail.css'
 
 const spring = springs.settle
@@ -48,7 +51,9 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   }
   const [system, setSystem] = useState<UnitSystem>(settings.units)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
-  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries'>(null)
+  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share'>(null)
+  // With accounts in this build, Share offers sending it to a friend in the app (or as text); without, it's text.
+  const accounts = useAuth((s) => s.status !== 'disabled')
 
   const factor = r.servings ? servings / r.servings : 1
   const scroller = useRef<HTMLDivElement>(null)
@@ -193,7 +198,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
               active={cookbookNames.length > 0}
               onClick={() => setSheet('cookbooks')}
             />
-            <Action icon={<Share2 size={21} />} label="Share" onClick={doShare} />
+            <Action icon={<Share2 size={21} />} label="Share" onClick={() => (accounts ? setSheet('share') : void doShare())} />
           </div>
 
           {r.tags.length > 0 && (
@@ -280,13 +285,19 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
             {r.steps.length === 0 && <p className="faint d-none">No steps yet.</p>}
           </section>
 
-          {/* Notes */}
+          {/* Notes: never sent with a shared recipe, and synced only to my own account */}
           <section className="d-section">
             <div className="d-section-head">
-              <h2 className="display">My notes</h2>
+              <h2 className="display">Private notes</h2>
+              <span className="d-private">
+                <Lock size={13} strokeWidth={2.6} /> Only you
+              </span>
             </div>
             <NotesField id={r.id} notes={r.notes ?? ''} />
           </section>
+
+          {/* Comments: for recipes I've shared, or saved from someone (people it was shared with see them) */}
+          <RecipeComments recipe={r} />
 
           {r.nutrition && (
             <section className="d-section">
@@ -400,6 +411,9 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
         }}
       />
       </OnDemand>
+      <OnDemand open={sheet === 'share'}>
+        <SendSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipe={r} onShareText={() => void doShare()} />
+      </OnDemand>
       <OnDemand open={sheet === 'more'}>
       <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
         <div className="menu">
@@ -472,14 +486,15 @@ function NotesField({ id, notes }: { id: string; notes: string }) {
     <textarea
       ref={ref}
       className="textarea d-notes"
-      placeholder="Swaps, tweaks, what to try next time…"
+      aria-label="Private notes"
+      placeholder="Swaps, tweaks, what to try next time. Only you see these."
       defaultValue={notes}
       onBlur={(e) => commit(e.target.value)}
     />
   )
 }
 
-function IngredientRow({ ing, factor, system, checked, onToggle }: { ing: Ingredient; factor: number; system: UnitSystem; checked: boolean; onToggle: () => void }) {
+export function IngredientRow({ ing, factor, system, checked, onToggle }: { ing: Ingredient; factor: number; system: UnitSystem; checked: boolean; onToggle: () => void }) {
   const f = formatIngredient(ing, { factor, system })
   return (
     <li>

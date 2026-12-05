@@ -260,6 +260,23 @@
   font-size: 13px;
   font-weight: 650;
 }
+/* "Only you": private notes never travel with a shared recipe */
+.d-private {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px 0 9px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.d-private svg {
+  color: var(--accent-ink);
+}
 .d-none {
   font-size: 14px;
 }

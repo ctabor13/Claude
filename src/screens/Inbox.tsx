@@ -1,0 +1,384 @@
+// Inbox: chats ("Messages") and recipes friends sent ("Shared with you"). Opened from the Library header.
+import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
+import { ArrowLeft, AtSign, Check, ChefHat, ChevronRight, Gift, MessageCircle, SquarePen, UserX } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { nav } from '../store/nav'
+import { useData } from '../store/data'
+import { toast } from '../store/toast'
+import { buzz } from '../lib/haptics'
+import { spring } from '../lib/motion'
+import { friendlyMessage, useAuth } from '../lib/cloud'
+import {
+  chatList, displayName, isUnread, openChat, shareList, shortName, social, unreadTotal, useSocial, type Chat, type Share,
+} from '../lib/cloud/social'
+import { OnDemand, Sheet } from '../components/Sheet'
+import { HandleSheet, Spinner } from '../components/AccountSheets'
+import { RecipeImage } from '../components/RecipeImage'
+import { PeoplePicker, PersonAvatar, PersonRow, SignInPrompt, usePerson } from '../components/social/People'
+import { ago } from '../components/social/time'
+import { savedCopyOf, saveShareNow } from '../components/social/saving'
+import './Inbox.css'
+
+type Tab = 'messages' | 'shared'
+
+const SEEN_KEY = 'mise:social:sharedSeen:'
+function sharedSeen(uid: string | undefined): number {
+  try {
+    return Number(localStorage.getItem(SEEN_KEY + uid)) || 0
+  } catch {
+    return 0
+  }
+}
+
+export function Inbox({ tab: initial }: { tab?: Tab }) {
+  const status = useAuth((s) => s.status)
+  const user = useAuth((s) => s.user)
+  const profileReady = useAuth((s) => s.profileReady)
+  const signedIn = status === 'signedIn'
+  const [tab, setTab] = useState<Tab>(initial ?? 'messages')
+  const [sheet, setSheet] = useState<null | 'new' | 'blocked' | 'handle'>(null)
+
+  const scroller = useRef<HTMLDivElement>(null)
+  const { scrollY } = useScroll({ container: scroller })
+  const barBg = useTransform(scrollY, [24, 64], [0, 1])
+
+  const unread = useSocial(unreadTotal)
+  const shares = useSocial((s) => s.shares)
+  const blocked = useSocial((s) => s.blocked)
+  // "New" recipes: arrived since I last looked at this list, and not saved yet.
+  const [seenAt, setSeenAt] = useState(() => sharedSeen(user?.uid))
+  const fresh = useMemo(() => shareList({ shares, blocked }).filter((s) => !s.savedAt && (s.createdAt ?? Date.now()) > seenAt).length, [shares, blocked, seenAt])
+  useEffect(() => {
+    if (tab !== 'shared' || !user) return
+    // marked seen on the way out, so the "New" dots stay while the list is open
+    return () => {
+      const now = Date.now()
+      try {
+        localStorage.setItem(SEEN_KEY + user.uid, String(now))
+      } catch {
+        /* storage blocked: they show as new again next time */
+      }
+      setSeenAt(now)
+    }
+  }, [tab, user])
+
+  const pick = (t: Tab) => {
+    if (t === tab) return
+    buzz('selection')
+    setTab(t)
+    scroller.current?.scrollTo({ top: 0 })
+  }
+
+  return (
+    <>
+      <div className="inb-scroll scroll-y" ref={scroller}>
+        <header className="inb-head">
+          <motion.h1 className="display inb-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring.settle, delay: 0.04 }}>
+            Inbox
+          </motion.h1>
+          {signedIn && (
+            <div className="seg inb-seg" role="tablist" aria-label="Inbox">
+              {(
+                [
+                  ['messages', 'Messages', unread],
+                  ['shared', 'Shared with you', fresh],
+                ] as const
+              ).map(([k, label, n]) => (
+                <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pick(k)}>
+                  {tab === k && <motion.span layoutId="inb-seg" className="seg-pill" transition={spring.pill} />}
+                  <span>
+                    {label}
+                    {n > 0 && <span className="so-badge inb-seg-badge">{n > 99 ? '99+' : n}</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+
+        {status === 'loading' ? (
+          <div className="inb-wait">
+            <Spinner size={22} />
+            <span>Connecting…</span>
+          </div>
+        ) : !signedIn ? (
+          <SignInPrompt />
+        ) : (
+          <>
+            {profileReady && user && !user.handle && (
+              <button type="button" className="inb-handle press" onClick={() => setSheet('handle')}>
+                <span className="inb-handle-icon">
+                  <AtSign size={20} />
+                </span>
+                <span className="inb-handle-text">
+                  <b>Pick a handle so friends can find you</b>
+                  <span>They send you recipes and messages by it</span>
+                </span>
+                <ChevronRight size={18} className="faint" />
+              </button>
+            )}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={tab}
+                initial={{ opacity: 0, x: tab === 'shared' ? 18 : -18 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: tab === 'shared' ? -18 : 18, transition: { duration: 0.12 } }}
+                transition={spring.settle}
+              >
+                {tab === 'messages' ? (
+                  <Messages me={user!.uid} onNew={() => setSheet('new')} onBlocked={() => setSheet('blocked')} />
+                ) : (
+                  <SharedWithYou seenAt={seenAt} />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </>
+        )}
+      </div>
+
+      <div className="inb-bar">
+        <motion.div className="inb-bar-bg" style={{ opacity: barBg }} />
+        <button type="button" className="icon-btn inb-btn" aria-label="Back" onClick={() => nav.pop()}>
+          <ArrowLeft size={22} strokeWidth={2.4} />
+        </button>
+        <motion.h2 className="inb-bar-title" style={{ opacity: barBg }}>
+          Inbox
+        </motion.h2>
+        {signedIn ? (
+          <button type="button" className="icon-btn inb-btn" aria-label="New message" onClick={() => setSheet('new')}>
+            <SquarePen size={21} />
+          </button>
+        ) : (
+          <span style={{ width: 44 }} />
+        )}
+      </div>
+
+      <OnDemand open={sheet === 'new'}>
+        <Sheet open={sheet === 'new'} onClose={() => setSheet(null)} title="New message">
+          <PeoplePicker
+            onPick={(uid) => {
+              setSheet(null)
+              setTimeout(() => openChat(uid), 180)
+            }}
+          />
+        </Sheet>
+      </OnDemand>
+      <OnDemand open={sheet === 'blocked'}>
+        <BlockedSheet open={sheet === 'blocked'} onClose={() => setSheet(null)} />
+      </OnDemand>
+      <OnDemand open={sheet === 'handle'}>
+        <HandleSheet open={sheet === 'handle'} onClose={() => setSheet(null)} />
+      </OnDemand>
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Messages
+// ---------------------------------------------------------------------------
+
+function Messages({ me, onNew, onBlocked }: { me: string; onNew: () => void; onBlocked: () => void }) {
+  const ready = useSocial((s) => s.ready)
+  const chats = useSocial((s) => s.chats)
+  const blocked = useSocial((s) => s.blocked)
+  const counts = useSocial((s) => s.counts)
+  const list = useMemo(() => chatList({ chats, blocked }), [chats, blocked])
+  const nBlocked = Object.keys(blocked).length
+  // The opening cascade plays once; rows that arrive later just fade in.
+  const [first] = useState(() => new Set(list.map((c) => c.id)))
+
+  if (!ready) return <Skeleton />
+  return (
+    <>
+      {list.length === 0 ? (
+        <div className="empty">
+          <div className="art">
+            <MessageCircle size={36} />
+          </div>
+          <h3>No messages yet</h3>
+          <p>Start a chat by someone’s @handle, or send a friend a recipe from its page.</p>
+          <button type="button" className="btn btn-primary" onClick={onNew}>
+            <SquarePen size={18} /> New message
+          </button>
+        </div>
+      ) : (
+        <div className="inb-list">
+          {list.map((c, i) => (
+            <ChatRow key={c.id} chat={c} me={me} count={counts[c.id] ?? 1} enter={first.has(c.id) ? 'stagger' : 'fade'} i={i} />
+          ))}
+        </div>
+      )}
+      {nBlocked > 0 && (
+        <button type="button" className="inb-blocked press" onClick={onBlocked}>
+          <UserX size={18} />
+          <span>Blocked people</span>
+          <span className="faint">{nBlocked}</span>
+          <ChevronRight size={17} className="faint" />
+        </button>
+      )}
+    </>
+  )
+}
+
+function ChatRow({ chat, me, count, enter, i }: { chat: Chat; me: string; count: number; enter: 'stagger' | 'fade'; i: number }) {
+  const p = usePerson(chat.other)
+  const unread = isUnread(chat, me)
+  return (
+    <button
+      type="button"
+      className={`inb-chat press ${unread ? 'unread' : ''} ${enter === 'stagger' && i < 10 ? 'enter-stagger' : 'enter-fade'}`}
+      style={{ '--i': i } as CSSProperties}
+      onClick={() => {
+        buzz('light')
+        openChat(chat.other)
+      }}
+    >
+      <PersonAvatar uid={chat.other} size={52} />
+      <span className="inb-chat-text">
+        <span className="inb-chat-top">
+          <b>{p === undefined ? ' ' : displayName(p)}</b>
+          <time>{ago(chat.lastAt)}</time>
+        </span>
+        <span className="inb-chat-bottom">
+          <span className="inb-preview">
+            {chat.lastKind === 'recipe' && <ChefHat size={14} className="inb-preview-icon" />}
+            {chat.lastFrom === me ? 'You: ' : ''}
+            {chat.lastText}
+          </span>
+          {unread && <span className="so-badge">{count > 99 ? '99+' : count}</span>}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+function Skeleton() {
+  return (
+    <div className="inb-list" aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="inb-chat inb-skel" style={{ '--i': i } as CSSProperties}>
+          <span className="inb-skel-dot" />
+          <span className="inb-chat-text">
+            <span className="inb-skel-line" style={{ width: '42%' }} />
+            <span className="inb-skel-line" style={{ width: '74%' }} />
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function BlockedSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const blocked = useSocial((s) => s.blocked)
+  const uids = Object.keys(blocked)
+  useEffect(() => {
+    if (open && uids.length === 0) onClose()
+  }, [open, uids.length, onClose])
+  return (
+    <Sheet open={open} onClose={onClose} title="Blocked people">
+      <p className="inb-sheet-note">They can’t message you or send you recipes, and their chats are hidden. They aren’t told.</p>
+      <div className="so-list">
+        {uids.map((u) => (
+          <PersonRow
+            key={u}
+            uid={u}
+            right={
+              <button
+                type="button"
+                className="btn btn-soft inb-unblock"
+                onClick={async () => {
+                  buzz('light')
+                  try {
+                    await social.unblock(u)
+                    toast({ text: `Unblocked ${shortName(useSocial.getState().people[u])}`, icon: 'check' })
+                  } catch (err) {
+                    toast({ text: friendlyMessage(err) ?? 'Couldn’t unblock. Try again.', icon: 'info' })
+                  }
+                }}
+              >
+                Unblock
+              </button>
+            }
+          />
+        ))}
+      </div>
+    </Sheet>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Shared with you
+// ---------------------------------------------------------------------------
+
+function SharedWithYou({ seenAt }: { seenAt: number }) {
+  const ready = useSocial((s) => s.ready)
+  const shares = useSocial((s) => s.shares)
+  const blocked = useSocial((s) => s.blocked)
+  const list = useMemo(() => shareList({ shares, blocked }), [shares, blocked])
+  const [first] = useState(() => new Set(list.map((s) => s.id)))
+  if (!ready) return <Skeleton />
+  if (list.length === 0) {
+    return (
+      <div className="empty">
+        <div className="art">
+          <Gift size={36} />
+        </div>
+        <h3>Nothing shared with you yet</h3>
+        <p>When a friend sends you a recipe, it lands here, ready to save to your box.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="inb-shares">
+      {list.map((s, i) => (
+        <ShareCard key={s.id} share={s} isNew={!s.savedAt && (s.createdAt ?? Date.now()) > seenAt} enter={first.has(s.id) ? 'stagger' : 'fade'} i={i} />
+      ))}
+    </div>
+  )
+}
+
+function ShareCard({ share, isNew, enter, i }: { share: Share; isNew: boolean; enter: 'stagger' | 'fade'; i: number }) {
+  const p = usePerson(share.from)
+  const copy = useData((s) => savedCopyOf(s.recipes, share))
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (busy) return
+    if (copy) {
+      buzz('light')
+      nav.openRecipe(copy)
+      return
+    }
+    setBusy(true)
+    await saveShareNow(share)
+    setBusy(false)
+  }
+  return (
+    <div className={`inb-share ${enter === 'stagger' && i < 10 ? 'enter-stagger' : 'enter-fade'}`} style={{ '--i': i } as CSSProperties}>
+      <button
+        type="button"
+        className="inb-share-hit press"
+        onClick={() => {
+          buzz('light')
+          nav.push({ name: 'shared', id: share.id })
+        }}
+      >
+        <span className="inb-share-img">
+          <RecipeImage image={share.thumb ?? share.image ?? share.recipe.image} color={share.imageColor ?? undefined} />
+          {isNew && <span className="inb-new">New</span>}
+        </span>
+        <span className="inb-share-text">
+          <span className="inb-share-from">
+            <PersonAvatar uid={share.from} size={20} />
+            {shortName(p, '…')} · {ago(share.createdAt)}
+          </span>
+          <b className="display">{share.title}</b>
+          {share.note && <span className="inb-share-note">“{share.note}”</span>}
+        </span>
+      </button>
+      <button type="button" className={`inb-save ${copy ? 'done' : ''}`} onClick={save} disabled={busy} aria-label={copy ? 'Open your copy' : `Save ${share.title} to my recipes`}>
+        {busy ? <Spinner size={16} /> : copy ? <Check size={16} strokeWidth={2.8} /> : null}
+        {busy ? 'Saving' : copy ? 'Saved' : 'Save'}
+      </button>
+    </div>
+  )
+}

@@ -1,0 +1,338 @@
+/* Chat: one-to-one messages (prefix .chat-). Column-reverse scroller: the newest message is the first child and sits
+   at the bottom, so the view stays pinned there as messages arrive and the keyboard opens. */
+.chat-scroll {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 0 0 0;
+}
+.chat-bottom-pad {
+  flex: none;
+  height: calc(var(--safe-bottom) + 80px);
+}
+.chat-intro {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: auto 0;
+  padding: calc(var(--safe-top) + 84px) 36px 26px;
+  text-align: center;
+}
+.chat-intro b {
+  margin-top: 10px;
+  font-size: 19px;
+}
+.chat-intro .faint {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.chat-intro p {
+  margin-top: 12px;
+  max-width: 290px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  text-wrap: balance;
+}
+.chat-loading {
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin: auto 0;
+  padding: calc(var(--safe-top) + 84px) 0 20px;
+  color: var(--ink-3);
+}
+
+.chat-day {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  margin: 18px 0 6px;
+}
+.chat-day span {
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.chat-seen {
+  flex: none;
+  align-self: flex-end;
+  margin: 3px 18px 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+
+/* Messages */
+.chat-msg {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-width: min(80%, 420px);
+  margin-top: 2px;
+}
+.chat-msg.start {
+  margin-top: 10px;
+}
+.chat-msg.me {
+  align-self: flex-end;
+  align-items: flex-end;
+  margin-right: 12px;
+}
+.chat-msg.them {
+  align-self: flex-start;
+  align-items: flex-start;
+  margin-left: 12px;
+}
+.chat-msg.in {
+  animation: chat-in 360ms var(--ease-out) backwards;
+}
+.chat-msg.me.in {
+  transform-origin: 100% 100%;
+}
+.chat-msg.them.in {
+  transform-origin: 0 100%;
+}
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+}
+.chat-msg.pending {
+  opacity: 0.72;
+}
+
+.chat-bubble {
+  padding: 9px 14px 10px;
+  border-radius: 20px;
+  font-size: 15.5px;
+  line-height: 1.42;
+  font-weight: 530;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.chat-bubble a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.me .chat-bubble {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 18px -10px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+.them .chat-bubble {
+  background: var(--glass-sheen), var(--surface-2);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+/* Bubbles in a group hug each other on the sender's side; the last one has a little tail corner. */
+.me .chat-bubble {
+  border-top-right-radius: 7px;
+  border-bottom-right-radius: 7px;
+}
+.me.start .chat-bubble {
+  border-top-right-radius: 20px;
+}
+.them .chat-bubble {
+  border-top-left-radius: 7px;
+  border-bottom-left-radius: 7px;
+}
+.them.start .chat-bubble {
+  border-top-left-radius: 20px;
+}
+.chat-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 6px 0;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+/* Recipe cards */
+.chat-msg.card {
+  width: min(78%, 280px);
+  gap: 4px;
+}
+.chat-card {
+  position: relative;
+  display: grid;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 22px;
+  text-align: left;
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-2);
+}
+.me .chat-card {
+  border-bottom-right-radius: 7px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-2);
+}
+.them .chat-card {
+  border-bottom-left-radius: 7px;
+}
+.chat-card-img {
+  position: relative;
+  aspect-ratio: 16 / 10;
+}
+.chat-card-text {
+  display: grid;
+  gap: 3px;
+  padding: 11px 14px 13px;
+}
+.chat-card-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold-ink);
+}
+.chat-card-text b {
+  font-size: 16.5px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.chat-card-cta {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.chat-msg.card .chat-bubble {
+  max-width: 100%;
+}
+
+/* Bar */
+.chat-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc(var(--safe-top) + 8px) 10px 8px;
+}
+.chat-bar-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--glass-sheen), var(--glass-strong);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: inset 0 -1px 0 var(--glass-border), 0 8px 24px -14px rgba(0, 0, 0, 0.5);
+}
+.stack-screen[data-moving] .chat-bar-bg,
+.stack-screen[data-moving] .chat-foot {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.chat-btn {
+  position: relative;
+}
+.chat-who {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.chat-who-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.chat-who-text b,
+.chat-who-text span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-who-text b {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.chat-who-text span {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+/* Composer */
+.chat-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  padding: 14px 12px calc(var(--safe-bottom) + 12px);
+  background: linear-gradient(to top, var(--bg) 58%, color-mix(in srgb, var(--bg) 0%, transparent));
+}
+.chat-box {
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-2);
+}
+.chat-count {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.chat-count.over {
+  color: var(--danger);
+}
+.chat-blocked {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+}
+.chat-blocked p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+.chat-blocked p svg {
+  flex: none;
+}
+
+.chat-sheet-note {
+  margin: 0 4px 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.chat-sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+.chat-danger {
+  background: color-mix(in srgb, var(--danger) 18%, var(--surface-2));
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 36%, transparent);
+}

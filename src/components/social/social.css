@@ -1,0 +1,367 @@
+/* Social pieces shared by the share sheet, comments, inbox and chat (prefix .so-). */
+
+/* People */
+.so-avatar {
+  display: grid;
+  flex: none;
+  border-radius: 50%;
+}
+.so-stack {
+  display: inline-flex;
+  flex: none;
+}
+.so-stack-item {
+  position: relative;
+  display: grid;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.so-stack-item + .so-stack-item {
+  margin-left: -8px;
+}
+
+.so-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  text-align: left;
+}
+.so-tap {
+  transition: background var(--t-fast);
+}
+.so-tap:active {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.so-row.sel {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.so-row-text {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.so-row-text b,
+.so-row-text span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.so-row-text b {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.so-row-text span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.so-row-icon {
+  color: var(--accent-ink);
+  flex: none;
+  margin-right: 4px;
+}
+
+/* A round tick that draws itself (CSS only: no motion component per row) */
+.so-tick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  border-radius: 50%;
+  color: var(--on-accent);
+  box-shadow: inset 0 0 0 2px var(--surface-3);
+  transition: background var(--t-fast), box-shadow var(--t-fast), transform 220ms var(--ease-spring);
+}
+.so-tick path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 220ms var(--ease-out);
+}
+.so-tick.on {
+  background: var(--accent-fill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 14px -3px color-mix(in srgb, var(--accent) 85%, transparent);
+  transform: scale(1.04);
+}
+.so-tick.on path {
+  stroke-dashoffset: 0;
+  transition-delay: 60ms;
+}
+
+/* Picker */
+.so-picker {
+  display: grid;
+  gap: 6px;
+}
+.so-find > svg {
+  color: var(--accent-ink);
+  flex: none;
+}
+.so-find input {
+  min-width: 0;
+}
+.so-lookup {
+  min-height: 0;
+}
+.so-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.so-hint.warn {
+  color: var(--ink-2);
+}
+.so-label {
+  margin: 12px 6px 2px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.so-list {
+  display: grid;
+  gap: 2px;
+}
+.so-empty-hint {
+  margin: 8px 6px 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.so-empty-hint b {
+  color: var(--ink-2);
+}
+
+/* Signed out */
+.so-signin {
+  padding: 18px 12px 10px;
+}
+.so-send-out {
+  display: grid;
+  gap: 4px;
+}
+
+/* Send sheet */
+.so-send {
+  display: grid;
+  gap: 4px;
+}
+.so-note-wrap {
+  overflow: hidden;
+}
+.so-note {
+  min-height: 0;
+  margin-top: 10px;
+  padding: 12px 14px;
+  field-sizing: content;
+  max-height: 140px;
+  resize: none;
+}
+.so-send-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  background: linear-gradient(transparent, var(--surface) 22%);
+}
+.so-send-btn {
+  min-height: 54px;
+  border-radius: 18px;
+}
+.so-fine {
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 550;
+  color: var(--ink-3);
+  text-align: center;
+  padding: 0 10px;
+  text-wrap: balance;
+}
+.so-other {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding-top: 6px;
+}
+.so-other-text {
+  display: grid;
+  gap: 1px;
+}
+.so-other-text small {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+/* Comments (inside a recipe page's .d-section) */
+.so-comments {
+  content-visibility: visible;
+}
+.so-audience {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -4px 0 14px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.so-quiet {
+  padding: 4px 2px 12px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.so-clist {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.so-comment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  gap: 12px;
+  align-items: start;
+}
+.so-comment.pending {
+  opacity: 0.62;
+}
+.so-comment-body {
+  display: grid;
+  gap: 3px;
+  padding: 10px 14px 11px;
+  border-radius: 6px 18px 18px 18px;
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.so-comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.so-comment-head b {
+  font-weight: 750;
+  color: var(--ink);
+}
+.so-comment-head .faint {
+  font-size: 12px;
+  font-weight: 600;
+}
+.so-comment-text {
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 520;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.so-cdel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  min-width: 34px;
+  margin-top: 4px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 750;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.so-cdel.on {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+/* A message / comment box: a recessed pill with a round send button */
+.so-cbox {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 2px 6px rgba(0, 0, 0, 0.18);
+  transition: box-shadow var(--t-fast), background var(--t-fast);
+}
+.so-cbox:focus-within {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+:root[data-theme='light'] .so-cbox {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--glass-border), inset 0 1px 3px rgba(40, 24, 110, 0.06);
+}
+.so-cinput {
+  flex: 1;
+  min-height: 38px;
+  max-height: 132px;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  resize: none;
+  field-sizing: content;
+  line-height: 1.4;
+  font-weight: 550;
+}
+.so-cinput::placeholder {
+  color: var(--ink-3);
+}
+.so-send-round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px -6px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.so-send-round[disabled] {
+  pointer-events: none;
+}
+
+/* Little unread badge (inbox button, tabs, rows) */
+.so-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 12px -2px color-mix(in srgb, var(--accent) 90%, transparent);
+}

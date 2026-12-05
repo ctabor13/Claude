@@ -41,9 +41,22 @@
   margin-top: 8px;
   text-wrap: balance;
 }
-.lib-settings {
+.lib-head-btns {
+  display: flex;
   margin: -6px -8px 0 0;
+}
+.lib-settings {
   color: var(--ink-2);
+}
+.lib-inbox {
+  position: relative;
+}
+/* unread messages: a small lit pill on the inbox icon's shoulder */
+.lib-badge {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  box-shadow: 0 0 0 2.5px var(--bg), inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 12px -2px color-mix(in srgb, var(--accent) 90%, transparent);
 }
 .lib-search {
   margin-top: 20px;

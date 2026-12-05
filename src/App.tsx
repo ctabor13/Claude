@@ -13,6 +13,10 @@ import { Groceries } from './screens/Groceries'
 import { CookMode } from './screens/CookMode'
 import { Editor } from './screens/Editor'
 import { SettingsScreen } from './screens/Settings'
+import { Inbox } from './screens/Inbox'
+import { ChatScreen } from './screens/Chat'
+import { SharedRecipe } from './screens/SharedRecipe'
+import { initSocial } from './lib/cloud/social'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
@@ -45,6 +49,8 @@ export default function App() {
 
   useTheme(theme)
   useEffect(() => setHapticsEnabled(haptics), [haptics])
+  // Sharing, comments and messages follow whoever is signed in (nothing loads when nobody is).
+  useEffect(() => initSocial(), [])
 
   // Keep visited tabs mounted so their scroll position and state survive tab switches. The others are
   // mounted quietly in idle time after start-up, so the first visit to a tab is as instant as the rest.
@@ -153,6 +159,15 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       break
     case 'settings':
       body = <SettingsScreen />
+      break
+    case 'inbox':
+      body = <Inbox tab={r.tab} />
+      break
+    case 'chat':
+      body = <ChatScreen uid={r.uid} />
+      break
+    case 'shared':
+      body = <SharedRecipe id={r.id} />
       break
   }
   return (

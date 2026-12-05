@@ -1,0 +1,73 @@
+/* A recipe sent to me (prefix .shr-). The page itself uses the recipe page's .d-* classes. */
+.shr-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+.shr-gone {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+}
+.shr-from {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-self: start;
+  margin: -2px 0 4px -2px;
+  padding: 3px 12px 3px 3px;
+  border-radius: var(--r-pill);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  text-align: left;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.shr-from:active {
+  transform: scale(0.96);
+}
+.shr-from b {
+  font-weight: 750;
+  color: var(--ink);
+}
+/* The sender's note: a quote card with a gold rule, like a handwritten slip tucked into the recipe. */
+.shr-note {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  margin: 20px 0 0;
+  padding: 14px 16px 13px 18px;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--gold-soft), transparent 60%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.shr-note::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--gold);
+}
+.shr-note p {
+  font-size: 15.5px;
+  line-height: 1.5;
+  font-weight: 560;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.shr-note cite {
+  font-style: normal;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--gold-ink);
+}
