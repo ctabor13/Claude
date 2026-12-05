@@ -86,8 +86,24 @@ export interface Recipe {
   nutrition?: Nutrition | null
   timesCooked: number
   lastCookedAt?: number | null
+  /** Set on a copy saved from a recipe someone shared: links it back to the original and its comment thread. */
+  origin?: RecipeOrigin | null
   createdAt: number
   updatedAt: number
+}
+
+/** Where a shared recipe came from (lib/cloud/social). Its comment thread is threads/{uid}_{recipeId}. */
+export interface RecipeOrigin {
+  /** the account that shared it (the original's owner) */
+  uid: ID
+  /** the original's id in their recipe box */
+  recipeId: ID
+  /** the share it was saved from */
+  shareId?: ID
+  /** the sender's name and @handle when it was saved */
+  name?: string | null
+  handle?: string | null
+  savedAt?: number
 }
 
 export interface Collection {

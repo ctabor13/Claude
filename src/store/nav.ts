@@ -19,6 +19,12 @@ export type Route =
   | { name: 'edit'; id?: ID; draft?: ParsedRecipe }
   | { name: 'collection'; id: ID | 'favorites' | 'all' }
   | { name: 'settings' }
+  /** messages + recipes shared with me (lib/cloud/social) */
+  | { name: 'inbox'; tab?: 'messages' | 'shared' }
+  /** the one-to-one chat with this person */
+  | { name: 'chat'; uid: string }
+  /** a recipe someone sent me (a share), before or after saving it */
+  | { name: 'shared'; id: string }
 
 export interface StackItem {
   key: string

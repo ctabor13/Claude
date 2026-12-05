@@ -7,6 +7,12 @@ rules_version = '2';
 //   users/{uid}                 public profile        read: any signed-in user    write: its owner
 //   users/{uid}/{kind}/{id}     private, synced data  read + write: its owner only
 //   handles/{handle}            @handle -> { uid }    read: any signed-in user    create: the claimer    delete: the owner
+//   shares/{id} (+ /photo/main) a recipe sent to one person          read: sender + recipient
+//   threads/{owner_recipe}      a shared recipe's comment thread     read + write: its members; members added by the owner
+//     /comments/{id}
+//   chats/{uidA_uidB}           a one-to-one chat                    read + write: its two members
+//     /messages/{id}
+//   blocks/{uid}/users/{other}  people uid has blocked               read + write: uid only
 // Anything not matched below is denied (Firestore's default).
 //
 // Extending (sharing, comments, messages): give each new feature its own top-level collection with its own
@@ -113,6 +119,221 @@ service cloud.firestore {
     }
 
     // ---- Shared features -------------------------------------------------------------------------------------
-    // (none yet: recipe sharing, comments and messages go here)
+    // Sharing recipes, comments and messages (src/lib/cloud/social/). Limits here mirror LIMITS in
+    // src/lib/cloud/social/model.ts. Tested by src/lib/cloud/social/social.rules.cloud.test.ts.
+
+    // Has `owner` blocked `uid`? Blocked people can't message `owner`, send them recipes or add them to threads.
+    function blockedBy(owner, uid) {
+      return exists(/databases/$(database)/documents/blocks/$(owner)/users/$(uid));
+    }
+
+    function me() {
+      return request.auth.uid;
+    }
+
+    // ---- Blocks: blocks/{uid}/users/{other} = { at } ------------------------------------------------------------
+    // Private to the person blocking (the blocked person is never told); the rules below read them.
+    match /blocks/{uid}/users/{other} {
+      allow read, delete: if isUser(uid);
+      allow create: if isUser(uid)
+        && other != uid
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+      allow update: if false;
+    }
+
+    // ---- Comment threads: threads/{ownerUid_recipeId} = { owner, recipeId, title, members, updatedAt } ----------
+    // One per shared recipe. Its owner (whose recipe it is) adds people as they send it to them, one at a time,
+    // never someone who has blocked them. Members read the thread and comment on it.
+    function validThread(d) {
+      return d.keys().hasOnly(['owner', 'recipeId', 'title', 'members', 'updatedAt'])
+        && d.owner == me()
+        && d.recipeId is string && d.recipeId.size() > 0 && d.recipeId.size() <= 128
+        && d.title is string && d.title.size() <= 200
+        && d.members is list && d.members.size() <= 50
+        && d.members.toSet().size() == d.members.size()
+        && me() in d.members
+        && d.updatedAt == request.time;
+    }
+
+    // The people a write adds to a thread: at most one, who hasn't blocked the owner.
+    function joinable(added) {
+      return added.size() == 0 || (added.size() == 1 && !blockedBy(added[0], me()));
+    }
+
+    match /threads/{threadId} {
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn()
+        && validThread(request.resource.data)
+        && threadId == me() + '_' + request.resource.data.recipeId
+        && joinable(request.resource.data.members.removeAll([me()]));
+      allow update: if signedIn()
+        && resource.data.owner == me()
+        && validThread(request.resource.data)
+        && request.resource.data.recipeId == resource.data.recipeId
+        && joinable(request.resource.data.members.removeAll(resource.data.members));
+      allow delete: if false;
+
+      // Comments: { from, text, at }. Members read and write; authors delete their own. Never edited.
+      match /comments/{commentId} {
+        function members() {
+          return get(/databases/$(database)/documents/threads/$(threadId)).data.members;
+        }
+        allow read: if signedIn() && me() in members();
+        allow create: if signedIn()
+          && me() in members()
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.from == me()
+          && request.resource.data.at == request.time
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+        allow update: if false;
+        allow delete: if signedIn() && resource.data.from == me();
+      }
+    }
+
+    // ---- Shares: shares/{id} = one recipe sent to one person ----------------------------------------------------
+    // { from, to, recipeId, threadId, title, recipe (a snapshot: no notes, no AI key), image, imageColor, thumb,
+    //   hasPhoto, note, createdAt, savedAt }. The photo, if any, is shares/{id}/photo/main (base64 JPEG).
+    function validShare(d) {
+      return d.keys().hasOnly(['from', 'to', 'recipeId', 'threadId', 'title', 'recipe', 'image', 'imageColor', 'thumb',
+          'hasPhoto', 'note', 'createdAt', 'savedAt'])
+        && d.from == me()
+        && d.to is string && d.to != me()
+        && d.recipeId is string && d.recipeId.size() > 0 && d.recipeId.size() <= 128
+        && d.threadId == me() + '_' + d.recipeId
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.recipe is map
+        && optString(d, 'image', 2048)
+        && optString(d, 'imageColor', 40)
+        && optString(d, 'thumb', 60000)
+        && optString(d, 'note', 500)
+        && d.hasPhoto is bool
+        && d.createdAt == request.time
+        && d.get('savedAt', null) == null;
+    }
+
+    function validSharePhoto(d) {
+      return d.keys().hasOnly(['data', 'type', 'w', 'h'])
+        && d.data is string && d.data.size() <= 1000000
+        && d.type is string && d.type.size() <= 40
+        && d.w is number && d.h is number;
+    }
+
+    match /shares/{shareId} {
+      allow read: if signedIn() && (me() == resource.data.from || me() == resource.data.to);
+      allow create: if signedIn()
+        && validShare(request.resource.data)
+        // the recipient joins the recipe's comment thread in the same write
+        && request.resource.data.to in getAfter(/databases/$(database)/documents/threads/$(request.resource.data.threadId)).data.members
+        && !blockedBy(request.resource.data.to, me());
+      // The recipient marks it saved; nothing else ever changes.
+      allow update: if signedIn()
+        && resource.data.to == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedAt'])
+        && request.resource.data.savedAt == request.time;
+      // Either side can remove it (the recipient tidying their inbox, the sender taking it back).
+      allow delete: if signedIn() && (me() == resource.data.from || me() == resource.data.to);
+
+      match /photo/{part} {
+        function share() {
+          return get(/databases/$(database)/documents/shares/$(shareId)).data;
+        }
+        allow read: if signedIn() && part == 'main' && (me() == share().from || me() == share().to);
+        allow create: if signedIn()
+          && part == 'main'
+          && getAfter(/databases/$(database)/documents/shares/$(shareId)).data.from == me()
+          && validSharePhoto(request.resource.data);
+        allow update: if false;
+        allow delete: if signedIn() && (me() == share().from || me() == share().to);
+      }
+    }
+
+    // ---- Chats: chats/{uidA_uidB} (uids sorted) ------------------------------------------------------------------
+    // { members: [a, b], lastAt, lastFrom, lastText, lastKind, lastRead: { uid: time } }. The "last*" fields are
+    // written by the sender with every message (server time, a short preview); each member stamps only their own
+    // lastRead. Unread = lastAt after my lastRead, from the other person.
+    function otherMember(members) {
+      return members.removeAll([me()])[0];
+    }
+
+    // A message going out now from me: stamped with the server's time, and not to someone who has blocked me.
+    function sentNow(d) {
+      return d.lastFrom == me()
+        && d.lastAt == request.time
+        && d.lastText is string && d.lastText.size() <= 200
+        && d.lastKind in ['text', 'recipe']
+        && !blockedBy(otherMember(d.members), me());
+    }
+
+    // Only my own read mark changes, and only to "now".
+    function readMarkOk(after, before) {
+      return after is map
+        && after.diff(before).affectedKeys().hasOnly([me()])
+        && (!after.diff(before).affectedKeys().hasAny([me()]) || after[me()] == request.time);
+    }
+
+    match /chats/{chatId} {
+      allow read: if signedIn() && me() in resource.data.members;
+      // Created with its first message.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'lastAt', 'lastFrom', 'lastText', 'lastKind', 'lastRead'])
+        && request.resource.data.members is list
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1]
+        && me() in request.resource.data.members
+        && sentNow(request.resource.data)
+        && request.resource.data.lastRead is map
+        && request.resource.data.lastRead.keys().hasOnly([me()])
+        && request.resource.data.lastRead[me()] == request.time;
+      allow update: if signedIn()
+        && me() in resource.data.members
+        && request.resource.data.members == resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastFrom', 'lastText', 'lastKind', 'lastRead'])
+        && readMarkOk(request.resource.data.lastRead, resource.data.lastRead)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastAt', 'lastFrom', 'lastText', 'lastKind'])
+          || sentNow(request.resource.data));
+      allow delete: if false;
+
+      // Messages: { from, kind: 'text' | 'recipe', text, at, share? }. Written by their sender in the same batch as
+      // the chat's last* fields (so the inbox, unread marks and blocks are always checked); never edited.
+      match /messages/{messageId} {
+        function chatNow() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data;
+        }
+        function chatAfter() {
+          return getAfter(/databases/$(database)/documents/chats/$(chatId)).data;
+        }
+        // A recipe card points at a share the sender made for this very person.
+        function sharedWith(s, other) {
+          return s is map
+            && s.keys().hasOnly(['id', 'title', 'image', 'thumb'])
+            && s.id is string
+            && s.title is string && s.title.size() <= 200
+            && optString(s, 'image', 2048)
+            && optString(s, 'thumb', 60000)
+            && getAfter(/databases/$(database)/documents/shares/$(s.id)).data.from == me()
+            && getAfter(/databases/$(database)/documents/shares/$(s.id)).data.to == other;
+        }
+        function validMessage(d, other) {
+          return d.keys().hasOnly(['from', 'kind', 'text', 'at', 'share'])
+            && d.from == me()
+            && d.at == request.time
+            && d.text is string && d.text.size() <= 2000
+            && ((d.kind == 'text' && d.text.size() > 0 && !d.keys().hasAny(['share']))
+              || (d.kind == 'recipe' && sharedWith(d.share, other)));
+        }
+        allow read: if signedIn() && me() in chatNow().members;
+        allow create: if signedIn()
+          && me() in chatAfter().members
+          && chatAfter().lastAt == request.time
+          && chatAfter().lastFrom == me()
+          && !blockedBy(otherMember(chatAfter().members), me())
+          && validMessage(request.resource.data, otherMember(chatAfter().members));
+        allow update, delete: if false;
+      }
+    }
   }
 }
