@@ -1,5 +1,12 @@
-/* The selection bar takes the tab bar's place while recipes are being selected (html.selecting). On wide screens
-   the navigation rail stays: the bar floats beside it. */
+/* The selection bar takes the tab bar's place while things are being selected (html.selecting). On wide screens
+   the navigation rail stays: the bar floats beside it. The lists get room to scroll their last rows above it. */
+html.selecting :is(.tab-scroll, .cbs-scroll) {
+  padding-bottom: calc(var(--safe-bottom) + 170px);
+}
+/* toasts rise above the bar */
+html.selecting .toaster {
+  bottom: calc(var(--safe-bottom) + 164px);
+}
 @media (max-width: 899.98px) {
   html.selecting .tabbar,
   html.selecting .tabbar-fade {

@@ -10,7 +10,7 @@ import { shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { useBackHandler } from '../lib/back'
 import { spring } from '../lib/motion'
-import { useHold } from './RecipeCard'
+import { useHold } from '../lib/useHold'
 import './RecipePickerSheet.css'
 
 export const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
@@ -399,10 +399,7 @@ function RecipeRow({ recipe: r, index, onPick, onHold, ticked }: {
       aria-pressed={ticked ?? undefined}
       {...hold.handlers}
       onClick={() => {
-        if (hold.fired.current) {
-          hold.fired.current = false
-          return
-        }
+        if (hold.consume()) return
         onPick()
       }}
     >
