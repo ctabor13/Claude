@@ -1,0 +1,17 @@
+{
+  "name": "igloo-eats-functions",
+  "private": true,
+  "description": "Notifications for Igloo Eats: a message, a shared recipe or a comment sends a push to the recipient's phones.",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.6.0",
+    "firebase-functions": "^7.4.0"
+  }
+}
