@@ -14,6 +14,7 @@ rules_version = '2';
 //     /messages/{id}
 //   blocks/{uid}/users/{other}  people uid has blocked               read + write: uid only
 //   users/{uid}/friends/{other} uid's friends list (one way)         read + write: uid only
+//   users/{uid}/devices/{id}    where uid's notifications go         read + write: uid only (Cloud Functions read it)
 //   profiles/{uid}/showcase/{id} uid's favourites and rated recipes  read: uid + the friends uid added (not blocked)
 //                                                                    write: uid only
 // Anything not matched below is denied (Firestore's default).
@@ -157,6 +158,20 @@ service cloud.firestore {
         && optString(request.resource.data, 'displayName', 80)
         && (request.resource.data.addedAt == request.time
           || (resource != null && request.resource.data.addedAt == resource.data.addedAt));
+    }
+
+    // ---- Devices: users/{uid}/devices/{deviceId} = { token, platform, prefs, updatedAt } ------------------------
+    // Where to send someone's notifications (src/lib/cloud/push): one per phone, written by that phone. Read only by
+    // its owner and by the Cloud Functions in /functions (which use the admin SDK and skip these rules).
+    match /users/{uid}/devices/{deviceId} {
+      allow read, delete: if isUser(uid);
+      allow create, update: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['token', 'platform', 'prefs', 'updatedAt'])
+        && request.resource.data.token is string && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
+        && request.resource.data.platform in ['android']
+        && request.resource.data.prefs is map
+        && request.resource.data.prefs.keys().hasOnly(['messages', 'recipes', 'comments'])
+        && request.resource.data.updatedAt == request.time;
     }
 
     // ---- Showcase: profiles/{uid}/showcase/{recipeId} -----------------------------------------------------------

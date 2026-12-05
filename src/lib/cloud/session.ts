@@ -173,6 +173,8 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  // This phone stops getting the account's notifications (needs the account, so before signing out).
+  await import('./push').then((m) => m.forgetPushDevice()).catch(() => {})
   const e = engine
   stopEngine()
   // This device's bookkeeping for the account goes; its recipes stay. Signing in again asks how to combine them.

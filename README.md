@@ -130,8 +130,8 @@ Friends are a private list of your own (*Inbox > Friends > Add a friend*): nobod
 first when you send a recipe or start a chat. Adding someone also lets them see the favourites and ratings you show on
 your profile (your 60 most recent of each; your notes, cookbooks and plans never leave your account). A profile shows
 someone's favourites only once they have added you; until then it shows the recipes you've sent each other.
-New messages show as a badge on the inbox button and a toast while the app is open. Notifications while the app is
-closed would need Cloud Functions and Firebase Cloud Messaging, which need the paid Blaze plan, so they aren't included.
+New messages show as a badge on the inbox button and a toast while the app is open, and as Android notifications
+while it isn't (see "Notifications" below).
 
 **What it costs.** Nothing on Spark for personal use. Sync only reads what changed since a device last looked; each
 photo is one document of about 100-400 KB (downscaled to 1000 px), so 1 GiB holds a few thousand photos. A message is
@@ -139,6 +139,35 @@ photo is one document of about 100-400 KB (downscaled to 1000 px), so 1 GiB hold
 your chats, comment threads and the recipes sent to you (Spark allows 50 000 reads and 20 000 writes a day). Your
 profile is one small document per favourite or rated recipe (thumbnail included), written only when one changes;
 opening a friend's profile reads up to 120 of theirs.
+
+### Notifications
+
+Android notifications when a friend messages you, sends you a recipe or comments on a recipe you share. The phone
+registers itself (`users/{uid}/devices/{id}`, src/lib/cloud/push); two small Cloud Functions in `functions/` notice the
+new message or comment in Firestore and send it through Firebase Cloud Messaging. *Settings > Notifications* turns each
+kind on or off for that phone; tapping a notification opens the chat or the recipe.
+
+Cloud Functions need the project on the **Blaze** (pay as you go) plan. For one family's use it stays inside the free
+quota (2 million function calls a month; messaging is free), so it should cost nothing; set a budget alert anyway
+(*Google Cloud console > Billing > Budgets & alerts*, for example $1).
+
+Deploying is done by GitHub (`.github/workflows/firebase.yml`, which also publishes `firestore.rules` from then on, so
+the rules no longer need pasting by hand). It needs a key, once:
+
+1. **Make a key.** In the Firebase console open *Project settings* (the gear) *> Service accounts* and click
+   *Generate new private key*. A `.json` file downloads. Note the account's email shown on that page
+   (`firebase-adminsdk-...@<project>.iam.gserviceaccount.com`).
+2. **Let it deploy.** Open https://console.cloud.google.com/iam-admin/iam (pick the project), find that email, click
+   the pencil, *Add another role*, choose **Owner**, *Save*. (Deploying functions the first time also sets up Google's
+   own service agents, which takes Owner. You can delete the key later in the same Service accounts page.)
+3. **Give it to GitHub.** In the repository open *Settings > Secrets and variables > Actions > New repository
+   secret*. Name: `FIREBASE_SERVICE_ACCOUNT`. Secret: the whole contents of the `.json` file. *Add secret*.
+4. Run *Actions > Firebase > Run workflow* (or push a change to `functions/` or `firestore.rules`). The first deploy
+   takes a few minutes and may retry once while Google finishes setting up.
+
+Without the secret the workflow only tests the functions and notes that the deploy was skipped. Locally:
+`cd functions && npm test`, and the emulators run them too (`npx firebase-tools@15 emulators:start --only
+auth,firestore,functions --project demo-igloo`), logging what they would send instead of sending it.
 
 ## Develop
 
