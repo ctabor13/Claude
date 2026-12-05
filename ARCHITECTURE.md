@@ -285,3 +285,31 @@ features, including people reaching into others' chats, shares, threads and frie
 `social/social.cloud.test.ts` (three people end to end through `api.ts`: friends, send with photo, save, one thread
 for everyone, chat both ways with unread counts, block/unblock, removal) run in `npm run test:cloud`.
 
+
+## Find a photo (lib/photoSearch/, components/PhotoFinder*.tsx, PhotoCropper.tsx)
+
+A recipe without a photo gets one from the web in a few taps: "Find a photo" over the empty hero (RecipeDetail), in
+its More menu ("Change photo", "Adjust photo"), and under the editor's cover. Everything but the doors is lazy:
+
+```
+components/PhotoFinder.tsx      main   <PhotoFinder mode="find"|"adjust">, <FindPhotoButton>, <PhotoActions> (editor)
+lib/photoFinder.ts              main   applyRecipePhoto (with Undo), canAdjust, preloadPhotoFinder
+components/PhotoFinderSheet.tsx lazy   the gallery sheet: search field, "Your photos" tile, thumbnails, More
+components/PhotoCropper.tsx     lazy   PhotoStage: look at one large, frame it 4:5, fly it into the hero
+lib/photoSearch/                lazy   sources, ranking, search, loading and storing, crop maths (index.ts lists them)
+```
+
+- *Sources.* The recipe's own page (JSON-LD image, og:image, big content images), Bing image search (DuckDuckGo when
+  Bing gives nothing usable), recipe sites through Discover's search, and Wikimedia Commons + Openverse. In the app
+  every source works (native HTTP). A browser can only use the ones that allow cross-origin requests (Commons,
+  Openverse, WordPress APIs that allow it) unless a CORS proxy is set; the gallery says so, and says "Photo search works
+  in the Android app" when nothing answers. Parsers are tested against saved answers (`fixtures.ts`).
+- *Ranking.* Junk (logos, icons, avatars, SVG/GIF), tiny pictures and odd shapes are left out, repeats (another size,
+  a CDN copy) are one; the page's own photo first, then the web search in its order mixed with recipe sites, then the
+  libraries. The first screenful waits for the quick sources (about 1.6 s at most); later finds go after it.
+- *Stage.* One `<img>` moved by motion values (centre, zoom) plus a clip box, so it grows out of its tile, fills the
+  frame and lands in the hero (`target()`) as one continuous thing. Drag, pinch, wheel, double-tap, Reset; "Use as is".
+  The chosen picture is downloaded with `fetchBlob` (no tainted canvas in the app); in a browser that can't read it,
+  it is used by its address, uncropped. The crop is drawn on a canvas (longest side 1600 px) and kept with
+  `storeImage`, so it is an "img:" photo that syncs like any other (sync re-encodes to 1000 px). It is stored after
+  the flight lands, so encoding never costs the flight frames.

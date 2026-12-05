@@ -137,7 +137,7 @@ export function cleanTitle(title: string): string {
     .replace(/\p{Extended_Pictographic}/gu, ' ')
     .replace(/\b(?:the\s+)?(?:best|easy|easiest|ultimate|perfect)\b/gi, ' ')
     .replace(/\brecipes?\b/gi, ' ')
-    .replace(/[|:–—-]\s*$/, ' ')
+    .replace(/[|:\u2013\u2014-]\s*$/, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }

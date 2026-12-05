@@ -36,10 +36,11 @@ function withProxy(proxy: string, url: string): string {
   return proxy.includes('{url}') ? proxy.replace('{url}', encodeURIComponent(url)) : proxy + encodeURIComponent(url)
 }
 
-async function decode(src: string, cors = false): Promise<HTMLImageElement> {
+async function decode(src: string): Promise<HTMLImageElement> {
   const img = new Image()
   img.decoding = 'async'
-  if (cors) img.crossOrigin = 'anonymous'
+  // like the gallery's thumbnails: sites that refuse other sites' pages often serve a request that names none
+  img.referrerPolicy = 'no-referrer'
   img.src = src
   await img.decode()
   if (!img.naturalWidth || !img.naturalHeight) throw new Error('empty image')
@@ -47,7 +48,8 @@ async function decode(src: string, cors = false): Promise<HTMLImageElement> {
 }
 
 async function fromBlob(blob: Blob, url: string): Promise<LoadedPhoto> {
-  if (blob.type && !blob.type.startsWith('image/') && blob.type !== 'application/octet-stream') throw new Error('not an image')
+  // A page instead of the picture (hotlink protection, a login wall): try the next address. Other types are tried.
+  if (/^text\/|json|xml(?!.*svg)/i.test(blob.type)) throw new Error('not an image')
   const src = URL.createObjectURL(blob)
   try {
     const img = await decode(src)

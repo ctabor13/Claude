@@ -318,19 +318,17 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
     const end = startCrop ? cropState(G) : lookState(G)
     const fromEl = from?.()
     const T = toStage(fromEl?.getBoundingClientRect())
-    veil.jump(reduce ? 1 : 0)
+    veil.jump(0)
     if (!T || reduce || !onScreen(T, G)) {
+      // Nothing to grow from (or keeping still): it fades in, rising a touch unless motion is reduced.
       cx.jump(end.cx)
       cy.jump(end.cy)
-      z.jump(end.z)
+      z.jump(reduce ? end.z : end.z * 0.94)
       paint()
-      if (!reduce) {
-        alpha.jump(0)
-        z.jump(end.z * 0.94)
-        go(alpha, 1, { duration: 0.2 })
-        go(veil, 1, { duration: 0.2 })
-        go(z, end.z, spring.settle)
-      }
+      alpha.jump(0)
+      go(alpha, 1, { duration: reduce ? 0.14 : 0.2 })
+      go(veil, 1, { duration: reduce ? 0.14 : 0.2 })
+      if (!reduce) go(z, end.z, spring.settle)
       setPhase(startCrop ? 'crop' : 'look')
       return
     }
@@ -748,6 +746,14 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
               }}
             >
               Back
+            </button>
+          </div>
+        ) : showCrop && unreadable ? (
+          <div className="pc-bar">
+            <p className="pc-note">This site doesn’t let the browser crop its photo. It can be used as it is.</p>
+            <button type="button" className="btn btn-primary pc-use" disabled={busy} onClick={() => void save(true)}>
+              {busy ? <LoaderCircle size={20} className="pc-spin" /> : <Check size={20} strokeWidth={2.6} />}
+              Use as is
             </button>
           </div>
         ) : showCrop ? (
