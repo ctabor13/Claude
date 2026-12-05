@@ -1141,3 +1141,154 @@
     left: 0;
   }
 }
+
+/* ============================================================= send to phone */
+/* The web version can't read other sites: the link goes to the phone, and this follows it there and back. */
+.imp-card[data-state='phone'] {
+  width: min(100%, 290px);
+}
+.imp-card[data-state='phone'] .imp-sweep {
+  animation: none;
+  opacity: 0;
+}
+.imp-card-flag.phone {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-3));
+  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.imp-phone {
+  gap: 6px;
+}
+.imp-phone-copy {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.imp-phone-copy > p {
+  max-width: 34ch;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.imp-beamrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+.imp-beam-end {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+  transition: color 300ms, background 300ms, box-shadow 300ms;
+}
+.imp-beam-end.phone {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 26px -8px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+.imp-beam-end.phone.working {
+  animation: imp-phone-pulse 1.1s ease-in-out infinite;
+}
+.imp-beam-end.phone.done {
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: 0 0 30px -4px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+.imp-beam-end.phone.failed {
+  color: var(--ink-3);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.imp-beam-track {
+  display: flex;
+  gap: 8px;
+}
+.imp-beam-track i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.2;
+}
+.imp-beamrow[data-moving] .imp-beam-track i {
+  animation: imp-beam-dot 1.25s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.13s);
+}
+.imp-beamrow[data-dir='back'] .imp-beam-track i {
+  animation-delay: calc((4 - var(--i)) * 0.13s);
+}
+.imp-beam-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: #fff;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+@keyframes imp-beam-dot {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.8);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.3);
+    box-shadow: 0 0 10px var(--accent);
+  }
+}
+@keyframes imp-phone-pulse {
+  50% {
+    transform: scale(1.07);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+      0 0 36px -4px color-mix(in srgb, var(--accent) 100%, transparent);
+  }
+}
+.imp-phone-recipe {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 8px 16px 8px 8px;
+  border-radius: 20px;
+  text-align: left;
+  font-size: 16px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.imp-phone-recipe b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-phone-thumb {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+/* Handed to the phone, the page sketch has nothing to fill in: the card folds down to the site and a picture. */
+.imp-card[data-state='phone'] .imp-sketch-title,
+.imp-card[data-state='phone'] .imp-sketch-cols {
+  display: none;
+}
+.imp-card[data-state='phone'] .imp-sketch-img {
+  aspect-ratio: 16 / 9;
+}

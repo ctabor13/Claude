@@ -628,3 +628,8 @@
     padding-right: max(0px, calc((100% - 1400px) / 2));
   }
 }
+.dsc-phone-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

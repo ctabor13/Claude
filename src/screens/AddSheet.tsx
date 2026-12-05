@@ -6,6 +6,9 @@ import {
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sheet } from '../components/Sheet'
 import { RecipeImage } from '../components/RecipeImage'
+import { PhoneQueue } from '../components/PhoneQueue'
+import { useAuth } from '../lib/cloud'
+import { sendToPhoneAvailable } from '../lib/cloud/links'
 import { useNav } from '../store/nav'
 import { toast } from '../store/toast'
 import { useBackHandler } from '../lib/back'
@@ -511,6 +514,8 @@ function LinkPane({
   onImport: (url?: string) => void
 }) {
   const valid = normalizeUrl(url) !== null
+  // The web version can't read other sites: signed in, its links go to the phone (lib/cloud/links).
+  const phoneLinks = useAuth((s) => s.status === 'signedIn') && sendToPhoneAvailable()
   return (
     <div className="add-link">
       <form
@@ -564,13 +569,14 @@ function LinkPane({
           </motion.p>
         ) : (
           <motion.p key="hint" className="add-hint muted" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
-            Copy the link from the share menu of a post or page, then paste it here.
+            {phoneLinks ? 'Paste a link and Igloo Eats on your phone imports it. The recipe shows up here by itself.' : 'Copy the link from the share menu of a post or page, then paste it here.'}
           </motion.p>
         )}
       </AnimatePresence>
       <motion.button type="button" className="btn btn-primary btn-block add-go" whileTap={{ scale: 0.96 }} disabled={!valid} onClick={() => onImport()}>
         <Sparkles size={18} strokeWidth={2.4} /> Import recipe
       </motion.button>
+      <PhoneQueue />
     </div>
   )
 }
