@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useIsPresent, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, ExternalLink, Flame, Lock, Minus, MoreHorizontal,
+  ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, Crop, ExternalLink, Flame, ImagePlus, Lock, Minus, MoreHorizontal,
   Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -25,6 +25,8 @@ import { useWide } from '../lib/useWide'
 import { SendSheet } from '../components/social/SendSheet'
 import { flyToTab } from '../lib/fly'
 import { RecipeComments } from '../components/social/Comments'
+import { FindPhotoButton, PhotoFinder } from '../components/PhotoFinder'
+import { applyRecipePhoto, canAdjust } from '../lib/photoFinder'
 import './RecipeDetail.css'
 
 const spring = springs.settle
@@ -53,7 +55,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   }
   const [system, setSystem] = useState<UnitSystem>(settings.units)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
-  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share'>(null)
+  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share' | 'photo' | 'adjust'>(null)
   // With accounts in this build, Share offers sending it to a friend in the app (or as text); without, it's text.
   const accounts = useAuth((s) => s.status !== 'disabled')
 
@@ -421,6 +423,14 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           }}
         />
         </OnDemand>
+        <PhotoFinder
+          open={sheet === 'photo' || sheet === 'adjust'}
+          mode={sheet === 'adjust' ? 'adjust' : 'find'}
+          recipe={r}
+          target={() => hero.current?.querySelector<HTMLElement>('.d-hero-img') ?? null}
+          onPick={(p) => applyRecipePhoto(r.id, p)}
+          onClose={() => setSheet(null)}
+        />
         <OnDemand open={sheet === 'share'}>
           <SendSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipe={r} onShareText={() => void doShare()} />
         </OnDemand>
@@ -428,6 +438,11 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
         <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
           <div className="menu">
             <MenuItem icon={<Pencil size={20} />} label="Edit recipe" onClick={() => { setSheet(null); nav.push({ name: 'edit', id: r.id }) }} />
+            {/* the photo lands in the hero: bring it into view first */}
+            <MenuItem icon={<ImagePlus size={20} />} label={r.image ? 'Change photo' : 'Find a photo'} onClick={() => { scroller.current?.scrollTo({ top: 0, behavior: 'smooth' }); setSheet('photo') }} />
+            {canAdjust(r.image) && (
+              <MenuItem icon={<Crop size={20} />} label="Adjust photo" onClick={() => { scroller.current?.scrollTo({ top: 0, behavior: 'smooth' }); setSheet('adjust') }} />
+            )}
             <MenuItem
               icon={<Check size={20} />}
               label="Mark as cooked today"
@@ -475,6 +490,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
             <div className="dw-side-scroll scroll-y">
               <div className="dw-photo" ref={hero}>
                 {heroImg}
+                {!r.image && <FindPhotoButton onClick={() => setSheet('photo')} />}
               </div>
               <motion.div
                 className="dw-info"
@@ -537,6 +553,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
       <div className="d-scroll scroll-y" ref={scroller}>
         <motion.div className="d-hero" style={{ y: heroY }} ref={hero}>
           {heroImg}
+          {!r.image && <FindPhotoButton onClick={() => setSheet('photo')} />}
         </motion.div>
 
         <motion.article

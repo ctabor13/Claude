@@ -1,0 +1,116 @@
+/* The doors into "Find a photo" (prefix .pfx-): the pill over an empty hero, the chips under the editor's cover,
+   and the glow a photo lands with. The finder itself is styled in PhotoFinderSheet.css (loaded with it). */
+
+/* Over an empty hero, just under its chef's hat. */
+.pfx-find {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 34px);
+  z-index: 4;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 20px 0 17px;
+  border-radius: var(--r-pill);
+  font-weight: 750;
+  font-size: 15px;
+  color: #f6f3ff;
+  white-space: nowrap;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02)),
+    color-mix(in srgb, var(--violet-deep) 58%, rgba(12, 9, 24, 0.6));
+  backdrop-filter: blur(14px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 10px 30px -8px color-mix(in srgb, var(--accent) 80%, transparent),
+    0 4px 14px rgba(0, 0, 0, 0.3);
+  animation: pfx-in 520ms var(--ease-out) 180ms backwards;
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.pfx-find:active {
+  transform: translateX(-50%) scale(0.95);
+}
+/* a slow sheen across the pill: it is the one thing to do here */
+.pfx-find::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.22) 48%, transparent 64%);
+  background-size: 260% 100%;
+  animation: pfx-sheen 3.6s ease-in-out 900ms infinite;
+  pointer-events: none;
+}
+@keyframes pfx-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px) scale(0.94);
+  }
+}
+@keyframes pfx-sheen {
+  0% {
+    background-position: 130% 0;
+  }
+  45%,
+  100% {
+    background-position: -40% 0;
+  }
+}
+.stack-screen[data-moving] .pfx-find,
+.stack-screen[data-leaving] .pfx-find {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.stack-screen[data-leaving] .pfx-find {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+/* wide: the photo panel is smaller; the pill sits lower in it */
+@media (min-width: 900px) {
+  .pfx-find {
+    top: calc(50% + 40px);
+  }
+}
+
+/* Under the editor's cover. */
+.pfx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px auto 2px;
+}
+.pfx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--glass-sheen), color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.pfx-chip:active {
+  transform: scale(0.95);
+}
+
+/* A photo landing in its hero: a brief flash of light as it settles. */
+.pf-landed {
+  animation: pf-landed 760ms var(--ease-out);
+}
+@keyframes pf-landed {
+  0% {
+    filter: brightness(1.32) saturate(1.12);
+  }
+  100% {
+    filter: none;
+  }
+}

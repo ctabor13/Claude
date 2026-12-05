@@ -11,6 +11,7 @@ import { toast } from '../store/toast'
 import { Sheet } from '../components/Sheet'
 import { RecipeImage } from '../components/RecipeImage'
 import { COLLECTION_COLORS } from '../components/CollectionIcon'
+import { PhotoActions, PhotoFinder } from '../components/PhotoFinder'
 import { pushBack } from '../lib/back'
 import { buzz } from '../lib/haptics'
 import { noteSuffix, plural } from '../lib/format'
@@ -125,6 +126,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
   const [confirm, setConfirm] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [finder, setFinder] = useState<null | 'find' | 'adjust'>(null)
   const [scrolled, setScrolled] = useState(false)
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -370,6 +372,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
               }}
             />
           </div>
+          <PhotoActions image={form.image} onFind={() => setFinder('find')} onAdjust={() => setFinder('adjust')} />
 
           {/* Title + description */}
           <div className="ed-pad">
@@ -650,6 +653,17 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
           </button>
         </div>
       </Sheet>
+      <PhotoFinder
+        open={finder !== null}
+        mode={finder ?? 'find'}
+        recipe={{ title: form.title, cuisine: form.cuisine, sourceUrl: form.sourceUrl, image: form.image }}
+        target={() => scroller.current?.querySelector<HTMLElement>('.ed-cover') ?? null}
+        onPick={(p) => {
+          if (p.image.startsWith('img:')) created.current.add(p.image)
+          setForm((f) => ({ ...f, image: p.image, imageColor: p.imageColor }))
+        }}
+        onClose={() => setFinder(null)}
+      />
     </div>
   )
 }
