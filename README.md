@@ -24,6 +24,10 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
   notes stay yours). They save it in one tap, you both comment on it in one shared thread, and you can message each
   other, with unread badges and blocking. The inbox (messages, recipes shared with you, friends) is the chat bubble next
   to Settings on the Recipes screen.
+- **Friend profiles.** Tap a friend (in your friends list, a chat's header, a comment or a shared recipe) to see the
+  recipes that have gone between you, and their favourites and ratings, stars and all; save any of them in one tap, or
+  pick a handful of your own recipes and send them all at once without leaving the page. Your favourites and ratings show
+  only to friends you've added, and *Settings > Your profile* turns either off (and shows how friends see you).
 
 ## Install on Android
 
@@ -104,27 +108,37 @@ Firestore documents, so Cloud Storage (which needs the paid Blaze plan) isn't us
 If you ever publish through Google Play, also add the SHA-1 of Play's app signing key (Play Console > App signing) in
 *Project settings > Your apps*, then download `google-services.json` again.
 
-### Sharing, comments and messages
+### Sharing, comments, messages and profiles
 
 These use the same Firebase project and the same `firestore.rules` file (its "Shared features" section). They need
 nothing new in the console except the rules:
 
-1. **Publish the updated rules** (whenever `firestore.rules` changes, including now): *Firestore Database > Rules*,
-   replace everything with the whole of `firestore.rules`, *Publish*; or
-   `npx firebase-tools@15 deploy --only firestore:rules --project <your-project-id>`. Until then, sending recipes and
-   messages fails with "Your account isn't allowed to do that." (the old rules deny the new collections).
-2. That's all: no indexes to create (every query is single-field), no Cloud Storage, and it stays on the free Spark plan.
+1. **Publish the updated rules** (whenever `firestore.rules` changes, including now: friend profiles added the
+   `profiles/{uid}/showcase` rules). In the Firebase console open *Build > Firestore Database > Rules*, select
+   everything in the editor and delete it, paste the **whole** of `firestore.rules` from this repo, and click
+   *Publish* (it takes effect within a minute). Or, from the repo root:
+   `npx firebase-tools@15 deploy --only firestore:rules --project <your-project-id>`.
+   Until then, sending recipes and messages fails with "Your account isn't allowed to do that." (the old rules deny
+   the new collections), and profiles show the recipes between you but say that favourites and ratings aren't
+   available yet; *Settings > Your profile* says friends can't see yours yet. Nothing breaks, and everything appears
+   on its own once the rules are published (the app tries again on its next launch).
+2. That's all: no indexes to create (every query is single-field or plain equality), no Cloud Storage, and it stays on
+   the free Spark plan.
 
 People find each other by their exact @handle (*Settings > Account* sets it; the inbox asks people who have none).
 Friends are a private list of your own (*Inbox > Friends > Add a friend*): nobody is asked or told, and friends come
-first when you send a recipe or start a chat.
+first when you send a recipe or start a chat. Adding someone also lets them see the favourites and ratings you show on
+your profile (your 60 most recent of each; your notes, cookbooks and plans never leave your account). A profile shows
+someone's favourites only once they have added you; until then it shows the recipes you've sent each other.
 New messages show as a badge on the inbox button and a toast while the app is open. Notifications while the app is
 closed would need Cloud Functions and Firebase Cloud Messaging, which need the paid Blaze plan, so they aren't included.
 
 **What it costs.** Nothing on Spark for personal use. Sync only reads what changed since a device last looked; each
 photo is one document of about 100-400 KB (downscaled to 1000 px), so 1 GiB holds a few thousand photos. A message is
 2 writes; sending a recipe is 5 writes per person (its photo travels as one document per person); opening the app reads
-your chats, comment threads and the recipes sent to you (Spark allows 50 000 reads and 20 000 writes a day).
+your chats, comment threads and the recipes sent to you (Spark allows 50 000 reads and 20 000 writes a day). Your
+profile is one small document per favourite or rated recipe (thumbnail included), written only when one changes;
+opening a friend's profile reads up to 120 of theirs.
 
 ## Develop
 
