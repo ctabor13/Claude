@@ -345,7 +345,7 @@ function absolutize(src: string, base: string): string | undefined {
  * In the app, saves the recipe's photo on the device: video thumbnails come from signed links that stop working
  * after a few days, and a local copy also shows offline. Keeps the web address if the download fails.
  */
-async function keepImageLocally(recipe: ParsedRecipe): Promise<ParsedRecipe> {
+export async function keepImageLocally(recipe: ParsedRecipe): Promise<ParsedRecipe> {
   if (!isNative || !recipe.image || !/^https?:/i.test(recipe.image)) return recipe
   try {
     const blob = await Promise.race([

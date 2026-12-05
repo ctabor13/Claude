@@ -1,0 +1,69 @@
+/* Doors into Discover (prefix .dse-): the Library's "Search online" row and the screen's loading frame. */
+.dse-wrap {
+  padding: 16px var(--pad) 0;
+}
+.dse-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 10px 12px 10px 10px;
+  border-radius: 20px;
+  text-align: left;
+  color: var(--ink);
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+  transition: transform 260ms var(--ease-out);
+}
+.dse-row:active {
+  transform: scale(0.975);
+  transition-duration: 90ms;
+}
+.dse-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--accent-ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 12%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 32%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.dse-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.dse-text b {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dse-text q {
+  quotes: '“' '”';
+  color: var(--accent-ink);
+}
+.dse-text .faint {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.dse-chev {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.dse-wait {
+  position: absolute;
+  inset: 0;
+  padding: calc(var(--safe-top) + 10px) 10px 0;
+}
