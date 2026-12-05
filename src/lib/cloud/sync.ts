@@ -122,6 +122,7 @@ export class SyncEngine {
   private stopped = false
   private retries = 0
   private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private retryFn: (() => void) | null = null
   private pushTimer: ReturnType<typeof setTimeout> | null = null
   private pushDeadline = 0
   private persistTimer: ReturnType<typeof setTimeout> | null = null
@@ -160,6 +161,12 @@ export class SyncEngine {
 
   /** Resumes where this device left off with this account, or joins it for the first time. */
   async start(): Promise<void> {
+    if (typeof window !== 'undefined') {
+      // Back online: whatever was waiting to retry (joining, a dropped listener, a push) goes now.
+      const online = () => this.retryNow()
+      window.addEventListener('online', online)
+      this.unsubs.push(() => window.removeEventListener('online', online))
+    }
     const saved = await this.d.kv.load<State>(stateKey(this.d.uid)).catch(() => undefined)
     if (this.stopped) return
     if (core.isSyncState(saved, this.d.uid)) {
@@ -175,6 +182,14 @@ export class SyncEngine {
     const ctx = this.joinCtx
     if (!ctx || this.stopped) return
     this.joinCtx = null
+    // Which of the account's photos this phone already has (looked up before anything changes).
+    const onPhone = new Set<string>()
+    for (const r of Object.values(ctx.data.recipes)) {
+      const id = photoOf(r)
+      if (id && !onPhone.has(id) && (await this.d.photos.read(id).catch(() => undefined))) onPhone.add(id)
+    }
+    if (this.stopped) return
+    // From here on nothing awaits, so no local edit can slip in between reading the data and replacing it.
     const before = this.d.local.get()
     const next = core.resolveJoin(before, ctx.data, ctx.settings, mode)
     const st = ctx.state
@@ -184,8 +199,7 @@ export class SyncEngine {
     for (const r of Object.values(recipes)) {
       const id = photoOf(r)
       const e = st.entries.recipes[r.id]
-      if (!id || !e || e.d || e.h !== core.entityHash(r)) continue
-      if (await this.d.photos.read(id).catch(() => undefined)) continue
+      if (!id || !e || e.d || e.h !== core.entityHash(r) || onPhone.has(id)) continue
       delete recipes[r.id]
       delete st.entries.recipes[r.id]
       st.hold[r.id] = { t: e.t, data: r }
@@ -208,6 +222,7 @@ export class SyncEngine {
     if (this.stopped) return
     if (this.retryTimer) clearTimeout(this.retryTimer)
     this.retryTimer = null
+    this.retryFn = null
     this.retries = 0
     this.set({ error: null })
     if (this.snap.phase === 'joining') void this.join()
@@ -780,12 +795,18 @@ export class SyncEngine {
     this.updateStatus()
     if (this.retryTimer) return
     const ms = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = null
-      if (this.stopped) return
-      this.set({ error: null })
-      retry()
-    }, ms)
+    this.retryFn = retry
+    this.retryTimer = setTimeout(() => this.retryNow(), ms)
+  }
+
+  private retryNow(): void {
+    const fn = this.retryFn
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    this.retryFn = null
+    if (this.stopped || !fn) return
+    this.set({ error: null })
+    fn()
   }
 
   private persist(now = false): void {

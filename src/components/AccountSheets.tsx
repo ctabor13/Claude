@@ -28,9 +28,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [mode, setMode] = useState<Mode>('signin')
+  // Each opening starts on "Sign in".
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setMode('signin')
+  }
   useEffect(() => {
     if (!open) return
-    setMode('signin')
     // Warm up Firebase while the sheet settles, so the first tap doesn't wait for it.
     return onIdle(() => void loadSession().catch(() => {}), 600)
   }, [open])
@@ -276,31 +281,30 @@ export function HandleSheet({ open, onClose }: { open: boolean; onClose: () => v
 function HandleBody({ onDone }: { onDone: () => void }) {
   const user = useAuth((s) => s.user)
   const [text, setText] = useState(() => user?.handle ?? suggestHandle(user?.displayName, user?.email))
-  const [avail, setAvail] = useState<Availability>('idle')
+  const [checked, setChecked] = useState<{ handle: string; result: Exclude<Availability, 'idle' | 'checking'> } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const handle = normalizeHandle(text)
   const problem = handleProblem(handle)
   const valid = isValidHandle(handle)
+  const avail: Availability = !valid
+    ? 'idle'
+    : handle === user?.handle
+      ? 'mine'
+      : checked?.handle === handle
+        ? checked.result
+        : 'checking'
 
   // Ask whether it's free once typing pauses.
   useEffect(() => {
-    if (!valid) {
-      setAvail('idle')
-      return
-    }
-    if (handle === user?.handle) {
-      setAvail('mine')
-      return
-    }
+    if (!valid || handle === user?.handle) return
     let live = true
-    setAvail('checking')
     const t = setTimeout(() => {
       useAuth
         .getState()
         .checkHandle(handle)
-        .then((a) => live && setAvail(a))
-        .catch(() => live && setAvail('unknown'))
+        .then((result) => live && setChecked({ handle, result }))
+        .catch(() => live && setChecked({ handle, result: 'unknown' }))
     }, 350)
     return () => {
       live = false
@@ -322,7 +326,7 @@ function HandleBody({ onDone }: { onDone: () => void }) {
       onDone()
     } catch (err) {
       buzz('error')
-      if ((err as { code?: string }).code === 'cloud/handle-taken') setAvail('taken')
+      if ((err as { code?: string }).code === 'cloud/handle-taken') setChecked({ handle, result: 'taken' })
       setError(friendlyMessage(err))
     } finally {
       setBusy(false)

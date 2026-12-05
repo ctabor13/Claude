@@ -3,6 +3,7 @@
 Igloo Eats is a mobile-first recipe app: a React 19 + Vite + TypeScript single-page app that ships three ways:
 a PWA (installable on Android from the browser), an Android APK (Capacitor wrapper, built by GitHub Actions),
 and a preview build that runs inside a sandboxed iframe. It works fully offline; all data lives on the device.
+Signing in (optional, Firebase) syncs that data across devices; see "Accounts and cloud sync".
 
 The app was first called Mise. Its internal ids keep that name, because changing them would orphan data or
 break updates: the Android package id `app.mise.recipes` (a new id would install as a different app), the
@@ -27,6 +28,7 @@ src/
   lib/haptics.ts        buzz(kind): haptic feedback honouring the setting
   lib/images.ts         image refs -> URLs (useImageUrl), storeImage() for user photos
   lib/persist.ts        IndexedDB -> localStorage -> memory fallback
+  lib/cloud/            accounts (Firebase Auth), profiles + @handles, local-first sync to Firestore (lazy-loaded)
   lib/dates.ts          local "YYYY-MM-DD" keys, week helpers, Intl formatting
   lib/format.ts         minutesLabel, shortMinutes, totalMinutes, hostname, plural
   lib/search.ts         searchRecipes, sortRecipes
@@ -117,3 +119,96 @@ Tokens (styles/tokens.css):
   floating tab bar takes above the safe area, gap included).
 
 Each screen owns its own CSS file with a short, unique class prefix (e.g. `.cook-`, `.plan-`, `.gro-`, `.ed-`, `.cb-`, `.set-`).
+
+## Accounts and cloud sync (lib/cloud/)
+
+Optional. The local store (`useData`) stays the source of truth for the UI; sync mirrors it to Firestore and back.
+Firebase is configured in one place, `lib/cloud/config.ts` (`firebaseConfig`: emulator demo config when
+`VITE_FIREBASE_EMULATOR` is set, else `PASTED_CONFIG`, else derived at build time from `android/app/google-services.json`
+via `import.meta.glob`). When it is null, `useAuth().status` is `'disabled'` and no Firebase code ever loads.
+
+Bundles: only the small modules below marked *main* are in the main chunk. Everything that imports the Firebase SDK
+(`firebase.ts`, `session.ts`, `sync.ts`, `profiles.ts`, `images.ts`) is reached through `import()`, so the SDK lands in
+the lazy `session` chunk, which loads when someone opens the sign-in sheet or a signed-in session resumes at launch.
+
+```
+lib/cloud/
+  index.ts       main   initCloud() (main.tsx), loadCloud() for features that need Firestore, re-exports
+  config.ts      main   firebaseConfig | null, emulator settings
+  auth.ts        main   useAuth: status 'disabled'|'loading'|'signedOut'|'signedIn', user {uid,email,displayName,photoURL,handle},
+                        profileReady, signInWithGoogle/Email, signUpWithEmail, resetPassword, signOut, setHandle, checkHandle
+  syncStatus.ts  main   useSync: phase 'idle'|'joining'|'choose'|'running'|'stopped', status 'synced'|'syncing'|'offline'|'error',
+                        pending, error, join (the first-sync question), choose(mode), retry()
+  errors.ts      main   CloudError + toCloudError/friendlyMessage: every failure becomes a sentence; never show raw codes
+  handles.ts     main   handle rules (3-20 of a-z 0-9 _ .), normalizeHandle, suggestHandle
+  hint.ts        main   localStorage note of who is signed in (instant account UI at launch; Firebase loads only to resume)
+  core.ts        lazy   pure sync logic: hashing, detectLocal, decide (LWW), encode/decode envelopes, planJoin, resolveJoin
+  firebase.ts    lazy   createFirebase(config, opts) / firebase(): app + Auth + Firestore (memory cache) + emulators
+  session.ts     lazy   Firebase Auth flows, profile bootstrap, starts/stops the SyncEngine for the signed-in user
+  sync.ts        lazy   SyncEngine (see below)
+  profiles.ts    lazy   getProfile, getProfiles, findByHandle, handleStatus, ensureProfile, updateProfileFields, claimHandle
+  images.ts      lazy   photo encode (<=1000px JPEG, base64) and device photo storage adapter
+```
+
+UI: the Account group at the top of Settings (`screens/Settings.tsx`), and `components/AccountSheets.tsx` (sign-in sheet
+with Google + email/password + create account + forgot password, the @handle prompt, the first-sync question, `Avatar`).
+
+**Sign-in.** Email + password is the Firebase JS SDK everywhere. Google: on Android, `@capacitor-firebase/authentication`
+signs in natively (Google refuses OAuth in WebViews) with `skipNativeAuth: true` (capacitor.config.ts) and returns an ID
+token; the JS SDK signs in with `signInWithCredential`. On the web, `signInWithPopup`. An APK built without
+`google-services.json` has no native plugin (it fails to load and Capacitor skips it), and Google sign-in says so.
+
+**Data model (Firestore).**
+
+```
+users/{uid}                    { displayName, handle, photoURL, createdAt }     profile: any signed-in user reads, owner writes
+handles/{handle}               { uid }                                           claimed in a transaction with users/{uid}.handle
+users/{uid}/recipes/{id}       { data: Recipe, updatedAt, deleted, syncedAt }    private (owner only), one doc per entity
+users/{uid}/collections/{id}   { data: Collection, ... }
+users/{uid}/plan/{id}          { data: PlanEntry, ... }
+users/{uid}/groceries/{id}     { data: GroceryItem, ... }
+users/{uid}/meta/settings      { data: Settings minus aiKey, ... }               the Anthropic key never leaves the device
+users/{uid}/images/{imgId}     { data: base64 JPEG, type, w, h, updatedAt, syncedAt }   photos ("img:<imgId>"), no Cloud Storage
+```
+
+`updatedAt` is the client time of the change (last writer wins); `deleted: true` is a tombstone (no `data`); `syncedAt`
+is the server's commit time (`serverTimestamp()`, enforced by the rules) and is the cursor for incremental pulls.
+
+**SyncEngine (sync.ts).**
+- *Push:* it subscribes to `useData`; after a quiet moment (or every few seconds of steady edits) `detectLocal` hashes every
+  entity (cached by object identity) against the last agreed version and marks changes pending, dated now. Pending
+  changes go out in batched writes once every listener is in step with the server and the device is online. Pending
+  entries are persisted (`cloud:sync:<uid>` in persist), so an offline change survives a restart.
+- *Pull:* one `onSnapshot` per kind, `where('syncedAt', '>', cursor)`, so a launch reads only what changed. A remote version
+  is judged with `decide()` (newer `updatedAt` wins; ties go to the server) and applied with `useData.applyRemote()`; its
+  entry is updated first, so the store change is not echoed back. Our own writes coming back are recognised ('ack').
+- *Photos:* photos used by recipes are uploaded before the recipes that use them; a pulled recipe waits (up to 20 s) for
+  its photo so it appears with it. A photo a local change stopped using is deleted from the account after 20 s (Undo
+  window).
+- *Joining:* the first time a device syncs with an account it reads the account once. `planJoin` asks only when this
+  phone has data the account lacks (never pushing the untouched sample recipes silently); the answer is `merge`
+  (`mergeData` semantics) or `account`. Signing out keeps the device's data and forgets the sync bookkeeping, so signing
+  in again goes through the join (silently when nothing is new).
+- `SyncDeps` (db, uid, local store, kv, photos, clock, online) are injected, which is how the emulator tests run several
+  "devices" in one process.
+
+**Security rules** live in `firestore.rules` (with `firebase.json` for the emulators). `users/{uid}/**` is owner-only
+with validated envelopes; profiles are readable by signed-in users; handles are create-only by their claimer (and only
+together with the profile pointing at them), deletable by their owner; everything else is denied.
+
+**Building on it (sharing, comments, messages).**
+- Get Firestore with `const { db, auth, profiles } = await loadCloud()` (lazy; rejects when accounts are off). Read
+  `useAuth` for who is signed in, and gate the UI on `status === 'signedIn'`.
+- People: `profiles.findByHandle(db, '@ana')`, `profiles.getProfile(db, uid)`, `profiles.getProfiles(db, uids)`; show them
+  with `<Avatar name photo />`.
+- Put shared things in new top-level collections (e.g. `shares/{id}`, `threads/{id}/messages/{id}`) with their own
+  match blocks in the "Shared features" section of `firestore.rules`; keep `users/{uid}/**` owner-only. Add rules tests
+  next to `src/lib/cloud/rules.cloud.test.ts`.
+- To copy a shared recipe into someone's box, add it to their local store (`useData.getState().addRecipe`); sync does
+  the rest. Its photo travels as a separate image document.
+- Map errors through `friendlyMessage()`.
+
+**Tests.** `core.test.ts` (pure logic) runs in `npm test`. `npm run test:cloud` runs `*.cloud.test.ts` (sync engine with
+two to four devices, profiles + handles, security rules) against the Auth + Firestore emulators via
+`firebase emulators:exec`; those files skip themselves when no emulator is running.
+

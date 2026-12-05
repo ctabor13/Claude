@@ -682,9 +682,16 @@ function AccountGroup({ onSignIn, onHandle, onJoin, onSignOut }: { onSignIn: () 
           {user.email && user.email !== name && <span className="set-me-email">{user.email}</span>}
         </span>
       </div>
-      <SyncRow />
-      {phase === 'choose' && (
-        <ActionRow tint={TINT.account} icon={<GitMerge size={18} />} title="Finish setting up sync" sub="Choose how this phone’s recipes join your account" onClick={onJoin} />
+      {phase === 'choose' ? (
+        <ActionRow
+          tint="var(--gold)"
+          icon={<GitMerge size={18} />}
+          title="Finish setting up sync"
+          sub="Sync starts once you choose how this phone’s recipes join your account"
+          onClick={onJoin}
+        />
+      ) : (
+        <SyncRow />
       )}
       <ActionRow tint={TINT.signout} icon={<LogOut size={18} />} title="Sign out" sub="Your recipes stay on this phone" onClick={onSignOut} />
     </Group>
@@ -711,11 +718,6 @@ function SyncRow() {
     spin = true
     title = 'Connecting…'
     sub = auth === 'loading' ? 'Picking up where you left off' : 'Looking at what’s in your account'
-  } else if (phase === 'choose') {
-    tint = 'var(--gold)'
-    icon = <Cloud size={18} />
-    title = 'Waiting for you'
-    sub = 'Sync starts once you choose how this phone’s recipes join your account'
   } else if (status === 'syncing') {
     tint = TINT.account
     icon = <RefreshCw size={18} />
@@ -755,7 +757,7 @@ function SyncRow() {
       </span>
     </span>
   )
-  if (status === 'error' && phase !== 'choose') {
+  if (status === 'error') {
     return (
       <button
         type="button"

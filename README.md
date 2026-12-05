@@ -18,6 +18,8 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
 - **Feels native.** Shared-element animations from card to recipe, swipe-back anywhere, springy sheets, haptic feedback,
   a dark violet glass look (with a light theme too), works offline. Everything stays on your phone, and Settings can back
   it all up to a file (photos included) and restore or merge it later.
+- **Sync, if you want it.** Sign in (Google or email) and your recipes, photos, cookbooks, meal plan, shopping list and
+  settings stay in step on every device. Signing in is optional: the app works the same signed out and offline.
 
 ## Install on Android
 
@@ -40,14 +42,86 @@ The add sheet then offers *Read it with AI* (photos and screenshots) and *Tidy u
 shared to Igloo Eats from other apps are read the same way. The key stays on the phone and is never put in backups.
 Each import is one request to Claude on your account.
 
+## Setting up accounts (Firebase)
+
+Accounts and sync use Firebase (Authentication + Cloud Firestore) on the free **Spark** plan: photos are stored as
+Firestore documents, so Cloud Storage (which needs the paid Blaze plan) isn't used. Until the steps below are done,
+*Settings > Account* says "Accounts aren't set up in this build yet" and no Firebase code is loaded.
+
+1. **Create the project.** Open https://console.firebase.google.com, click *Create a project*, name it
+   (e.g. "Igloo Eats"), turn Google Analytics off (not used), and create it. Stay on the Spark plan.
+2. **Add the Android app.** On the project overview click the Android icon (*Add app > Android*):
+   - Android package name: `app.mise.recipes` (exactly this: it is the app's id from before the rename)
+   - App nickname: `Igloo Eats`
+   - Debug signing certificate SHA-1: `60:D7:7E:55:20:F9:BF:7A:35:F2:5A:01:E8:49:24:A6:BB:E3:72:0F`
+     (the key in `android/app/mise-debug.keystore` that signs every APK GitHub Actions builds)
+
+   Click *Register app*. You can click through the download and SDK steps: the file is downloaded in step 6, and the
+   SDK is already wired up.
+3. **Turn on sign-in.** *Build > Authentication > Get started > Sign-in method*:
+   - *Email/Password*: enable the first switch only (leave *Email link* off), *Save*.
+   - *Google*: enable, choose a project support email, *Save*. This also creates the web OAuth client that native
+     Google sign-in needs, so do it **before** step 6.
+   - Only if you use Google sign-in in the browser (PWA) build: *Authentication > Settings > Authorized domains >
+     Add domain*, and add the domain you host it on (e.g. `yourname.github.io`).
+4. **Create the database.** *Build > Firestore Database > Create database*: choose the Standard edition if asked,
+   pick a location near you (it can't be changed later), choose **Start in production mode**, and create it.
+5. **Deploy the security rules** from `firestore.rules` (they keep each person's data private). Either open
+   *Firestore Database > Rules*, replace everything with the contents of `firestore.rules` and click *Publish*,
+   or from the repo root:
+   ```bash
+   npx firebase-tools@15 login
+   npx firebase-tools@15 deploy --only firestore:rules --project <your-project-id>
+   ```
+6. **Download `google-services.json`.** *Project settings* (the gear) *> General > Your apps > Igloo Eats (Android)*
+   *> google-services.json*. If you turn on Google sign-in or add a SHA-1 later, download it again.
+7. **Put it in the app.** Save it as `android/app/google-services.json` and commit it. It contains identifiers, not
+   secrets (the security rules protect the data), and `android/.gitignore` deliberately doesn't ignore it. That one
+   file configures both halves:
+   - **Android:** `android/app/build.gradle` applies the google-services Gradle plugin whenever the file exists, which
+     enables native Google sign-in. Without it the APK still builds, and Google sign-in says it isn't available.
+   - **The app (JS):** `src/lib/cloud/config.ts` reads the same file at build time and derives the Firebase web config:
+
+     | `firebaseConfig` | from `google-services.json` |
+     | --- | --- |
+     | `apiKey` | `client[].api_key[0].current_key` (the client whose `package_name` is `app.mise.recipes`) |
+     | `projectId` | `project_info.project_id` |
+     | `authDomain` | `<project_id>.firebaseapp.com` |
+     | `messagingSenderId` | `project_info.project_number` |
+     | `storageBucket` | `project_info.storage_bucket` |
+     | `appId` | `client[].client_info.mobilesdk_app_id` |
+
+   Push, and the next APK (and `npm run build`) has accounts on. If you'd rather use a separate Web app's config
+   (*Project settings > Your apps > Add app > Web*), paste its `firebaseConfig` object into `PASTED_CONFIG` in
+   `src/lib/cloud/config.ts`; it wins over `google-services.json`. You need that only if you restrict the Android API
+   key to Android apps in the Google Cloud console, because the app's JavaScript uses the same key.
+8. **Check.** Install the new APK, open *Settings*: the Account group says *Sign in to sync your recipes*.
+
+If you ever publish through Google Play, also add the SHA-1 of Play's app signing key (Play Console > App signing) in
+*Project settings > Your apps*, then download `google-services.json` again.
+
+**What it costs.** Nothing on Spark for personal use. Sync only reads what changed since a device last looked; each
+photo is one document of about 100-400 KB (downscaled to 1000 px), so 1 GiB holds a few thousand photos.
+
 ## Develop
 
 ```bash
 npm install
 npm run dev        # local dev server
-npm test           # unit tests (parser, import, backup, store, AI import)
+npm test           # unit tests (parser, import, backup, store, AI import, sync core)
+npm run test:cloud # sync engine, profiles and security rules against the Firebase emulators (needs Java 11+)
 npm run build      # production build into dist/
 npx cap sync android && cd android && ./gradlew assembleDebug   # APK (needs the Android SDK)
 ```
+
+Accounts against local emulators (no Firebase project needed; nothing leaves your machine):
+
+```bash
+npx firebase-tools@15 emulators:start --project demo-igloo --only auth,firestore   # ports in firebase.json
+VITE_FIREBASE_EMULATOR=1 npm run dev
+```
+
+`npm run test:cloud` starts the same emulators itself (`firebase emulators:exec`). It uses `$FIREBASE_BIN` or a
+`firebase` on your PATH if there is one, else `npx firebase-tools@15`.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organised.
