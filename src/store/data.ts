@@ -53,6 +53,8 @@ interface Actions {
   updateCollection(id: ID, patch: Partial<Collection>): void
   deleteCollection(id: ID): () => void
   setRecipeCollections(recipeId: ID, ids: ID[]): void
+  /** Earlier copies (lib/safety): cookbooks come back and recipes go back into them, in one change. Returns the undo. */
+  applyCookbookRestore(plan: { recipes: Record<ID, ID[]>; collections: Collection[] }): () => void
   /** Puts several recipes in a cookbook (ones already in it are left as they are). Returns how many were added. */
   addRecipesToCollection(recipeIds: ID[], collectionId: ID): number
   /** Takes several recipes out of a cookbook (they stay in the library). The undo puts them back. */
@@ -349,6 +351,32 @@ export const useData = create<Store>()((set, get) => {
 
     setRecipeCollections(recipeId, ids) {
       get().updateRecipe(recipeId, { collectionIds: ids })
+    },
+
+    applyCookbookRestore(plan) {
+      const ids = Object.keys(plan.recipes)
+      const undoRecipes = collectionsUndo(ids)
+      const added = plan.collections.filter((c) => !get().collections[c.id]).map((c) => c.id)
+      commit((s) => {
+        const collections = { ...s.collections }
+        for (const c of plan.collections) if (!collections[c.id]) collections[c.id] = c
+        const recipes = { ...s.recipes }
+        const now = Date.now()
+        for (const [id, collectionIds] of Object.entries(plan.recipes)) {
+          const r = recipes[id]
+          if (r) recipes[id] = { ...r, collectionIds: collectionIds.filter((c) => collections[c]), updatedAt: now }
+        }
+        return { collections, recipes }
+      })
+      return () => {
+        undoRecipes()
+        if (added.length)
+          commit((s) => {
+            const collections = { ...s.collections }
+            for (const id of added) delete collections[id]
+            return { collections }
+          })
+      }
     },
 
     addRecipesToCollection(recipeIds, collectionId) {
