@@ -480,10 +480,11 @@ p {
     0 0 44px -8px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
+/* Settings > Animations > Always on puts .motion-full on <html>: then the phone's request to keep still is ignored. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root:not(.motion-full) *,
+  :root:not(.motion-full) *::before,
+  :root:not(.motion-full) *::after {
     transition-duration: 1ms !important;
     animation-duration: 1ms !important;
     animation-delay: 0s !important;

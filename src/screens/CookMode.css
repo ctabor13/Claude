@@ -771,10 +771,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cook-seg.cur .cook-seg-fill,
-  .cook-timer.done,
-  .cook-timer.done .tring-in svg,
-  .cook-finale-badge::before {
+  :root:not(.motion-full) .cook-seg.cur .cook-seg-fill,
+  :root:not(.motion-full) .cook-timer.done,
+  :root:not(.motion-full) .cook-timer.done .tring-in svg,
+  :root:not(.motion-full) .cook-finale-badge::before {
     animation: none;
   }
 }

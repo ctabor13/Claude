@@ -1,4 +1,5 @@
-import { animate, motion, useMotionValue, useMotionValueEvent, usePresence, useReducedMotion, useTransform, type AnimationPlaybackControlsWithThen } from 'motion/react'
+import { animate, motion, useMotionValue, useMotionValueEvent, usePresence, useTransform, type AnimationPlaybackControlsWithThen } from 'motion/react'
+import { useReduceMotion } from '../lib/motionPref'
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useBackHandler } from '../lib/back'
 import { buzz } from '../lib/haptics'
@@ -40,7 +41,7 @@ const FLING = 420
 export function StackScreen({ kind = 'slide', onBack, swipe = true, className = '', children, z, depth }: Props) {
   const [isPresent, safeToRemove] = usePresence()
   useBackHandler(isPresent, onBack)
-  const reduce = useReducedMotion()
+  const reduce = useReduceMotion()
   const ref = useRef<HTMLDivElement>(null)
   const size = useRef<{ w: number; h: number }>(null!)
   if (!size.current) size.current = { w: appWidth(), h: appHeight() }

@@ -1344,7 +1344,7 @@ button.arc-row-more:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arc-shelf .arc-vol[data-dof] .arc-vol-body {
+  :root:not(.motion-full) .arc-shelf .arc-vol[data-dof] .arc-vol-body {
     filter: none;
   }
 }

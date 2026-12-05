@@ -181,4 +181,9 @@ export interface Settings {
   corsProxy?: string
   /** Days shown in the planner start on this weekday (0 = Sunday, 1 = Monday). */
   weekStart: 0 | 1
+  /**
+   * Animations: 'system' keeps still when the phone asks apps to reduce motion (Android "Remove animations");
+   * 'full' plays them anyway. Missing means 'system'.
+   */
+  motion?: 'system' | 'full'
 }

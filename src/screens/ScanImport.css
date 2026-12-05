@@ -1003,13 +1003,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scn-hero-beam,
-  .scn-page-beam,
-  .scn-meter.big i::after {
+  :root:not(.motion-full) .scn-hero-beam,
+  :root:not(.motion-full) .scn-page-beam,
+  :root:not(.motion-full) .scn-meter.big i::after {
     animation: none;
     opacity: 0;
   }
-  .scn-meter.unknown i {
+  :root:not(.motion-full) .scn-meter.unknown i {
     animation: none;
     translate: 0 0;
   }

@@ -1,4 +1,5 @@
 import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useTransform } from 'motion/react'
+import { useMotionClass } from './lib/motionPref'
 import { memo, startTransition, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useData } from './store/data'
 import { useNav, type StackItem, type Tab } from './store/nav'
@@ -48,10 +49,12 @@ export default function App() {
   const ready = useData((s) => s.ready)
   const theme = useData((s) => s.settings.theme)
   const haptics = useData((s) => s.settings.haptics)
+  const motionPref = useData((s) => s.settings.motion)
   const tab = useNav((s) => s.tab)
   const stack = useNav((s) => s.stack)
 
   useTheme(theme)
+  useMotionClass(motionPref)
   useEffect(() => setHapticsEnabled(haptics), [haptics])
   // Sharing, comments and messages follow whoever is signed in (nothing loads when nobody is).
   useEffect(() => initSocial(), [])
@@ -79,7 +82,7 @@ export default function App() {
   if (!ready) return <div className="app" />
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={motionPref === 'full' ? 'never' : 'user'}>
       <div className="app">
         <motion.div ref={rootRef} className="root-layer" style={{ transform: rootTransform }}>
           <main className="tabs">

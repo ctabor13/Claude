@@ -1,8 +1,9 @@
 // Cook mode: one step per page, swiped like cards. Dark, big type, hands-busy friendly.
 import {
-  AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform,
+  AnimatePresence, animate, motion, useMotionValue, useTransform,
   type MotionValue, type PanInfo,
 } from 'motion/react'
+import { useReduceMotion } from '../lib/motionPref'
 import { BellRing, Check, ChefHat, ChevronLeft, ChevronRight, CookingPot, ListChecks, Pause, Pencil, Play, X } from 'lucide-react'
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import type { Ingredient, Recipe, UnitSystem } from '../types'
@@ -65,7 +66,7 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
   const defaultUnits = useData((s) => s.settings.units)
   // The units picked on the recipe page carry over, like its servings.
   const units = system ?? defaultUnits
-  const reduce = useReducedMotion()
+  const reduce = useReduceMotion()
   const n = r.steps.length
   const pages = n + 1 // steps + the finale
   const serv = servings || r.servings || 1
@@ -611,7 +612,7 @@ function CookTimer({ t, sub }: { t: KitchenTimer; sub?: string }) {
 
 /* The last page: a little celebration. */
 function Finale({ r, active, onMark, onBack }: { r: Recipe; active: boolean; onMark: () => void; onBack: () => void }) {
-  const reduce = useReducedMotion()
+  const reduce = useReduceMotion()
   // A fresh burst every time the page is reached (and for a 5-star rating).
   const [burst, setBurst] = useState(0)
   const [wasActive, setWasActive] = useState(active)

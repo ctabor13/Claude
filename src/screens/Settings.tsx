@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, AtSign, CalendarDays, Check, ChefHat, ChevronRight, Cloud, CloudAlert, CloudCheck, CloudOff, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock, LogOut, Monitor, Moon, Palette, RefreshCw, Replace, RotateCcw, Ruler, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
+  ArrowLeft, AtSign, CalendarDays, Check, ChefHat, ChevronRight, Cloud, CloudAlert, CloudCheck, CloudOff, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock, LogOut, Monitor, Moon, Palette, RefreshCw, Replace, RotateCcw, Ruler, Smartphone, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import type { Settings } from '../types'
@@ -15,6 +15,7 @@ import { storageKind } from '../lib/persist'
 import { deleteImage } from '../lib/images'
 import { isNative, share } from '../lib/platform'
 import { buzz, setHapticsEnabled } from '../lib/haptics'
+import { usePhoneReducesMotion } from '../lib/motionPref'
 import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
 import { friendlyMessage, handleAsked, markHandleAsked, useAuth, useSync } from '../lib/cloud'
@@ -27,6 +28,7 @@ const ICON_SRC = `${import.meta.env.BASE_URL}icon-192.png`
 // Row icon tints from the holographic palette: violet, mint, gold, rose, cyan.
 const TINT = {
   theme: 'var(--violet)',
+  motion: 'var(--gold)',
   units: 'var(--basil)',
   awake: 'var(--gold)',
   haptics: 'var(--heart)',
@@ -271,6 +273,7 @@ export function SettingsScreen() {
               ]}
             />
           </div>
+          <MotionRow value={settings.motion === 'full' ? 'full' : 'system'} onChange={(motion) => set({ motion })} />
         </Group>
 
         <Group title="Cooking" index={2}>
@@ -773,6 +776,32 @@ function SyncRow() {
     )
   }
   return <div className="set-row">{head}</div>
+}
+
+/** Animations: follow the phone's "reduce motion" request, or play them anyway. */
+function MotionRow({ value, onChange }: { value: 'system' | 'full'; onChange: (v: 'system' | 'full') => void }) {
+  const phoneAsks = usePhoneReducesMotion()
+  return (
+    <div className="set-row stack">
+      <RowHead tint={TINT.motion} icon={<Sparkles size={18} />} title="Animations" sub="Swipes, transitions and the import scan" />
+      <Seg
+        id="motion"
+        value={value}
+        onChange={onChange}
+        options={[
+          { v: 'system', label: 'Follow phone', icon: <Smartphone size={16} /> },
+          { v: 'full', label: 'Always on', icon: <Sparkles size={16} /> },
+        ]}
+      />
+      {phoneAsks && (
+        <p className="set-note" role="status">
+          {value === 'full'
+            ? 'Your phone has animations turned down. Igloo Eats is playing them anyway.'
+            : 'Your phone has animations turned down, so Igloo Eats is keeping things still. Choose Always on to play them anyway.'}
+        </p>
+      )}
+    </div>
+  )
 }
 
 function Group({ title, index, children }: { title: string; index: number; children: ReactNode }) {

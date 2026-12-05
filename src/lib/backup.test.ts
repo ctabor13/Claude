@@ -64,6 +64,14 @@ describe('exportBackup / parseBackup', () => {
     expect(back.settings).toEqual({ theme: 'dark', units: 'metric', haptics: false, keepAwake: true, weekStart: 0, corsProxy: 'https://p/?u=' })
   })
 
+  it('keeps the Animations setting when it is Always on', () => {
+    const d = sample()
+    d.settings = { ...d.settings, motion: 'full' }
+    expect(parseBackup(exportBackup(d)).settings.motion).toBe('full')
+    d.settings = { ...d.settings, motion: 'system' }
+    expect(parseBackup(exportBackup(d)).settings.motion).toBeUndefined()
+  })
+
   it('writes a labelled, pretty file and never includes the AI key', () => {
     const text = exportBackup(sample())
     const json = JSON.parse(text)

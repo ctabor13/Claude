@@ -8,9 +8,10 @@
  * - A floating "Import recipe" pill. When the page carries a schema.org Recipe (JSON-LD or microdata) it glows and
  *   says "Recipe found · Import"; on video posts "Video recipe · Import"; elsewhere it is quieter; on search pages
  *   it stays out of the way.
- * - Tapping it scans: the page dims and a violet beam makes one pass down to the panel, leaving a grid behind it.
- *   Each line of text lights up as the beam reaches it, the title, photo, ingredients and steps lock in under labelled
- *   boxes, and sparks fly from them into the panel. "Got it" waits for the pass, so the scan is always seen whole.
+ * - Tapping it scans: the page dims hard and a bright beam makes one pass down to the panel, leaving a grid and a
+ *   faint tint on every word it crosses. A targeting frame then hops around the page; where it lands, the words light
+ *   up one by one, and the title, photo, ingredients and steps lock in under labelled boxes with sparks flying into the
+ *   panel. Every word still dark then lights up in a ripple. "Got it" waits for all of it (about three seconds).
  *   Meanwhile the page as the user sees it (document HTML minus scripts and styles, plus its text) goes to the app
  *   through window.IglooBridge.
  * - The app answers through window.__iglooImport.receive(msg): { type: 'progress', value, label, items },
@@ -37,19 +38,30 @@
   var SVGNS = 'http://www.w3.org/2000/svg'
   var MAX_HTML = 4500000
   var MAX_TEXT = 30000
+  /* The app puts 'full' here when its Animations setting is "Always on": the phone's reduce-motion request is then
+     not followed here either. */
+  var MOTION = '__IGLOO_MOTION__'
   var reduceMotion = false
   try {
-    reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    reduceMotion = MOTION !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   } catch (e) {
     /* ignore */
   }
 
-  /* The scan: one beam pass down to the top of the panel, eased, after a short lead-in while the dim fades up. "Got it" waits
-     for the pass to reach the bottom, so the scan is always seen whole, however fast the app reads the page. */
-  var PASS = 1500
+  /* The scan, on one clock from the tap (times in ms):
+     - after LEAD (the dim fading up), a beam makes one pass down to the panel, leaving a grid and a faint tint on
+       every word it crosses;
+     - a targeting frame then hops around the page, HOP apart, and the words where it lands light up one by one;
+     - every word still dark lights up in a ripple from the last landing, and only then does "Got it" show, so the
+       scan is always seen whole, however fast the app reads the page. */
   var LEAD = 140
-  var EASE = [0.45, 0.05, 0.6, 0.9]
-  var EASE_CSS = 'cubic-bezier(' + EASE.join(',') + ')'
+  var PASS = 1150
+  var HOP0 = 860
+  var HOP = 320
+  var MAX_HOPS = 7
+  var MAX_WORDS = 340
+  var MAX_SOLO = 170
+  var EASE_CSS = 'cubic-bezier(.45,.05,.6,.9)'
 
   /* ------------------------------------------------------------------ bridge */
 
@@ -161,55 +173,75 @@
     '.pill.quiet.compact{padding:0 6px}',
     '.pill.hide{opacity:0;transform:translateX(-50%) translateY(110px) scale(.9);pointer-events:none;animation:none}',
 
-    /* scan layer: the page dims; one beam pass reveals a grid behind it while each line it reads lights up */
+    /* scan layer: the page dims hard so what lights up stands out */
     '.scan{position:absolute;inset:0;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .35s ease,visibility 0s linear .35s}',
     '.scanning .scan,.done .scan{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .3s ease}',
-    '.dim{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 100%,rgba(70,40,170,.34),transparent 70%),rgba(10,7,26,.44)}',
+    '.dim{position:absolute;inset:0;background:radial-gradient(130% 75% at 50% 100%,rgba(84,48,200,.42),transparent 70%),rgba(8,5,22,.6)}',
     '.grid{position:absolute;inset:0;opacity:.5;background-image:linear-gradient(rgba(196,178,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(196,178,255,.07) 1px,transparent 1px);background-size:26px 26px;',
     '-webkit-mask:radial-gradient(110% 80% at 50% 50%,#000 30%,transparent 80%);mask:radial-gradient(110% 80% at 50% 50%,#000 30%,transparent 80%)}',
-    /* the scanned part: the outer box slides down while the inner one slides up as much, so the grid stays put */
+    /* what the beam has crossed: the outer box slides down while the inner one slides up as much, so what is inside
+       (a grid and a faint tint on every word) stays put and is uncovered by the beam */
     '.reveal{position:absolute;inset:0;overflow:hidden;transform:translateY(-100%);will-change:transform}',
     '.reveal-in{position:absolute;inset:0;transform:translateY(100%);will-change:transform;',
-    'background-image:linear-gradient(rgba(196,178,255,.17) 1px,transparent 1px),linear-gradient(90deg,rgba(196,178,255,.17) 1px,transparent 1px),linear-gradient(rgba(157,127,255,.09),rgba(127,214,255,.05));background-size:26px 26px,26px 26px,100% 100%}',
+    'background-image:linear-gradient(rgba(196,178,255,.2) 1px,transparent 1px),linear-gradient(90deg,rgba(196,178,255,.2) 1px,transparent 1px),linear-gradient(rgba(157,127,255,.1),rgba(127,214,255,.06));background-size:26px 26px,26px 26px,100% 100%}',
     '.scanning .reveal,.done .reveal{animation:reveal ' + PASS + 'ms ' + EASE_CSS + ' ' + LEAD + 'ms both}',
     '.scanning .reveal-in,.done .reveal-in{animation:reveal-in ' + PASS + 'ms ' + EASE_CSS + ' ' + LEAD + 'ms both}',
     '@keyframes reveal{from{transform:translateY(-100%)}to{transform:none}}',
     '@keyframes reveal-in{from{transform:translateY(100%)}to{transform:none}}',
-    /* what the beam reads: each line of text, and boxes around the title, photo, ingredients and steps */
-    '.marks,.fly{position:absolute;inset:0;pointer-events:none}',
-    '.line{position:absolute;border-radius:4px;opacity:0;transform-origin:0 50%;background:linear-gradient(90deg,rgba(196,178,255,.42),rgba(157,127,255,.30) 60%,rgba(127,214,255,.26));box-shadow:0 0 12px -3px rgba(157,127,255,.85)}',
-    '.mark{position:absolute;border-radius:12px;opacity:0;background:rgba(157,127,255,.08);box-shadow:inset 0 0 0 2px rgba(214,202,255,.95),0 0 0 1px rgba(157,127,255,.35),0 0 26px -2px rgba(157,127,255,.85);transition:box-shadow .3s ease,background .3s ease}',
-    '.mark b{position:absolute;left:-2px;top:-25px;height:21px;padding:0 9px;border-radius:7px;font-size:10.5px;font-weight:800;letter-spacing:.14em;line-height:21px;text-transform:uppercase;white-space:nowrap;color:#160c36;',
-    'background:linear-gradient(180deg,#d9ccff,#b39cff);box-shadow:0 0 14px rgba(157,127,255,.95),0 4px 10px -4px rgba(10,6,30,.6)}',
-    '.mark.in b{top:6px;left:6px}',
-    '.done .mark{background:rgba(157,127,255,.16);box-shadow:inset 0 0 0 2px #fff,0 0 0 1px rgba(196,178,255,.6),0 0 34px 2px rgba(157,127,255,.95)}',
-    '.bit{position:absolute;left:0;top:0;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;opacity:0;background:#fff;box-shadow:0 0 8px 2px rgba(196,178,255,.95),0 0 18px 5px rgba(157,127,255,.6)}',
+    '.touch{position:absolute;border-radius:4px;background:rgba(176,156,255,.2);box-shadow:inset 0 -2px 0 rgba(206,192,255,.7)}',
+    /* the words, lit as they are read, and the boxes around the title, photo, ingredients and steps */
+    '.marks,.words,.fly{position:absolute;inset:0;pointer-events:none}',
+    '.lit{position:absolute;border-radius:5px;opacity:0;background:linear-gradient(180deg,rgba(240,234,255,.46),rgba(176,150,255,.36));',
+    'box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.75),0 0 12px 1px rgba(167,139,255,.95),0 0 26px 2px rgba(127,214,255,.35)}',
+    '.litline{position:absolute;opacity:0}',
+    '.litline .lit{opacity:.9}',
+    '.done .lit{box-shadow:0 0 0 1px #fff,0 0 16px 2px rgba(196,178,255,1),0 0 30px 4px rgba(127,214,255,.5)}',
+    '.mark{position:absolute;border-radius:12px;opacity:0;background:rgba(157,127,255,.1);box-shadow:inset 0 0 0 2.5px rgba(232,224,255,1),0 0 0 1px rgba(157,127,255,.45),0 0 30px 0 rgba(157,127,255,.95);transition:box-shadow .3s ease,background .3s ease}',
+    '.mark b{position:absolute;left:-2px;top:-26px;height:22px;padding:0 10px;border-radius:7px;font-size:11px;font-weight:800;letter-spacing:.14em;line-height:22px;text-transform:uppercase;white-space:nowrap;color:#160c36;',
+    'background:linear-gradient(180deg,#f1ebff,#bfaaff);box-shadow:0 0 16px rgba(167,139,255,1),0 4px 10px -4px rgba(10,6,30,.6)}',
+    '.mark.in b{top:7px;left:7px}',
+    '.mark .glare{position:absolute;inset:0;border-radius:inherit;overflow:hidden}',
+    '.mark .glare i{position:absolute;top:-30%;bottom:-30%;left:0;width:38%;opacity:0;transform:translateX(-140%) skewX(-18deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),rgba(196,178,255,.35),transparent)}',
+    '.done .mark{background:rgba(157,127,255,.18);box-shadow:inset 0 0 0 2.5px #fff,0 0 0 1px rgba(196,178,255,.7),0 0 38px 3px rgba(157,127,255,1)}',
+    '.bit{position:absolute;left:0;top:0;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;opacity:0;background:#fff;box-shadow:0 0 8px 2px rgba(196,178,255,1),0 0 20px 6px rgba(157,127,255,.7)}',
+    /* the targeting frame that hops around the page, and the flash where it lands */
+    '.reticle{position:absolute;inset:0;opacity:0}',
+    '.reticle i{position:absolute;left:0;top:0;width:26px;height:26px;border:0 solid #fff;filter:drop-shadow(0 0 5px rgba(167,139,255,1)) drop-shadow(0 0 12px rgba(127,214,255,.75))}',
+    '.reticle i:nth-child(1){border-top-width:3.5px;border-left-width:3.5px;border-top-left-radius:10px}',
+    '.reticle i:nth-child(2){border-top-width:3.5px;border-right-width:3.5px;border-top-right-radius:10px}',
+    '.reticle i:nth-child(3){border-bottom-width:3.5px;border-left-width:3.5px;border-bottom-left-radius:10px}',
+    '.reticle i:nth-child(4){border-bottom-width:3.5px;border-right-width:3.5px;border-bottom-right-radius:10px}',
+    '.hit{position:absolute;border-radius:12px;opacity:0;background:radial-gradient(closest-side,rgba(206,192,255,.3),rgba(157,127,255,.1) 70%,transparent);box-shadow:inset 0 0 0 2px rgba(255,255,255,.85),0 0 34px 6px rgba(157,127,255,.8)}',
     /* the beam: a bright line with a glow trailing above it, a glint running along it, sparks rising off it */
     '.sweep{position:absolute;left:0;right:0;top:0;height:100%;transform:translateY(-100%);will-change:transform;transition:opacity .35s ease}',
-    '.scanning .sweep,.done .sweep{animation:pass ' + PASS + 'ms ' + EASE_CSS + ' ' + LEAD + 'ms infinite both}',
+    '.scanning .sweep,.done .sweep{animation:pass ' + PASS + 'ms ' + EASE_CSS + ' ' + LEAD + 'ms 1 both}',
+    '.scanning.waiting .sweep{animation:pass-again 1700ms ' + EASE_CSS + ' infinite both}',
     '.done .sweep{opacity:0}',
     '@keyframes pass{from{transform:translateY(-100%)}to{transform:none}}',
+    '@keyframes pass-again{from{transform:translateY(-100%)}to{transform:none}}',
     '.beam-fade{position:absolute;inset:0;opacity:0}',
-    '.scanning .beam-fade,.done .beam-fade{animation:beam-fade ' + PASS + 'ms linear ' + LEAD + 'ms infinite both}',
-    '@keyframes beam-fade{0%{opacity:0}4%{opacity:1}93%{opacity:1}100%{opacity:0}}',
-    '.trail{position:absolute;left:0;right:0;bottom:0;height:30%;background:linear-gradient(to bottom,rgba(157,127,255,0),rgba(157,127,255,.13) 55%,rgba(196,178,255,.40));',
-    '-webkit-mask:repeating-linear-gradient(to bottom,#000 0 2px,rgba(0,0,0,.55) 2px 4px);mask:repeating-linear-gradient(to bottom,#000 0 2px,rgba(0,0,0,.55) 2px 4px)}',
-    '.beam{position:absolute;left:-4%;right:-4%;bottom:-2px;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,#c4b2ff 8%,#fff 28%,#fff 72%,#c4b2ff 92%,transparent);',
-    'box-shadow:0 0 8px 1px #fff,0 0 20px 6px rgba(157,127,255,.95),0 0 56px 18px rgba(127,214,255,.36),0 0 110px 40px rgba(157,127,255,.22)}',
-    '.glint{position:absolute;left:0;bottom:-22px;width:200%;height:48px;transform:translateX(-50%);background:radial-gradient(70px 24px at 50% 50%,rgba(255,255,255,.95),rgba(196,178,255,.55) 35%,transparent 70%)}',
-    '.scanning .glint{animation:glint 1.3s ease-in-out infinite alternate}',
+    '.scanning .beam-fade,.done .beam-fade{animation:beam-fade ' + PASS + 'ms linear ' + LEAD + 'ms 1 both}',
+    '.scanning.waiting .beam-fade{animation:beam-fade-again 1700ms linear infinite both}',
+    '@keyframes beam-fade{0%{opacity:0}4%{opacity:1}92%{opacity:1}100%{opacity:0}}',
+    '@keyframes beam-fade-again{0%{opacity:0}6%{opacity:.85}90%{opacity:.85}100%{opacity:0}}',
+    '.trail{position:absolute;left:0;right:0;bottom:0;height:36%;background:linear-gradient(to bottom,rgba(157,127,255,0),rgba(157,127,255,.18) 55%,rgba(206,192,255,.58));',
+    '-webkit-mask:repeating-linear-gradient(to bottom,#000 0 2px,rgba(0,0,0,.5) 2px 4px);mask:repeating-linear-gradient(to bottom,#000 0 2px,rgba(0,0,0,.5) 2px 4px)}',
+    '.beam{position:absolute;left:-4%;right:-4%;bottom:-3px;height:6px;border-radius:6px;background:linear-gradient(90deg,transparent,#d4c6ff 6%,#fff 24%,#fff 76%,#d4c6ff 94%,transparent);',
+    'box-shadow:0 0 10px 2px #fff,0 0 24px 8px rgba(167,139,255,1),0 0 64px 22px rgba(127,214,255,.45),0 0 130px 50px rgba(157,127,255,.28)}',
+    '.glint{position:absolute;left:0;bottom:-24px;width:200%;height:54px;transform:translateX(-50%);background:radial-gradient(80px 27px at 50% 50%,#fff,rgba(206,192,255,.65) 35%,transparent 70%)}',
+    '.scanning .glint{animation:glint 1.1s ease-in-out infinite alternate}',
     '@keyframes glint{from{transform:translateX(-50%)}to{transform:none}}',
-    '.sparks i{position:absolute;bottom:-3px;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px rgba(196,178,255,.9);opacity:0;animation:spark 1.05s ease-out infinite}',
+    '.sparks i{position:absolute;bottom:-3px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px rgba(196,178,255,1);opacity:0;animation:spark 1.05s ease-out infinite}',
     '.sparks i:nth-child(1){left:12%;animation-delay:.1s}.sparks i:nth-child(2){left:31%;animation-delay:.55s}.sparks i:nth-child(3){left:47%;animation-delay:.3s}',
     '.sparks i:nth-child(4){left:63%;animation-delay:.8s}.sparks i:nth-child(5){left:79%;animation-delay:.2s}.sparks i:nth-child(6){left:91%;animation-delay:.65s}',
-    '@keyframes spark{0%{opacity:0;transform:translateY(0) scale(.4)}25%{opacity:1}100%{opacity:0;transform:translateY(-38px) scale(1)}}',
+    '@keyframes spark{0%{opacity:0;transform:translateY(0) scale(.4)}25%{opacity:1}100%{opacity:0;transform:translateY(-44px) scale(1)}}',
     '.corners i{position:absolute;width:30px;height:30px;border:0 solid #c4b2ff;filter:drop-shadow(0 0 6px rgba(157,127,255,.9));animation:corner 1.4s ease-in-out infinite alternate}',
     '.corners i:nth-child(1){top:14px;left:14px;border-top-width:3px;border-left-width:3px;border-top-left-radius:12px}',
     '.corners i:nth-child(2){top:14px;right:14px;border-top-width:3px;border-right-width:3px;border-top-right-radius:12px}',
     '.corners i:nth-child(3){bottom:14px;left:14px;border-bottom-width:3px;border-left-width:3px;border-bottom-left-radius:12px}',
     '.corners i:nth-child(4){bottom:14px;right:14px;border-bottom-width:3px;border-right-width:3px;border-bottom-right-radius:12px}',
     '@keyframes corner{from{opacity:.45;transform:scale(1)}to{opacity:1;transform:scale(.96)}}',
-    '.flash{position:absolute;inset:0;opacity:0;background:radial-gradient(90% 60% at 50% 100%,rgba(196,178,255,.55),rgba(127,214,255,.18) 45%,transparent 75%)}',
+    '.flash{position:absolute;inset:0;opacity:0;background:radial-gradient(90% 60% at 50% 100%,rgba(196,178,255,.6),rgba(127,214,255,.2) 45%,transparent 75%)}',
     '.done .flash{animation:flash .9s ease-out .1s both}',
     '@keyframes flash{0%{opacity:0}30%{opacity:1}100%{opacity:0}}',
 
@@ -272,8 +304,10 @@
     '.done .title{animation:title-in .45s cubic-bezier(.22,1,.36,1)}',
     '@keyframes title-in{from{opacity:0;transform:translateY(6px)}}',
 
-    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:1ms!important}',
-    '.sweep,.glint{display:none}.reveal,.reveal-in{animation:none!important;transform:none!important}}',
+    MOTION === 'full'
+      ? ''
+      : '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:1ms!important}' +
+        '.sweep,.glint,.reticle{display:none}.reveal,.reveal-in{animation:none!important;transform:none!important}}',
     '@media (min-width:600px){.panel{left:50%;right:auto;width:460px;margin-left:-230px}}',
   ].join('\n')
 
@@ -319,13 +353,18 @@
 
   var sparks = h('div', 'sparks', [h('i'), h('i'), h('i'), h('i'), h('i'), h('i')])
   var marks = h('div', 'marks')
-  var reveal = h('div', 'reveal', [h('div', 'reveal-in')])
+  var words = h('div', 'words')
+  var reticle = h('div', 'reticle', [h('i'), h('i'), h('i'), h('i')])
+  var revealIn = h('div', 'reveal-in')
+  var reveal = h('div', 'reveal', [revealIn])
   var sweep = h('div', 'sweep', [h('div', 'beam-fade', [h('div', 'trail'), h('div', 'beam', [h('div', 'glint')]), sparks])])
   var scan = h('div', 'scan', [
     h('div', 'dim'),
     h('div', 'grid'),
     reveal,
     marks,
+    words,
+    reticle,
     sweep,
     h('div', 'corners', [h('i'), h('i'), h('i'), h('i')]),
     h('div', 'flash'),
@@ -505,34 +544,6 @@
 
   /* ------------------------------------------------------------ the reading */
 
-  /** A 1-D cubic Bézier with end points 0 and 1, at parameter u. */
-  function bez(a, b, u) {
-    var v = 1 - u
-    return 3 * v * v * u * a + 3 * v * u * u * b + u * u * u
-  }
-
-  /** The u at which bez(a, b, u) = target (both of EASE's curves rise monotonically). */
-  function solve(a, b, target) {
-    var lo = 0
-    var hi = 1
-    for (var i = 0; i < 22; i++) {
-      var mid = (lo + hi) / 2
-      if (bez(a, b, mid) < target) lo = mid
-      else hi = mid
-    }
-    return (lo + hi) / 2
-  }
-
-  /** When (0..1 of the pass) the beam reaches `depth` (0..1 down the screen). */
-  function timeAt(depth) {
-    return bez(EASE[0], EASE[2], solve(EASE[1], EASE[3], Math.max(0, Math.min(1, depth))))
-  }
-
-  /** How far down the screen (0..1) the beam is at `time` (0..1 of the pass). */
-  function depthAt(time) {
-    return bez(EASE[1], EASE[3], solve(EASE[0], EASE[2], Math.max(0, Math.min(1, time))))
-  }
-
   var TITLE_SEL = '.wprm-recipe-name,.tasty-recipes-title,.mv-create-title,h1'
   var ING_SEL =
     '[itemprop="recipeIngredient"],[itemprop="ingredients"],.wprm-recipe-ingredient,.tasty-recipes-ingredients li,.mv-create-ingredients li,' +
@@ -540,9 +551,9 @@
   var STEP_SEL =
     '[itemprop="recipeInstructions"] li,.wprm-recipe-instruction,.tasty-recipes-instructions li,.mv-create-instructions li,' +
     '.recipe-instructions li,.instructions li,.directions li,li.instruction,li[class*="instruction"],li[class*="direction"]'
-  var TEXT_SEL = 'h1,h2,h3,h4,p,li,dt,dd,figcaption,blockquote,td,th'
+  var TEXT_SEL = 'h1,h2,h3,h4,h5,p,li,dt,dd,figcaption,blockquote,td,th,label'
   var SKIP_SEL = 'nav,footer,aside,[role="navigation"],[role="contentinfo"],[aria-hidden="true"]'
-  var MAX_LINES = 46
+  var LABELS = { title: 'Reading the title', photo: 'Looking at the photo', ingredients: 'Reading the ingredients', steps: 'Reading the steps' }
 
   function onScreen(el, W, H) {
     var r = el.getBoundingClientRect()
@@ -558,11 +569,13 @@
       var r = onScreen(list[i], W, H)
       if (!r) continue
       n++
-      box = box
-        ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top), right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) }
-        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      box = box ? union(box, r) : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
     }
     return box
+  }
+
+  function union(a, b) {
+    return { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }
   }
 
   function biggestPhoto(W, H) {
@@ -581,25 +594,28 @@
     return best
   }
 
-  /** One rectangle per line of text: fragments of a line (links, bold words) merge into it. */
-  function addLine(lines, r, W, H) {
-    if (r.width < 10 || r.height < 8 || r.height > 64 || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) return
-    for (var i = lines.length - 1; i >= 0 && i >= lines.length - 12; i--) {
+  /** The line a word sits on: words at the same height, close together, share one. */
+  function lineOf(lines, r) {
+    for (var i = lines.length - 1; i >= 0 && i >= lines.length - 24; i--) {
       var l = lines[i]
-      if (Math.abs(l.top - r.top) < 5 && Math.abs(l.bottom - r.bottom) < 5 && r.left <= l.right + 16 && r.right >= l.left - 16) {
+      if (Math.abs(l.top - r.top) < 5 && Math.abs(l.bottom - r.bottom) < 5 && r.left <= l.right + 48 && r.right >= l.left - 48) {
         l.left = Math.min(l.left, r.left)
         l.right = Math.max(l.right, r.right)
-        return
+        return i
       }
     }
     lines.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+    return lines.length - 1
   }
 
-  /** What the beam passes over, above the panel: the recipe's parts and the lines of text. */
+  /**
+   * What is on screen above the panel: the recipe's parts (title, photo, ingredients, steps), and every word, each
+   * with its line and its block of text (a paragraph, a list item, a heading).
+   */
   function survey(W, H) {
     var parts = []
-    var title = null
     var heads = document.querySelectorAll(TITLE_SEL)
+    var title = null
     for (var t = 0; t < heads.length && t < 30 && !title; t++) title = onScreen(heads[t], W, H)
     if (title) parts.push({ id: 'title', name: 'Title', r: title })
     var photo = biggestPhoto(W, H)
@@ -609,41 +625,141 @@
     var steps = onScreenAll(STEP_SEL, W, H)
     if (steps) parts.push({ id: 'steps', name: 'Steps', r: steps })
 
+    var words = []
     var lines = []
+    var blocks = []
     var seen = typeof Set === 'function' ? new Set() : null
     var els = document.querySelectorAll(TEXT_SEL)
     var range = document.createRange()
-    for (var i = 0; i < els.length && i < 1500 && lines.length < MAX_LINES * 3; i++) {
+    var re = /\S+/g
+    var budget = 3000 // words measured, on screen or not
+    for (var i = 0; i < els.length && i < 1500 && words.length < MAX_WORDS && budget > 0; i++) {
       var el = els[i]
       if (!onScreen(el, W, H) || (el.closest && el.closest(SKIP_SEL))) continue
+      var block = null
       var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
       var node
-      while ((node = walker.nextNode()) && lines.length < MAX_LINES * 3) {
+      var below = false
+      while (!below && (node = walker.nextNode()) && words.length < MAX_WORDS && budget > 0) {
         if (seen) {
           if (seen.has(node)) continue
           seen.add(node)
         }
-        if (!/\S/.test(node.nodeValue || '')) continue
-        range.selectNodeContents(node)
-        var rects = range.getClientRects()
-        for (var k = 0; k < rects.length; k++) addLine(lines, rects[k], W, H)
+        var str = node.nodeValue || ''
+        if (!/\S/.test(str)) continue
+        re.lastIndex = 0
+        var m
+        while ((m = re.exec(str)) && words.length < MAX_WORDS && budget-- > 0) {
+          range.setStart(node, m.index)
+          range.setEnd(node, m.index + m[0].length)
+          var r = range.getClientRects()[0]
+          if (!r) continue
+          if (r.top >= H) {
+            below = true // the rest of this block is under the panel or off screen
+            break
+          }
+          if (r.width < 3 || r.height < 6 || r.height > 70 || r.bottom <= 0 || r.right <= 0 || r.left >= W) continue
+          if (!block) {
+            block = { words: [] }
+            blocks.push(block)
+          }
+          block.words.push(words.length)
+          words.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, line: lineOf(lines, r), solo: false })
+        }
       }
     }
-    lines.sort(function (a, b) {
-      return a.top - b.top
-    })
-    if (lines.length > MAX_LINES) {
-      var step = lines.length / MAX_LINES
-      var kept = []
-      for (var j = 0; j < MAX_LINES; j++) kept.push(lines[Math.floor(j * step)])
-      lines = kept
+    return { parts: parts, words: words, lines: lines, blocks: blocks }
+  }
+
+  /**
+   * Where the frame lands, in order: every part of the recipe on screen, then the biggest blocks of text, up to
+   * MAX_HOPS, each next stop far from the last so it hops all over the page.
+   */
+  function planHops(found) {
+    var words = found.words
+    var cands = []
+    var partBoxes = []
+    for (var p = 0; p < found.parts.length; p++) {
+      var part = found.parts[p]
+      var box = { left: part.r.left, top: part.r.top, right: part.r.right, bottom: part.r.bottom }
+      var inside = []
+      for (var w = 0; w < words.length; w++) {
+        var cx = (words[w].left + words[w].right) / 2
+        var cy = (words[w].top + words[w].bottom) / 2
+        if (cx >= box.left && cx <= box.right && cy >= box.top && cy <= box.bottom) inside.push(w)
+      }
+      partBoxes.push(box)
+      cands.push({ box: box, words: inside, part: part, size: 1e6 })
     }
-    return { parts: parts, lines: lines }
+    for (var b = 0; b < found.blocks.length; b++) {
+      var ids = found.blocks[b].words
+      if (ids.length < 2) continue
+      var bb = null
+      for (var k = 0; k < ids.length; k++) bb = bb ? union(bb, words[ids[k]]) : { left: words[ids[k]].left, top: words[ids[k]].top, right: words[ids[k]].right, bottom: words[ids[k]].bottom }
+      var mx = (bb.left + bb.right) / 2
+      var my = (bb.top + bb.bottom) / 2
+      var inPart = null
+      for (var q = 0; q < partBoxes.length; q++) {
+        var pb = partBoxes[q]
+        if (mx >= pb.left && mx <= pb.right && my >= pb.top && my <= pb.bottom) inPart = found.parts[q]
+      }
+      // A line of the ingredients or a step is a stop of its own when there is room; a title is read as a whole.
+      if (!inPart) {
+        if (ids.length >= 3) cands.push({ box: bb, words: ids, part: null, size: ids.length })
+      } else if (inPart.id === 'ingredients' || inPart.id === 'steps') {
+        cands.push({ box: bb, words: ids, part: null, size: ids.length / 100 + Math.random() / 1000 })
+      }
+    }
+    cands.sort(function (x, y) {
+      return y.size - x.size
+    })
+    var rest = cands.slice(0, MAX_HOPS)
+    if (!rest.length) return []
+    // Words read at a stop of their own are left out of the part around them.
+    var own = {}
+    for (var o = 0; o < rest.length; o++) if (!rest[o].part) for (var u = 0; u < rest[o].words.length; u++) own[rest[o].words[u]] = true
+    for (var v = 0; v < rest.length; v++) {
+      if (rest[v].part)
+        rest[v].words = rest[v].words.filter(function (id) {
+          return !own[id]
+        })
+    }
+    // Start at the title if there is one (else the top-most), then keep jumping far.
+    var first = 0
+    for (var f = 0; f < rest.length; f++) {
+      if (rest[f].part && rest[f].part.id === 'title') {
+        first = f
+        break
+      }
+      if (rest[f].box.top < rest[first].box.top) first = f
+    }
+    var order = [rest.splice(first, 1)[0]]
+    while (rest.length) {
+      var cur = order[order.length - 1].box
+      var cxp = (cur.left + cur.right) / 2
+      var cyp = (cur.top + cur.bottom) / 2
+      var best = 0
+      var bestScore = -1
+      for (var j = 0; j < rest.length; j++) {
+        var c = rest[j].box
+        var score = Math.abs((c.top + c.bottom) / 2 - cyp) + 0.5 * Math.abs((c.left + c.right) / 2 - cxp) + Math.random() * 160
+        if (score > bestScore) {
+          bestScore = score
+          best = j
+        }
+      }
+      order.push(rest.splice(best, 1)[0])
+    }
+    return order
   }
 
   function clearMarks() {
     while (marks.firstChild) marks.removeChild(marks.firstChild)
+    while (words.firstChild) words.removeChild(words.firstChild)
+    while (revealIn.firstChild) revealIn.removeChild(revealIn.firstChild)
     while (fly.firstChild) fly.removeChild(fly.firstChild)
+    reticle.style.opacity = '0'
+    cues = []
   }
 
   function place(el, left, top, width, height) {
@@ -664,35 +780,46 @@
     return { x: x, y: y }
   }
 
-  /** A few sparks lift off a part the beam has read and fly into its slot in the panel. */
+  /** A few sparks lift off a part that was just read and fly into its slot in the panel. */
   function launchBits(id, box, floor, at) {
     var slot = slotEls[id]
     if (!slot) return
     var to = spot(slot.tick)
     var low = Math.min(box.bottom, floor - 10)
     if (low <= box.top) return
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 6; i++) {
       var x0 = box.left + (box.right - box.left) * (0.12 + 0.76 * Math.random())
       var y0 = box.top + (low - box.top) * (0.15 + 0.7 * Math.random())
-      var xm = (x0 + to.x) / 2 + (Math.random() - 0.5) * 90
-      var ym = Math.min(y0, to.y) - 24 - Math.random() * 40
+      var xm = (x0 + to.x) / 2 + (Math.random() - 0.5) * 100
+      var ym = Math.min(y0, to.y) - 24 - Math.random() * 50
       var bit = h('i', 'bit')
       fly.appendChild(bit)
       bit.animate(
         [
           { transform: 'translate(' + x0 + 'px,' + y0 + 'px) scale(.3)', opacity: 0 },
-          { transform: 'translate(' + x0 + 'px,' + (y0 - 12) + 'px) scale(1)', opacity: 1, offset: 0.14 },
+          { transform: 'translate(' + x0 + 'px,' + (y0 - 14) + 'px) scale(1.1)', opacity: 1, offset: 0.14 },
           { transform: 'translate(' + xm + 'px,' + ym + 'px) scale(.9)', opacity: 1, offset: 0.55 },
           { transform: 'translate(' + to.x + 'px,' + to.y + 'px) scale(.35)', opacity: 0 },
         ],
-        { duration: 820, delay: at + i * 70, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'both' },
+        { duration: 820, delay: at + i * 60, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'both' },
       )
     }
   }
 
+  function litWord(w) {
+    var el = h('i', 'lit')
+    place(el, w.left - 2.5, w.top - 1, w.right - w.left + 5, w.bottom - w.top + 2)
+    return el
+  }
+
+  /** What the panel says while the frame reads: [{ at, label }] in ms from the tap. */
+  var cues = []
+
   /**
-   * Lays out what the beam will read, each piece timed to light up as the beam reaches it. Every effect is a
-   * compositor animation set up front, so it keeps going while the page is copied (which can stall the page).
+   * Lays out the whole reading, each piece timed from the tap: the tint the beam uncovers, the frame's hops, the
+   * words it reads, the parts it boxes, the closing ripple. Everything runs as compositor animations set up here
+   * at once, so it keeps going while the page is being copied (which can stall the page for a moment).
+   * Returns how long the reading takes (ms from the tap).
    */
   function plotMarks() {
     clearMarks()
@@ -704,63 +831,223 @@
     sweep.style.height = track + 'px'
     reveal.style.bottom = 'auto'
     reveal.style.height = track + 'px'
-    if (typeof marks.animate !== 'function') return
-    var found
+    var plain = LEAD + PASS
+    if (typeof marks.animate !== 'function') return plain
     try {
-      found = survey(W, floor)
-    } catch (e) {
-      return
-    }
-    function when(y) {
-      var depth = Math.max(0, Math.min(1, y / track))
-      return LEAD + (reduceMotion ? depth * 700 : timeAt(depth) * PASS)
-    }
-    try {
-      for (var i = 0; i < found.lines.length; i++) {
-        var l = found.lines[i]
-        var left = Math.max(4, l.left - 4)
-        var line = h('div', 'line')
-        place(line, left, l.top, Math.min(W - 4, l.right + 4) - left, l.bottom - l.top)
-        marks.appendChild(line)
-        line.animate(
-          reduceMotion
-            ? [{ opacity: 0 }, { opacity: 0.55 }]
-            : [
-                { opacity: 0, transform: 'scaleX(0)' },
-                { opacity: 1, transform: 'scaleX(1)', offset: 0.5 },
-                { opacity: 0.55, transform: 'scaleX(1)' },
-              ],
-          { duration: reduceMotion ? 220 : 520, delay: when((l.top + l.bottom) / 2), easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' },
-        )
-      }
-      for (var p = 0; p < found.parts.length; p++) {
-        var part = found.parts[p]
-        var box = {
-          left: Math.max(6, part.r.left - 6),
-          top: Math.max(6, part.r.top - 6),
-          right: Math.min(W - 6, part.r.right + 6),
-          bottom: Math.min(H - 6, part.r.bottom + 6),
-        }
-        if (box.bottom - box.top < 18 || box.right - box.left < 18) continue
-        var mark = h('div', 'mark' + (box.top < 32 ? ' in' : ''), [h('b', null, [part.name])])
-        place(mark, box.left, box.top, box.right - box.left, box.bottom - box.top)
-        marks.appendChild(mark)
-        var at = when(box.top + Math.min(36, (box.bottom - box.top) / 2))
-        mark.animate(
-          reduceMotion
-            ? [{ opacity: 0 }, { opacity: 1 }]
-            : [
-                { opacity: 0, transform: 'scale(1.05)' },
-                { opacity: 1, transform: 'scale(.985)', offset: 0.6 },
-                { opacity: 1, transform: 'none' },
-              ],
-          { duration: reduceMotion ? 220 : 480, delay: at, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' },
-        )
-        if (!reduceMotion) launchBits(part.id, box, floor, at + 260)
-      }
+      return reduceMotion ? plotStill(W, floor) : plotMoving(W, H, floor)
     } catch (e) {
       clearMarks()
+      return plain
     }
+  }
+
+  function plotMoving(W, H, floor) {
+    var found = survey(W, floor)
+    var all = found.words
+    for (var t = 0; t < all.length; t++) {
+      var touch = h('i', 'touch')
+      place(touch, all[t].left - 1.5, all[t].top, all[t].right - all[t].left + 3, all[t].bottom - all[t].top)
+      revealIn.appendChild(touch)
+    }
+
+    var hops = planHops(found)
+    var solo = 0
+    var lands = []
+    var last = { x: W / 2, y: floor / 2 }
+    for (var k = 0; k < hops.length; k++) {
+      var hop = hops[k]
+      var land = LEAD + HOP0 + k * HOP
+      lands.push(land)
+      var bx = {
+        left: Math.max(5, hop.box.left - 7),
+        top: Math.max(5, hop.box.top - 6),
+        right: Math.min(W - 5, hop.box.right + 7),
+        bottom: Math.min(floor - 4, hop.box.bottom + 6),
+      }
+      if (bx.bottom - bx.top < 14) bx.bottom = bx.top + 14
+      hop.frame = bx
+      last = { x: (bx.left + bx.right) / 2, y: (bx.top + bx.bottom) / 2 }
+
+      // the flash where it lands
+      var hit = h('div', 'hit')
+      place(hit, bx.left, bx.top, bx.right - bx.left, bx.bottom - bx.top)
+      marks.appendChild(hit)
+      hit.animate(
+        [
+          { opacity: 0, transform: 'scale(1.1)' },
+          { opacity: 1, transform: 'scale(1)', offset: 0.28 },
+          { opacity: 0, transform: 'scale(1)' },
+        ],
+        { duration: 560, delay: land, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' },
+      )
+
+      // a part of the recipe: boxed, labelled, glinting, and its sparks fly to the panel
+      if (hop.part) {
+        var mark = h('div', 'mark' + (bx.top < 34 ? ' in' : ''), [h('div', 'glare', [h('i')]), h('b', null, [hop.part.name])])
+        place(mark, bx.left, bx.top, bx.right - bx.left, bx.bottom - bx.top)
+        marks.appendChild(mark)
+        mark.animate(
+          [
+            { opacity: 0, transform: 'scale(1.06)' },
+            { opacity: 1, transform: 'scale(.985)', offset: 0.6 },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 460, delay: land + 40, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' },
+        )
+        mark.firstChild.firstChild.animate(
+          [
+            { opacity: 1, transform: 'translateX(-140%) skewX(-18deg)' },
+            { opacity: 1, transform: 'translateX(300%) skewX(-18deg)' },
+          ],
+          { duration: 650, delay: land + 120, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' },
+        )
+        launchBits(hop.part.id, bx, floor, land + 220)
+      }
+      cues.push({ at: land, label: hop.part ? LABELS[hop.part.id] : 'Reading the page' })
+
+      // its words, one after another
+      var ids = hop.words
+      var n = Math.min(ids.length, 44, MAX_SOLO - solo)
+      var stagger = n ? Math.max(8, Math.min(30, 300 / n)) : 0
+      for (var j = 0; j < n; j++) {
+        var w = all[ids[j]]
+        if (w.solo) continue
+        w.solo = true
+        solo++
+        var lit = litWord(w)
+        words.appendChild(lit)
+        lit.animate(
+          [
+            { opacity: 0, transform: 'scale(1.5,1.9)' },
+            { opacity: 1, transform: 'scale(1)', offset: 0.42 },
+            { opacity: 0.9, transform: 'none' },
+          ],
+          { duration: 360, delay: land + 50 + j * stagger, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' },
+        )
+      }
+    }
+    moveReticle(hops, lands)
+
+    // The closing ripple: every word not read yet lights up, line by line, outward from the last landing.
+    var finale = hops.length ? lands[lands.length - 1] + HOP * 0.75 : LEAD + PASS * 0.8
+    cues.push({ at: finale, label: 'Checking every word' })
+    var groups = {}
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].solo) continue
+      var g = groups[all[i].line] || (groups[all[i].line] = [])
+      g.push(all[i])
+    }
+    var latest = finale
+    for (var key in groups) {
+      var ws = groups[key]
+      var lb = null
+      for (var m = 0; m < ws.length; m++) lb = lb ? union(lb, ws[m]) : { left: ws[m].left, top: ws[m].top, right: ws[m].right, bottom: ws[m].bottom }
+      var line = h('div', 'litline')
+      place(line, lb.left, lb.top, lb.right - lb.left, lb.bottom - lb.top)
+      for (var z = 0; z < ws.length; z++) {
+        var wl = h('i', 'lit')
+        place(wl, ws[z].left - lb.left - 2.5, ws[z].top - lb.top - 1, ws[z].right - ws[z].left + 5, ws[z].bottom - ws[z].top + 2)
+        line.appendChild(wl)
+      }
+      words.appendChild(line)
+      var dx = (lb.left + lb.right) / 2 - last.x
+      var dy = (lb.top + lb.bottom) / 2 - last.y
+      var delay = finale + Math.min(480, Math.sqrt(dx * dx + dy * dy) * 0.55)
+      latest = Math.max(latest, delay)
+      line.animate(
+        [
+          { opacity: 0, transform: 'scale(1.06,1.7)' },
+          { opacity: 1, transform: 'none', offset: 0.45 },
+          { opacity: 0.92, transform: 'none' },
+        ],
+        { duration: 380, delay: delay, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' },
+      )
+    }
+    return Math.max(LEAD + PASS, latest + 260)
+  }
+
+  /** The frame's four corners glide from landing to landing, overshooting a little and closing in on each. */
+  function moveReticle(hops, lands) {
+    if (!hops.length) return
+    var end = lands[lands.length - 1] + HOP * 0.75
+    var total = end + 220
+    var S = 26
+    function at(ms) {
+      return Math.max(0, Math.min(1, ms / total))
+    }
+    var corners = reticle.children
+    for (var c = 0; c < 4; c++) {
+      var frames = []
+      var prev = null
+      for (var k = 0; k < hops.length; k++) {
+        var b = hops[k].frame
+        var pos = cornerAt(c, b, 0, S)
+        var wide = cornerAt(c, b, 12, S)
+        if (k === 0) frames.push({ offset: 0, transform: wide })
+        else frames.push({ offset: at(lands[k] - 150), transform: prev, easing: 'cubic-bezier(.5,0,.2,1)' })
+        frames.push({ offset: at(lands[k]), transform: wide, easing: 'cubic-bezier(.2,.9,.3,1)' })
+        frames.push({ offset: at(lands[k] + 110), transform: pos })
+        prev = pos
+      }
+      frames.push({ offset: 1, transform: prev })
+      corners[c].animate(frames, { duration: total, fill: 'both' })
+    }
+    reticle.style.opacity = ''
+    reticle.animate(
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: at(lands[0] - 60) },
+        { opacity: 1, offset: at(lands[0] + 60) },
+        { opacity: 1, offset: at(end) },
+        { opacity: 0, offset: 1 },
+      ],
+      { duration: total, fill: 'both' },
+    )
+  }
+
+  function cornerAt(c, b, grow, S) {
+    var x = c === 0 || c === 2 ? b.left - grow : b.right + grow - S
+    var y = c === 0 || c === 1 ? b.top - grow : b.bottom + grow - S
+    return 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'
+  }
+
+  /** Reduced motion: no beam and no frame; the parts and the words fade in, top to bottom. */
+  function plotStill(W, floor) {
+    var found = survey(W, floor)
+    var span = 900
+    function when(y) {
+      return LEAD + Math.max(0, Math.min(1, y / floor)) * span
+    }
+    for (var p = 0; p < found.parts.length; p++) {
+      var r = found.parts[p].r
+      var bx = { left: Math.max(5, r.left - 7), top: Math.max(5, r.top - 6), right: Math.min(W - 5, r.right + 7), bottom: Math.min(floor - 4, r.bottom + 6) }
+      if (bx.bottom - bx.top < 14) continue
+      var mark = h('div', 'mark' + (bx.top < 34 ? ' in' : ''), [h('b', null, [found.parts[p].name])])
+      place(mark, bx.left, bx.top, bx.right - bx.left, bx.bottom - bx.top)
+      marks.appendChild(mark)
+      mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: when(bx.top), fill: 'both' })
+    }
+    var groups = {}
+    for (var i = 0; i < found.words.length; i++) {
+      var w = found.words[i]
+      ;(groups[w.line] || (groups[w.line] = [])).push(w)
+    }
+    for (var key in groups) {
+      var ws = groups[key]
+      var line = h('div', 'litline')
+      var top = ws[0].top
+      for (var z = 0; z < ws.length; z++) {
+        var wl = h('i', 'lit')
+        place(wl, ws[z].left - 2.5, ws[z].top - 1, ws[z].right - ws[z].left + 5, ws[z].bottom - ws[z].top + 2)
+        line.appendChild(wl)
+      }
+      line.style.left = '0'
+      line.style.top = '0'
+      words.appendChild(line)
+      line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: when(top), fill: 'both' })
+    }
+    cues.push({ at: LEAD, label: 'Reading every word' })
+    return LEAD + span + 300
   }
 
   /* ------------------------------------------------------------------ scan */
@@ -768,10 +1055,11 @@
   var state = 'idle' // idle | scanning | done | fail
   var watchdog = 0
   var finishTimer = 0
-  /** the beam's first pass: when it starts moving, and when it reaches the bottom */
+  /** the reading: when it starts (the tap), and when its last word has lit up */
   var passStart = 0
   var passEnd = 0
-  /** the app's latest progress, shown no further along than the beam */
+  var waitTimer = 0
+  /** the app's latest progress, shown no further along than the reading */
   var latest = { value: 0, label: '' }
   var paceTimer = 0
   /** a 'done' that came before the pass reached the bottom */
@@ -784,6 +1072,7 @@
     if (next !== 'scanning') {
       clearInterval(paceTimer)
       clearTimeout(holdTimer)
+      clearTimeout(waitTimer)
       held = null
     }
     if (next === 'idle') clearMarks()
@@ -802,17 +1091,22 @@
     }
   }
 
-  /** The bar follows the app, but while the beam's first pass is under way, never runs ahead of it. */
+  /**
+   * The bar follows the app, but while the reading is under way it never runs ahead of it, and once the app is done
+   * the label says what the frame is reading.
+   */
   function showProgress() {
     var v = latest.value
     var label = latest.label
     var now = Date.now()
     if (now < passEnd) {
-      var t = (now - passStart) / Math.max(1, passEnd - passStart)
-      var cap = 0.04 + 0.94 * (reduceMotion ? Math.max(0, t) : depthAt(t))
-      if (v > cap) {
-        v = cap
-        if (label === 'Got it') label = 'Checking it over'
+      var t = Math.max(0, Math.min(1, (now - passStart) / Math.max(1, passEnd - passStart)))
+      var cap = 0.04 + 0.94 * t
+      if (v >= cap || label === 'Got it') {
+        v = Math.min(v, cap)
+        var cue = ''
+        for (var i = 0; i < cues.length; i++) if (cues[i].at <= now - passStart) cue = cues[i].label
+        label = cue || (label === 'Got it' ? 'Checking it over' : label)
       }
     }
     setProgress(v, label)
@@ -869,10 +1163,14 @@
     setProgress(0, ai ? 'Reading it with AI' : 'Reading the page')
     void fill.offsetWidth
     fill.style.transition = ''
-    // The beam, the lines it reads and the bar all run on one clock from here.
-    plotMarks()
-    passStart = Date.now() + LEAD
-    passEnd = passStart + (reduceMotion ? 700 : PASS - 40)
+    // The beam, the words it reads and the bar all run on one clock from here.
+    passStart = Date.now()
+    passEnd = passStart + plotMarks()
+    // If the app is still at it when the reading is over (Claude reading it, a slow photo), the beam keeps sweeping.
+    clearTimeout(waitTimer)
+    waitTimer = setTimeout(function () {
+      if (state === 'scanning' && !held) ui.classList.add('waiting')
+    }, passEnd - passStart)
     // A little progress straight away: the scan has begun even before the app answers.
     latest = { value: 0.04, label: ai ? 'Reading it with AI' : 'Reading the page' }
     clearInterval(paceTimer)
@@ -991,7 +1289,7 @@
     text(sub, 'Adding it to Igloo Eats')
     finishTimer = setTimeout(function () {
       send({ type: 'finished' })
-    }, reduceMotion ? 450 : 1150)
+    }, reduceMotion ? 450 : 950)
   }
 
   pill.addEventListener('click', function () {

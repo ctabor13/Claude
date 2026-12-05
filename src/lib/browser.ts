@@ -11,6 +11,7 @@
 // controller load the first time the browser opens.
 import type { PluginListenerHandle } from '@capacitor/core'
 import { openExternal, platformName } from './platform'
+import { motionSetting, withMotion } from './motionPref'
 
 /** A message from the page overlay (or the native browser itself). */
 export type BrowserMessage =
@@ -94,7 +95,8 @@ export function openRecipeBrowser(url: string): boolean {
   open = true
   void (async () => {
     const [{ p }, { OVERLAY_SCRIPT }] = await Promise.all([loadPlugin(), import('./browserScript')])
-    await p.open({ url: href, script: OVERLAY_SCRIPT })
+    // The Animations setting, read at each open: "Always on" plays the scan even if the phone asks for less motion.
+    await p.open({ url: href, script: withMotion(OVERLAY_SCRIPT, motionSetting()) })
   })().catch(() => {
     open = false
     openExternal(href)

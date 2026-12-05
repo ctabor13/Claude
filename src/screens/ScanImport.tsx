@@ -10,7 +10,8 @@
 // - Recipe photo: none, one of the pages, or a photo of the dish.
 // - Read N pages: readRecipeFromImages (Claude with a key, the phone's own text recognition without), with progress,
 //   then presentImportedRecipe(draft).
-import { AnimatePresence, Reorder, motion, useDragControls, useReducedMotion } from 'motion/react'
+import { AnimatePresence, Reorder, motion, useDragControls } from 'motion/react'
+import { useReduceMotion } from '../lib/motionPref'
 import {
   ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, CloudDownload, CloudOff, ImageOff, Images, KeyRound, LoaderCircle, PenLine,
   Plus, ScanLine, ScanText, Smartphone, Sparkles, Star, TextQuote, Trash2, TriangleAlert, X,
@@ -63,7 +64,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
   const mode = imageReadMode()
   const canScan = scannerSupported()
   const urls = useMemo(() => new ImageUrls(), [])
-  const reduce = useReducedMotion()
+  const reduce = useReduceMotion()
 
   const alive = useRef(true)
   const reading = useRef<AbortController | null>(null)

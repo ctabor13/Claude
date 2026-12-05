@@ -1,4 +1,5 @@
-import { AnimatePresence, animate, motion, useMotionValue, usePresence, useReducedMotion, useTransform, type AnimationPlaybackControlsWithThen } from 'motion/react'
+import { AnimatePresence, animate, motion, useMotionValue, usePresence, useTransform, type AnimationPlaybackControlsWithThen } from 'motion/react'
+import { useReduceMotion } from '../lib/motionPref'
 import { createPortal } from 'react-dom'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useBackHandler } from '../lib/back'
@@ -40,7 +41,7 @@ const FLING = 650
 
 function Panel({ onClose, title, action, children, size = 'auto', className }: Omit<Props, 'open'>) {
   const [isPresent, safeToRemove] = usePresence()
-  const reduce = useReducedMotion()
+  const reduce = useReduceMotion()
   const ref = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   /** the sheet's own height: how far it travels, and what the scrim's opacity is measured against */
