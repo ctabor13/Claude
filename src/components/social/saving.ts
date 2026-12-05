@@ -12,13 +12,16 @@ export function savedCopyOf(recipes: Record<string, Recipe>, share: Pick<Share, 
   return null
 }
 
-/** Saves it to my recipes (photo and all), with a toast to open it. Returns the new recipe's id, or null. */
-export async function saveShareNow(share: Share): Promise<string | null> {
+/** Saves it to my recipes (photo and all), with a toast (and a View button unless the caller opens it). Returns the new id, or null. */
+export async function saveShareNow(share: Share, opts: { opening?: boolean } = {}): Promise<string | null> {
   buzz('medium')
   try {
     const id = await social.saveShare(share)
     buzz('success')
-    toast({ text: `Saved “${share.title}” to your recipes`, icon: 'check', action: { label: 'View', run: () => nav.openRecipe(id) } }, 4500)
+    toast(
+      { text: `Saved “${share.title}” to your recipes`, icon: 'check', action: opts.opening ? undefined : { label: 'View', run: () => nav.openRecipe(id) } },
+      4500,
+    )
     return id
   } catch (err) {
     buzz('error')

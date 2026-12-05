@@ -17,7 +17,7 @@ import { useData } from '../../../store/data'
 import { nav, useNav } from '../../../store/nav'
 import { toast } from '../../../store/toast'
 import { buzz } from '../../haptics'
-import { draftFromShare, isUnread, shortName, type Chat, type Comment, type Message, type Share, type Thread } from './model'
+import { clip, draftFromShare, isUnread, shortName, type Chat, type Comment, type Message, type Share, type Thread } from './model'
 
 export * from './model'
 export type { Profile } from '../profiles'
@@ -234,15 +234,16 @@ async function announce(ch: Chat) {
   const cur = get().chats[ch.id]
   if (!cur || !isUnread(cur, get().me ?? '') || cur.id === activeChat) return
   const who = shortName(get().people[ch.other])
+  let text = `${who}: ${clip(ch.lastText, 90)}`
+  if (ch.lastKind === 'recipe') {
+    // the share itself usually lands with the chat; name the recipe when it has
+    const latest = Object.values(get().shares)
+      .filter((s) => s.from === ch.other)
+      .sort((a, b) => (b.createdAt ?? Date.now()) - (a.createdAt ?? Date.now()))[0]
+    text = latest ? `${who} sent you “${clip(latest.title, 60)}”` : `${who} sent you a recipe`
+  }
   buzz('light')
-  toast(
-    {
-      text: `${who}: ${ch.lastText}`,
-      icon: ch.lastKind === 'recipe' ? 'sparkles' : 'info',
-      action: { label: 'Open', run: () => openChat(ch.other) },
-    },
-    5000,
-  )
+  toast({ text, icon: ch.lastKind === 'recipe' ? 'sparkles' : 'info', action: { label: 'Open', run: () => openChat(ch.other) } }, 5000)
 }
 
 // ---------------------------------------------------------------------------

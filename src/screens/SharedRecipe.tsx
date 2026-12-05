@@ -119,7 +119,7 @@ function Preview({ share }: { share: Share }) {
       return
     }
     setBusy(true)
-    const id = await saveShareNow(share)
+    const id = await saveShareNow(share, { opening: true })
     setBusy(false)
     if (id) setTimeout(() => nav.replaceTop({ name: 'recipe', id }), 380)
   }
