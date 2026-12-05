@@ -340,7 +340,11 @@ function Tile({
   onSize: (s: Size) => void
 }) {
   const [ready, setReady] = useState(false)
+  const judged = useRef(false)
   const loaded = (img: HTMLImageElement) => {
+    // once: onLoad and the ref (for a picture already in the cache) can both report it
+    if (judged.current) return
+    judged.current = true
     const w = img.naturalWidth
     const h = img.naturalHeight
     const r = w / h
@@ -374,7 +378,7 @@ function Tile({
           onLoad={(e) => loaded(e.currentTarget)}
           onError={() => onBad(c.key)}
           ref={(el) => {
-            if (el?.complete && el.naturalWidth && !ready) loaded(el)
+            if (el?.complete && el.naturalWidth) loaded(el)
           }}
         />
       </span>
