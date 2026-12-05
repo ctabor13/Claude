@@ -710,3 +710,44 @@
 .plan-day.today {
   box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
 }
+
+/* A planned meal's remove button: always there, at the card's right edge (the chevron's old place). */
+.plan-meal-row {
+  position: relative;
+}
+.plan-meal-row > .plan-meal {
+  padding-right: 52px;
+}
+.plan-meal-x {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-top: -17px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  transition: color 160ms, background 160ms;
+}
+.plan-meal-x:hover,
+.plan-meal-x:focus-visible {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+@media (min-width: 900px) {
+  /* the week board's cards are narrow: the button sits in the top corner */
+  .plan-meal-row > .plan-meal {
+    padding-right: 34px;
+  }
+  .plan-meal-x {
+    top: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    margin-top: 0;
+  }
+}

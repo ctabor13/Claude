@@ -1,5 +1,5 @@
 import { AnimatePresence, animate, motion, useMotionValue, useMotionValueEvent, useScroll, useTransform, type PanInfo } from 'motion/react'
-import { CalendarDays, CalendarArrowUp, Check, ChevronLeft, ChevronRight, Clock, Plus, Repeat2, Share2, ShoppingBasket, Trash2, Users, UtensilsCrossed } from 'lucide-react'
+import { CalendarDays, CalendarArrowUp, Check, ChevronLeft, ChevronRight, Clock, Plus, Repeat2, Share2, ShoppingBasket, Trash2, Users, UtensilsCrossed, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { MealSlot, PlanEntry, Recipe } from '../types'
@@ -890,6 +890,7 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
           }
           onLeft={{ icon: <Trash2 size={21} strokeWidth={2.4} />, label: 'Remove', tone: 'danger', dismiss: true, onCommit: remove }}
         >
+          <div className="plan-meal-row">
           {recipe ? (
             <motion.button
               type="button"
@@ -924,7 +925,7 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
                   </small>
                 )}
               </span>
-              {mark || <ChevronRight size={18} className="plan-meal-chev" />}
+              {mark}
             </motion.button>
           ) : (
             <div className={`plan-meal plan-meal-note ${picked ? 'sel' : ''}`} {...hold.handlers} onClick={() => pickTap()}>
@@ -938,6 +939,23 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
               {mark}
             </div>
           )}
+          {/* Remove, in plain sight (swiping left or selecting several still work too). */}
+          {!picking && (
+            <motion.button
+              type="button"
+              className="plan-meal-x"
+              aria-label={`Remove ${recipe?.title ?? entry.note ?? 'meal'} from the plan`}
+              title="Remove from the plan"
+              whileTap={{ scale: 0.86 }}
+              onClick={(e) => {
+                e.stopPropagation()
+                remove()
+              }}
+            >
+              <X size={16} strokeWidth={2.8} />
+            </motion.button>
+          )}
+          </div>
         </SwipeRow>
       </div>
     </motion.div>
