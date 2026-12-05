@@ -340,6 +340,8 @@ export interface FetchOptions {
   corsProxy?: string
   /** Ask for the desktop version of the page. */
   desktop?: boolean
+  /** Extra request headers (native only: a browser decides headers such as Referer itself). */
+  headers?: Record<string, string>
 }
 
 async function webGet(url: string): Promise<{ text: string; url: string }> {
@@ -401,6 +403,7 @@ export async function fetchPage(url: string, opts: FetchOptions = {}): Promise<{
           'User-Agent': opts.desktop ? DESKTOP_UA : MOBILE_UA,
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': navigator.language || 'en',
+          ...opts.headers,
         },
         responseType: 'text',
         connectTimeout: 15_000,
