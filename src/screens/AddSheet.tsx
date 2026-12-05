@@ -523,6 +523,7 @@ function LinkPane({
   return (
     <div className="add-link">
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
           onImport()

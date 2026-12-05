@@ -36,6 +36,8 @@ export type Route =
   | { name: 'import'; url?: string; draft?: ParsedRecipe; text?: string; favicon?: string; from?: 'link' | 'browser' }
   /** Scan a recipe (screens/ScanImport.tsx): scan or pick the pages of one recipe; `pages` start it with images. Open with openPhotoImport() (lib/photoImport.ts). */
   | { name: 'scan'; pages?: Blob[] }
+  /** "Import anything" (screens/FileImport.tsx): read any files into recipes. Open with openFileImport() (lib/fileImport). */
+  | { name: 'fileImport'; inbox: string }
 
 export interface StackItem {
   key: string

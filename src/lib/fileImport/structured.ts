@@ -1,6 +1,7 @@
 // Building recipes from named fields (app exports, spreadsheets, Meal-Master...): whatever shape a field comes in
 // (a string with newlines, an array of strings, an array of objects), it ends up as clean ingredients and steps.
-import { courseFrom, parseDuration, parseServings, toTags, type ParsedRecipe } from '../parse'
+import { courseFrom, parseDuration, parseServings, type ParsedRecipe } from '../parse'
+import { toTags } from '../parse/meta'
 import { textToIngredients, textToSteps } from '../importRecipe'
 import { decodeHtmlEntities } from './decode'
 

@@ -103,7 +103,7 @@ export interface ReadContext {
   depth: number
 }
 
-export type ErrorKind = 'unsupported' | 'empty' | 'norecipe' | 'locked' | 'toobig' | 'damaged' | 'legacy' | 'photos' | 'backup'
+export type ErrorKind = 'unsupported' | 'empty' | 'norecipe' | 'locked' | 'toobig' | 'damaged' | 'legacy' | 'photos' | 'nokey'
 
 /** A failure whose message (and hint) can be shown to the user as they are. */
 export class FileImportError extends Error {

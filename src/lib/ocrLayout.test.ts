@@ -62,7 +62,7 @@ const METHOD = [
 /** Title centred over both columns, ingredients on the left, method on the right, on the same baseline grid. */
 function twoColumnPage(): OcrBlock[] {
   const title = line('Lemon Drizzle Cake', 400 - 81, 40)
-  const serves = line('Serves 8 · Prep 15 min', 400 - 99, 80)
+  const serves = line('Serves 8 · Prep time 15 min', 400 - 121, 80)
   const left = column(40, 140, INGREDIENTS)
   const right = column(360, 140, METHOD)
   return [block([title]), block([serves]), block(left.slice(0, 6)), block(left.slice(6)), block(right.slice(0, 3)), block(right.slice(3, 6)), block(right.slice(6))]
@@ -97,6 +97,7 @@ describe('pageText: two columns', () => {
     const recipe = parseRecipeText(text)
     expect(recipe.title).toBe('Lemon Drizzle Cake')
     expect(recipe.servings).toBe(8)
+    expect(recipe.prepMinutes).toBe(15)
     expect(recipe.ingredients.map((i) => i.raw ?? i.name)).toEqual([
       '225 g butter, softened',
       '225 g caster sugar',
@@ -146,7 +147,7 @@ describe('pageText: one column', () => {
     expect(text).toContain('Season with salt and pepper and serve hot.')
     expect(text).not.toContain('112')
     const recipe = parseRecipeText(text)
-    expect(recipe.title).toBe('Pea and mint soup')
+    expect(recipe.title).toBe('Pea and Mint Soup')
     expect(recipe.ingredients).toHaveLength(5)
     expect(recipe.steps.length).toBeGreaterThanOrEqual(1)
     expect(recipe.steps.map((s) => s.text).join(' ')).toContain('blend until smooth')
@@ -157,6 +158,30 @@ describe('pageText: one column', () => {
     const names = column(150, 100, ['plain flour', 'caster sugar', 'whole milk', 'large eggs', 'vanilla extract'])
     const text = pageText(scrambled([block([line('Ingredients', 60, 60)]), block(amounts), block(names), block(column(60, 270, ['Whisk everything together until smooth and rest the batter for 10 minutes.']))]))
     expect(text).toContain('Ingredients\n200 g plain flour\n2 tbsp caster sugar\n1½ cups whole milk\n3 large eggs\n1 tsp vanilla extract')
+  })
+
+  it('keeps step numbers set apart in the margin with their steps, even tall ones', () => {
+    const steps = column(110, 100, [
+      'Soften the onion and carrots in the oil',
+      'for 8 minutes.',
+      '',
+      'Stir in the spices, then the lentils',
+      'and stock, and simmer for 20 minutes.',
+      '',
+      'Blend half of the soup and season well.',
+    ])
+    // Drop numerals, as tall as two lines of text, beside the first line of each step.
+    const numeral = (n: string, y: number): OcrLine => ({ text: n, boundingBox: { left: 60, top: y, right: 84, bottom: y + 50 } })
+    const text = pageText(scrambled([block([line('Method', 60, 60)]), block(steps), block([numeral('1', 100), numeral('2', 187), numeral('3', 274)])]))
+    expect(text).toContain('1. Soften the onion and carrots in the oil\nfor 8 minutes.')
+    expect(text).toContain('2. Stir in the spices')
+    expect(text).toContain('3. Blend half of the soup')
+    const recipe = parseRecipeText(text)
+    expect(recipe.steps.map((s) => s.text)).toEqual([
+      'Soften the onion and carrots in the oil for 8 minutes.',
+      'Stir in the spices, then the lentils and stock, and simmer for 20 minutes.',
+      'Blend half of the soup and season well.',
+    ])
   })
 
   it('falls back to the plain text when there are no boxes', () => {
@@ -188,6 +213,33 @@ describe('pageText: sidebar', () => {
     // ...and the tip comes after it, in one piece.
     expect(at('COOK’S TIP')).toBeGreaterThan(at('the chopped parsley.'))
     expect(text).toContain('COOK’S TIP\nDry the skin with\nkitchen paper first\nfor the crispest\nresult.')
+  })
+})
+
+describe('pageText: a cookbook spread', () => {
+  it('reads the left page, then the right, each with its own columns and page number', () => {
+    // Left page: title, intro, ingredients in two columns. Right page: the method. Page numbers at the foot of each.
+    const left = [
+      block([line('Spiced Lentil Soup', 60, 40)]),
+      block(column(60, 90, ['Warming, cheap and ready in half an hour.'])),
+      block(column(60, 160, ['Ingredients', '200 g red lentils', '1 onion, diced', '2 carrots, diced'])),
+      block(column(270, 190, ['1 tsp cumin', '1 tsp turmeric', '1 litre stock'])),
+      block([line('42', 230, 700)]),
+    ]
+    const right = [
+      block(column(560, 40, ['Method', '1. Soften the onion and carrots in oil', 'for 8 minutes.', '', '2. Stir in the spices, then the lentils', 'and stock. Simmer for 20 minutes.', '', '3. Blend half and season to taste.'])),
+      block([line('43', 760, 700)]),
+    ]
+    const text = pageText(scrambled([...right, ...left]))
+    const at = (s: string) => text.indexOf(s)
+    expect(at('Spiced Lentil Soup')).toBe(0)
+    expect(at('2 carrots, diced')).toBeLessThan(at('1 tsp cumin'))
+    expect(at('1 litre stock')).toBeLessThan(at('Method'))
+    expect(at('3. Blend half')).toBeGreaterThan(at('2. Stir in the spices'))
+    expect(text).not.toMatch(/\b4[23]\b/)
+    const recipe = parseRecipeText(text)
+    expect(recipe.ingredients).toHaveLength(6)
+    expect(recipe.steps).toHaveLength(3)
   })
 })
 

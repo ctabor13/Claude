@@ -3,17 +3,19 @@
 // them in order, picks a recipe photo and has them read into one recipe.
 //
 // API (small, safe for the main bundle; the screen and the scanner/OCR code load on first use):
-//   openPhotoImport(initial?)  opens the screen, with `initial` images already in as pages 1..n (a shared image, photos
-//                              picked elsewhere). Up to MAX_IMAGE_PAGES (10) are kept.
+//   openPhotoImport(initial?)  opens the screen (closing the add sheet if open), with `initial` images already in as
+//                              pages 1..n (a shared image, photos picked elsewhere). Up to MAX_IMAGE_PAGES (10) are kept.
 //   preloadPhotoImport()       starts loading the screen's code (e.g. while the add sheet is open), so it opens at once.
 //
 // When the draft is ready the screen closes itself and calls presentImportedRecipe(draft) (lib/importHandoff.ts).
-import { nav } from '../store/nav'
+import { useNav } from '../store/nav'
 import { isNative } from './platform'
 
-/** Opens the Scan a recipe screen, optionally with pages already in it. */
+/** Opens the Scan a recipe screen (closing the add sheet if it is open), optionally with pages already in it. */
 export function openPhotoImport(initial?: Blob[]) {
   const pages = initial?.filter((b) => b instanceof Blob && b.size > 0)
+  const nav = useNav.getState()
+  if (nav.addOpen) nav.setAddOpen(false)
   nav.push({ name: 'scan', pages: pages?.length ? pages : undefined })
 }
 

@@ -483,14 +483,25 @@ export interface SharedContent {
   url?: string
   /** A shared image (screenshot, photo of a cookbook page) as a JPEG data URL, downscaled natively. */
   image?: string
+  /**
+   * Files shared or opened with Igloo Eats (Android): PDFs, Word and text files, saved pages, emails, app exports,
+   * zips, and several photos at once (ACTION_SEND_MULTIPLE). Each is a File with its original name and MIME type
+   * (type may be ''), read from the app's cache. Never set together with `image` (one shared photo stays `image`).
+   */
+  files?: File[]
+}
+
+/** What the native side hands over; files are paths in the app's cache (ShareIntentPlugin.java copies them there). */
+interface NativeShare {
+  title?: string
+  text?: string
+  image?: string
+  files?: { name?: string; type?: string; path?: string; size?: number }[]
 }
 
 interface ShareIntentPlugin {
-  getSharedText(): Promise<{ title?: string; text?: string; image?: string }>
-  addListener(
-    eventName: 'shareReceived',
-    listener: (data: { title?: string; text?: string; image?: string }) => void,
-  ): Promise<PluginListenerHandle>
+  getSharedText(): Promise<NativeShare>
+  addListener(eventName: 'shareReceived', listener: (data: NativeShare) => void): Promise<PluginListenerHandle>
 }
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"'`]+/i
@@ -505,7 +516,7 @@ function trimUrl(url: string): string {
 }
 
 function normalizeShare(
-  raw: { title?: unknown; text?: unknown; url?: unknown; image?: unknown } | null | undefined,
+  raw: { title?: unknown; text?: unknown; url?: unknown; image?: unknown; files?: unknown } | null | undefined,
 ): SharedContent | null {
   if (!raw) return null
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
@@ -523,9 +534,11 @@ function normalizeShare(
   }
   if (title && title === url) title = undefined
   const image = typeof raw.image === 'string' && raw.image.startsWith('data:image/') ? raw.image : undefined
-  if (!title && !text && !url && !image) return null
+  const files = Array.isArray(raw.files) ? raw.files.filter((f): f is File => typeof File !== 'undefined' && f instanceof File) : []
+  if (!title && !text && !url && !image && !files.length) return null
   const out: SharedContent = {}
   if (image) out.image = image
+  if (files.length) out.files = files
   if (title) out.title = title
   if (text) out.text = text
   if (url) out.url = url
@@ -553,12 +566,41 @@ function flushShares() {
 function emitShare(raw: Parameters<typeof normalizeShare>[0]) {
   const payload = normalizeShare(raw)
   if (!payload) return
-  const key = JSON.stringify(payload)
+  const key = JSON.stringify({ ...payload, files: payload.files?.map((f) => `${f.name}:${f.size}`) })
   const now = Date.now()
   if (key === lastShare.key && now - lastShare.at < 2000) return
   lastShare = { key, at: now }
   shareQueue.push(payload)
   setTimeout(flushShares, 0)
+}
+
+/** A native share; shared files are read from the app's cache into File objects first (no base64 over the bridge). */
+function receiveNative(data: NativeShare | null | undefined) {
+  if (!data?.files?.length) {
+    emitShare(data)
+    return
+  }
+  void readSharedFiles(data.files).then(
+    (files) => emitShare({ ...data, files }),
+    () => emitShare({ ...data, files: [] }),
+  )
+}
+
+async function readSharedFiles(list: NonNullable<NativeShare['files']>): Promise<File[]> {
+  const { Capacitor } = await loadCore()
+  const out: File[] = []
+  for (const f of list) {
+    if (!f?.path) continue
+    try {
+      const res = await fetch(Capacitor.convertFileSrc(f.path))
+      if (!res.ok) continue
+      const blob = await res.blob()
+      out.push(new File([blob], f.name || 'Shared file', { type: f.type || blob.type || '' }))
+    } catch {
+      /* unreadable: skip it, deliver the rest */
+    }
+  }
+  return out
 }
 
 /** Web: the installed PWA's share_target opens ./?title=&text=&url=. Read once, then tidy the URL. */
@@ -595,8 +637,8 @@ function startShareSources() {
       const { registerPlugin } = await loadCore()
       // Native side: android/app/src/main/java/app/mise/recipes/ShareIntentPlugin.java
       const plugin = registerPlugin<ShareIntentPlugin>('ShareIntent')
-      await plugin.addListener('shareReceived', (data) => emitShare(data)) // warm start
-      emitShare(await plugin.getSharedText()) // cold start
+      await plugin.addListener('shareReceived', (data) => receiveNative(data)) // warm start
+      receiveNative(await plugin.getSharedText()) // cold start
     } catch {
       /* plugin missing (e.g. iOS): nothing to receive */
     }

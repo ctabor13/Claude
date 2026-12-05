@@ -148,6 +148,9 @@ const QUANTITY_ONLY = (s: string): boolean => {
   return !!unit && /^[\s.)]*$/.test(rest.slice(unit.end))
 }
 
+/** A step number on its own: "1", "2.", "3)", "Step 4". */
+const MARKER = /^(?:step\s*)?(\d{1,2})([.):])?$/i
+
 /** Lines on the same row as `a` (vertical centres close, no horizontal overlap). */
 function sameRow(a: Line, b: Line): boolean {
   const h = Math.min(height(a), height(b))
@@ -156,16 +159,43 @@ function sameRow(a: Line, b: Line): boolean {
   return overlap < Math.min(width(a), width(b)) * 0.3
 }
 
+/** How much two lines overlap vertically, as a share of the shorter one. */
+function vOverlap(a: Line, b: Line): number {
+  return (Math.min(a.b, b.b) - Math.max(a.t, b.t)) / Math.min(height(a), height(b))
+}
+
 /**
- * An amounts column next to the names ("200 g" | "plain flour"): most lines on the narrow left side are only an amount,
- * and they sit on the same rows as lines on the right.
+ * Labels next to what they label: an amounts column beside the names ("200 g" | "plain flour"), or step numbers set
+ * apart in the margin. Most lines on the left are only an amount or a number, and each sits beside a line on the right.
  */
-function isAmountTable(left: Line[], right: Line[]): boolean {
+function isLabelColumn(left: Line[], right: Line[]): boolean {
   if (left.length < 2) return false
-  const amounts = left.filter((l) => QUANTITY_ONLY(l.text))
-  if (amounts.length < Math.max(2, left.length * 0.7)) return false
-  const paired = amounts.filter((a) => right.some((b) => sameRow(a, b)))
-  return paired.length >= amounts.length * 0.6
+  const labels = left.filter((l) => QUANTITY_ONLY(l.text) || MARKER.test(l.text))
+  if (labels.length < Math.max(2, left.length * 0.7)) return false
+  const paired = labels.filter((a) => right.some((b) => vOverlap(a, b) > 0.3))
+  return paired.length >= labels.length * 0.6
+}
+
+/**
+ * Puts a step number set apart from its text (often taller, a drop numeral) in front of the first line beside it, so
+ * "1" + "Soften the onion..." reads "1. Soften the onion...". A bare number before a short lower-case line is an amount
+ * ("3" + "large eggs") and keeps no dot.
+ */
+function attachMarkers(lines: Line[], lineH: number): Line[] {
+  const out = [...lines]
+  for (const m of lines) {
+    const match = MARKER.exec(m.text)
+    if (!match || !out.includes(m)) continue
+    const beside = out
+      .filter((r) => r !== m && !MARKER.test(r.text) && r.l >= m.r - lineH * 0.25 && r.l - m.r < lineH * 4 && vOverlap(m, r) > 0.3)
+      .sort((a, b) => a.t - b.t || a.l - b.l)[0]
+    if (!beside) continue
+    const isStep = !!match[2] || /^step/i.test(m.text) || (/^[A-Z]/.test(beside.text) && beside.text.split(/\s+/).length >= 4)
+    const label = isStep && !match[2] && !/^step/i.test(m.text) ? `${match[1]}.` : m.text
+    out.splice(out.indexOf(beside), 1, { ...beside, text: `${label} ${beside.text}`, l: Math.min(beside.l, m.l) })
+    out.splice(out.indexOf(m), 1)
+  }
+  return out
 }
 
 /** Gutters between columns, left to right. */
@@ -201,8 +231,8 @@ function findGutters(lines: Line[], lineH: number): Gutter[] {
     // ...and the column on the right starts at a common left edge (centred headings and right-aligned bits don't).
     const edge = Math.min(...right.map((l) => l.l))
     if (right.filter((l) => l.l - edge <= lineH * 2).length < Math.max(3, right.length * 0.4)) return false
-    // Amounts next to names: one table, read row by row.
-    return !isAmountTable(left, right)
+    // Amounts next to names, or step numbers in the margin: labels, read with the line they label.
+    return !isLabelColumn(left, right)
   }
 
   /** The valley was found without the long lines: a main column's long lines next to a sidebar end inside it. */
@@ -292,10 +322,11 @@ function rowsToText(rows: Row[], lineH: number): string {
 }
 
 /** Reads one region (the page, or one column of a band) in order. */
-function readRegion(lines: Line[], lineH: number, depth: number): string[] {
+function readRegion(all: Line[], lineH: number, depth: number): string[] {
+  const lines = dropPageNumbers(all, lineH)
   if (!lines.length) return []
   const gutters = depth < 2 ? findGutters(lines, lineH) : []
-  if (!gutters.length) return [rowsToText(rowsOf(lines), lineH)]
+  if (!gutters.length) return [rowsToText(rowsOf(attachMarkers(lines, lineH)), lineH)]
 
   // Anything reaching into a gutter (a title, an intro paragraph) belongs to no column: it is a full-width row.
   const tol = lineH * 0.25
@@ -309,7 +340,7 @@ function readRegion(lines: Line[], lineH: number, depth: number): string[] {
   let from = -Infinity
   let run: Line[] = []
   const flushRun = () => {
-    if (run.length) parts.push(rowsToText(rowsOf(run), lineH))
+    if (run.length) parts.push(rowsToText(rowsOf(attachMarkers(run, lineH)), lineH))
     run = []
   }
   const readBand = (to: number) => {
@@ -330,7 +361,7 @@ function readRegion(lines: Line[], lineH: number, depth: number): string[] {
   return parts.filter((p) => p.trim())
 }
 
-/** Drops a page number: a digits-only first or last row, set well apart from the text. */
+/** Drops a page number: a digits-only first or last row of a page (or of one page of a spread), set well apart. */
 function dropPageNumbers(lines: Line[], lineH: number): Line[] {
   if (lines.length < 4) return lines
   const byY = [...lines].sort((a, b) => cy(a) - cy(b))
@@ -350,7 +381,7 @@ export function pageText(result: OcrResult): string {
   const lines = linesOf(result)
   if (!lines) return (result.text ?? (result.blocks ?? []).map((b) => b.text ?? '').join('\n\n')).trim()
   const lineH = median(lines.map(height)) || 12
-  return readRegion(dropPageNumbers(lines, lineH), lineH, 0).join('\n\n').trim()
+  return readRegion(lines, lineH, 0).join('\n\n').trim()
 }
 
 /**

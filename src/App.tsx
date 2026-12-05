@@ -19,6 +19,7 @@ import { SharedRecipe } from './screens/SharedRecipe'
 import { DiscoverRoute } from './screens/DiscoverEntry'
 import { ImportRoute } from './screens/ImportEntry'
 import { ScanRoute } from './screens/ScanEntry'
+import { FileImportRoute } from './screens/FileImportEntry'
 import { initSocial } from './lib/cloud/social'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
@@ -183,6 +184,9 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       break
     case 'scan':
       body = <ScanRoute pages={r.pages} />
+      break
+    case 'fileImport':
+      body = <FileImportRoute inbox={r.inbox} />
       break
   }
   return (

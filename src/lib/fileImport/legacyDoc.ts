@@ -189,7 +189,7 @@ export function scanText(b: Uint8Array): string {
   let cur = ''
   for (let i = 0; i + 1 < b.length; i += 2) {
     const c = b[i] | (b[i + 1] << 8)
-    if ((c >= 0x20 && c < 0x7f) || (c >= 0xa0 && c < 0x2000) || (c >= 0x2010 && c <= 0x2044) || c === 0x0d || c === 0x09) cur += String.fromCharCode(c)
+    if ((c >= 0x20 && c < 0x7f) || (c >= 0xa0 && c <= 0x24f) || (c >= 0x370 && c <= 0x52f) || (c >= 0x2010 && c <= 0x2044) || c === 0x20ac || c === 0x0d || c === 0x09) cur += String.fromCharCode(c)
     else {
       if (cur.length >= 24) runs.push(cur)
       cur = ''
@@ -209,6 +209,8 @@ export function scanText(b: Uint8Array): string {
     }
     if (cur.length >= 24) runs.push(cur)
   }
-  const useful = runs.filter((r) => /[a-z]{3}/i.test(r) && r.split(/\s+/).length >= 3 && !/(Times New Roman|Default Paragraph Font|Normal\.dot|Microsoft Office Word|WordDocument|SummaryInformation|Calibri|Cambria|Arial)/.test(r))
+  // A run's edges often catch a stray byte pair from the binary around it.
+  const trimmed = runs.map((r) => r.replace(/^[^A-Za-z0-9"'(“‘]+/, '').replace(/[^A-Za-z0-9.!?:)"'”’\r]+$/, ''))
+  const useful = trimmed.filter((r) => /[a-z]{3}/i.test(r) && r.split(/\s+/).length >= 3 && !/(Times New Roman|Default Paragraph Font|Normal\.dot|Microsoft Office Word|WordDocument|SummaryInformation|Calibri|Cambria|Arial)/.test(r))
   return tidyText(useful.join('\n').replace(/\r/g, '\n'))
 }

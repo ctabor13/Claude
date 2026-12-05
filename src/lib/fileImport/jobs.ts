@@ -10,7 +10,7 @@ import { buzz } from '../haptics'
 import { uid } from '../id'
 import { detectKind, KIND_LABEL } from './detect'
 import { importFile } from './resolve'
-import { FileImportError, type FileKind, type FoundRecipe } from './types'
+import { FileImportError, type ErrorKind, type FileKind, type FoundRecipe } from './types'
 import type { ParsedRecipe } from '../parse'
 
 export type JobStatus = 'waiting' | 'reading' | 'done' | 'error' | 'backup'
@@ -27,7 +27,7 @@ export interface Job {
   stage: string
   found: FoundRecipe[]
   notes: string[]
-  error?: { message: string; hint?: string; text?: string }
+  error?: { kind?: ErrorKind; message: string; hint?: string; text?: string }
   backup?: { recipes: number; cookbooks: number }
 }
 
@@ -233,7 +233,7 @@ async function withCover(f: FoundRecipe): Promise<ParsedRecipe> {
 }
 
 function describe(e: unknown): Job['error'] {
-  if (e instanceof FileImportError) return { message: e.message, hint: e.hint, text: e.text }
+  if (e instanceof FileImportError) return { kind: e.kind, message: e.message, hint: e.hint, text: e.text }
   return {
     message: 'Something went wrong while reading this file.',
     hint: 'Try again. If it keeps happening, save it as a PDF and import that.',

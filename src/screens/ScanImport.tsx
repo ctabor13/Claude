@@ -15,7 +15,7 @@ import {
   ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, CloudDownload, CloudOff, ImageOff, Images, KeyRound, LoaderCircle, PenLine,
   Plus, ScanLine, ScanText, Smartphone, Sparkles, Star, TextQuote, Trash2, TriangleAlert, X,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { Sheet } from '../components/Sheet'
 import { nav, useNav } from '../store/nav'
 import { useData } from '../store/data'
@@ -90,6 +90,15 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
 
   const busy = phase.s === 'reading' || phase.s === 'done'
   const room = MAX_IMAGE_PAGES - pages.length
+
+  // The content scrolls clear of the dock, however tall it gets (an error card is taller than the button).
+  const root = useRef<HTMLDivElement>(null)
+  const measureDock = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const ro = new ResizeObserver(() => root.current?.style.setProperty('--scn-dock-h', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   /* ------------------------------------------------------------------ pages */
 
@@ -206,8 +215,9 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
     }
   }
 
+  /** Closes this screen (when it is on top) and shows the draft. */
   const finish = (draft: ParsedRecipe) => {
-    nav.pop()
+    if (useNav.getState().stack.at(-1)?.route.name === 'scan') nav.pop()
     presentImportedRecipe(draft)
   }
 
@@ -229,6 +239,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
           },
         },
       )
+      if (ctrl.signal.aborted || !alive.current) return
       const ready = await withCover(draft)
       // Let the progress breathe, so a quick read doesn't flash.
       const wait = 650 - (Date.now() - started)
@@ -267,8 +278,15 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
 
   const editText = (text: string) => {
     buzz('light')
-    nav.pop()
+    if (useNav.getState().stack.at(-1)?.route.name === 'scan') nav.pop()
     useNav.getState().openImport(text)
+  }
+
+  // A key added (or removed) in Settings changes how the pages are read: an old error no longer applies.
+  const [seenMode, setSeenMode] = useState(mode)
+  if (seenMode !== mode) {
+    setSeenMode(mode)
+    if (phase.s === 'error') setPhase({ s: 'edit' })
   }
 
   /* ------------------------------------------------------------------ view */
@@ -278,7 +296,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
   const readLabel = n > 1 ? `Read ${n} pages` : 'Read the page'
 
   return (
-    <div className={`scn ${n ? 'has-pages' : ''}`}>
+    <div ref={root} className={`scn ${n ? 'has-pages' : ''}`}>
       <div className="scn-scroll scroll-y">
         <AnimatePresence mode="popLayout" initial={false}>
           {n === 0 ? (
@@ -301,7 +319,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
                   primary
                   icon={scanWaiting ? <LoaderCircle size={24} strokeWidth={2.3} className="scn-spin" /> : canScan ? <ScanLine size={24} strokeWidth={2.3} /> : <Camera size={24} strokeWidth={2.3} />}
                   title={canScan ? 'Scan pages' : 'Take a photo'}
-                  sub={scanWaiting ? waitingLabel(scanner) : canScan ? 'Finds the edges and flattens each page' : 'Use your camera, one page at a time'}
+                  sub={scanWaiting ? waitingLabel(scanner) : canScan ? 'Crops and flattens every page' : 'Use your camera, one page at a time'}
                   onClick={() => {
                     buzz('light')
                     void scan()
@@ -310,7 +328,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
                 <ActionTile
                   icon={<Images size={24} strokeWidth={2.3} />}
                   title="Choose from photos"
-                  sub="Pick one or more pages from your gallery"
+                  sub="Pick one or several pages at once"
                   onClick={() => {
                     buzz('light')
                     pickPhotos()
@@ -318,7 +336,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
                 />
               </div>
               <ScannerCard status={scanner} onRetry={() => void prepareScanner()} />
-              <ModeNote mode={mode} pages={pages} canScan={canScan} />
+              <ModeNote mode={mode} pages={pages} canScan={canScan} busy={busy} />
             </motion.section>
           ) : (
             <motion.section
@@ -335,7 +353,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
                   {n} of {MAX_IMAGE_PAGES}
                 </span>
               </div>
-              <p className="scn-help">In reading order. Hold a page and drag it to move it.</p>
+              <p className="scn-help">In reading order. Hold a page to move it.</p>
               <PageStrip
                 stripRef={strip}
                 pages={pages}
@@ -374,7 +392,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
               />
 
               <ScannerCard status={scanner} onRetry={() => void prepareScanner()} />
-              <ModeNote mode={mode} pages={pages} canScan={canScan} />
+              <ModeNote mode={mode} pages={pages} canScan={canScan} busy={busy} />
             </motion.section>
           )}
         </AnimatePresence>
@@ -392,6 +410,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
         {n > 0 && (
           <motion.div
             key="dock"
+            ref={measureDock}
             className="scn-dock"
             initial={{ y: 40, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -465,7 +484,7 @@ export default function ScanImport({ pages: initial }: { pages?: Blob[] }) {
           <MenuChoice
             icon={canScan ? <ScanLine size={20} strokeWidth={2.3} /> : <Camera size={20} strokeWidth={2.3} />}
             title={canScan ? 'Scan pages' : 'Take a photo'}
-            sub={canScan ? 'Finds the edges and flattens each page' : 'Use your camera'}
+            sub={canScan ? 'Crops and flattens every page' : 'Use your camera'}
             onClick={() => {
               setSheet(null)
               if (canScan) setTimeout(() => void scan(), 220)
@@ -750,7 +769,7 @@ function ScannerCard({ status, onRetry }: { status: ScannerStatus; onRetry: () =
 }
 
 /** How the pages will be read. */
-function ModeNote({ mode, pages, canScan }: { mode: ImageReadMode; pages: Page[]; canScan: boolean }) {
+function ModeNote({ mode, pages, canScan, busy }: { mode: ImageReadMode; pages: Page[]; canScan: boolean; busy: boolean }) {
   const gallery = mode === 'device' && pages.some((p) => !hasDeviceFile(p.blob))
   if (mode === 'none') {
     return (
@@ -761,6 +780,7 @@ function ModeNote({ mode, pages, canScan }: { mode: ImageReadMode; pages: Page[]
           <button
             type="button"
             className="scn-link"
+            disabled={busy}
             onClick={() => {
               buzz('light')
               nav.push({ name: 'settings' })

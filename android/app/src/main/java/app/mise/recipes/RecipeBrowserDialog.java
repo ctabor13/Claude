@@ -33,6 +33,7 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -104,6 +105,8 @@ final class RecipeBrowserDialog extends ComponentDialog {
     private final View loadLine;
     private WebView web;
 
+    /** the https address last tried for a blocked http page (so it is tried once) */
+    private String upgraded = null;
     private boolean scanning = false;
     private boolean closing = false;
     private boolean dismissed = false;
@@ -202,6 +205,7 @@ final class RecipeBrowserDialog extends ComponentDialog {
     }
 
     @Override
+    @SuppressWarnings("deprecation") // the bar colours only matter before Android 15, where they aren't deprecated
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Window w = getWindow();
@@ -224,9 +228,11 @@ final class RecipeBrowserDialog extends ComponentDialog {
             w.setAttributes(lp);
         }
         WindowCompat.setDecorFitsSystemWindows(w, false);
-        // No effect from Android 15 on (always edge to edge, bars transparent); older versions colour the bars.
-        w.setStatusBarColor(Color.TRANSPARENT);
-        w.setNavigationBarColor(BG);
+        if (Build.VERSION.SDK_INT < 35) {
+            // From Android 15 on the bars are always transparent (edge to edge); before, colour them to match.
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(BG);
+        }
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(w, w.getDecorView());
         bars.setAppearanceLightStatusBars(false);
         bars.setAppearanceLightNavigationBars(false);
@@ -525,6 +531,19 @@ final class RecipeBrowserDialog extends ComponentDialog {
             updateBack();
             // Pages that change their address without loading (single-page sites): look for a recipe again.
             view.evaluateJavascript("window.__iglooImport&&window.__iglooImport.check()", null);
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            // Plain-http pages are blocked (no cleartext traffic): try the same page over https once.
+            if (request == null || !request.isForMainFrame() || request.getUrl() == null) {
+                return;
+            }
+            String url = request.getUrl().toString();
+            if (url.startsWith("http://") && !url.equals(upgraded)) {
+                upgraded = "https://" + url.substring("http://".length());
+                view.loadUrl(upgraded);
+            }
         }
 
         @Override

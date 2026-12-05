@@ -1,3 +1,5 @@
+// Types for the untyped entry points the file importer loads.
+
 // The parts of mammoth's self-contained browser build that the Word importer uses.
 declare module 'mammoth/mammoth.browser.min.js' {
   interface MammothImage {
@@ -16,4 +18,9 @@ declare module 'mammoth/mammoth.browser.min.js' {
   }
   const mammoth: Mammoth
   export default mammoth
+}
+
+// pdf.js's worker as a module (tests run it in-process through globalThis.pdfjsWorker).
+declare module 'pdfjs-dist/legacy/build/pdf.worker.mjs' {
+  export const WorkerMessageHandler: unknown
 }

@@ -496,7 +496,7 @@
     var v = Math.max(0, Math.min(1, Number(value) || 0))
     fill.style.transform = 'scaleX(' + v.toFixed(4) + ')'
     text(pct, Math.round(v * 100) + '%')
-    if (label) text(stage, label + (v < 1 ? '…' : ''))
+    if (label) text(stage, label + (v < 1 && label !== 'Got it' ? '…' : ''))
   }
 
   function setItems(items) {

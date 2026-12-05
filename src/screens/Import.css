@@ -54,7 +54,7 @@
     inset 0 0 0 1px var(--glass-border),
     0 30px 70px -24px color-mix(in srgb, var(--violet-deep) 60%, transparent),
     var(--shadow-2);
-  transition: filter 400ms var(--ease-out), box-shadow 400ms var(--ease-out);
+  transition: filter 400ms var(--ease-out), box-shadow 400ms var(--ease-out), width 420ms var(--ease-out);
 }
 .imp-card.holo-ring::before {
   opacity: 0.55;
@@ -68,6 +68,7 @@
     var(--shadow-2);
 }
 .imp-card[data-state='error'] {
+  width: min(100%, 290px);
   filter: saturate(0.55);
 }
 .imp-card[data-state='error'].holo-ring::before {
@@ -786,6 +787,7 @@
   color: var(--accent-ink);
 }
 .imp-ing {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(64px, auto) 1fr;
   align-items: baseline;
@@ -793,10 +795,18 @@
   padding: 11px 8px;
   margin: 0 -8px;
   border-radius: 12px;
-  border-bottom: 1px solid var(--line);
 }
-.imp-ings ul > li:last-child {
-  border-bottom-color: transparent;
+.imp-ing::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+}
+.imp-ings ul > li:last-child::after {
+  display: none;
 }
 .imp-ing-amt {
   font-weight: 800;

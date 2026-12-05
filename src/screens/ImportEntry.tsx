@@ -2,12 +2,11 @@
 // helpers that start an import from a shared or pasted link, from a finished draft, or from shared text. The screens
 // themselves (screens/Import.tsx: the "Importing" scan and the "Add to your recipes" review) load on first use.
 import { ArrowLeft } from 'lucide-react'
-import { lazy, Suspense, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useState, type ComponentType, type CSSProperties } from 'react'
 import type { ParsedRecipe } from '../lib/parse'
 import { firstUrl, previewText } from '../lib/importRecipe'
 import { closeRecipeBrowser } from '../lib/browser'
 import { useNav, type Route } from '../store/nav'
-import './DiscoverEntry.css'
 
 export type ImportProps = Omit<Extract<Route, { name: 'import' }>, 'name'>
 
@@ -39,9 +38,12 @@ export function ImportRoute(props: ImportProps) {
   )
 }
 
+/** While the screens' code loads (a moment, the first time): a way back, at least. */
+const WAIT: CSSProperties = { position: 'absolute', inset: 0, padding: 'calc(var(--safe-top) + 10px) 10px 0' }
+
 function Waiting() {
   return (
-    <div className="dse-wait">
+    <div style={WAIT}>
       <button type="button" className="icon-btn" aria-label="Back" onClick={() => useNav.getState().pop()}>
         <ArrowLeft size={22} strokeWidth={2.4} />
       </button>
@@ -51,11 +53,11 @@ function Waiting() {
 
 function Unavailable() {
   return (
-    <div className="dse-wait">
+    <div style={WAIT}>
       <button type="button" className="icon-btn" aria-label="Back" onClick={() => useNav.getState().pop()}>
         <ArrowLeft size={22} strokeWidth={2.4} />
       </button>
-      <div className="empty dse-unavailable">
+      <div className="empty" style={{ marginTop: '12vh' }}>
         <h3>That didn’t load</h3>
         <p>Check your connection, then go back and try again.</p>
       </div>

@@ -2,7 +2,8 @@
 //  - Meal-Master (.mmf, .mm): "MMMMM----- Recipe via Meal-Master" ... "MMMMM", fixed ingredient columns
 //    (amount 7, unit 2, text), one or two ingredient columns, "-continued" lines, "---FILLING---" section lines.
 //  - MasterCook (.mxp): "* Exported from MasterCook *" blocks with an Amount / Measure / Ingredient table.
-import { parseIngredient, parseServings, toTags, type ParsedRecipe } from '../parse'
+import { parseIngredient, parseServings, type ParsedRecipe } from '../parse'
+import { toTags } from '../parse/meta'
 import { textToSteps } from '../importRecipe'
 
 /* ---------------------------------------------------------------- Meal-Master */
@@ -166,7 +167,7 @@ function paragraphsToSteps(lines: string[]): { text: string; group: string | nul
   }
   flush()
   const text = paras.filter((p) => p && (!/^(?:source|recipe by|from|posted by|formatted by|typed by)\s*:/i.test(p) || p.length > 120)).join('\n\n')
-  return textToSteps(text).map(({ text: t, group }) => ({ text: t, group }))
+  return textToSteps(text).map(({ text: t, group }) => ({ text: t, group: group ?? null }))
 }
 
 /* ----------------------------------------------------------------- MasterCook */

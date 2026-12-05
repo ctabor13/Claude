@@ -88,10 +88,13 @@ function lineString(line: Line): string {
 /** Lines joined with newlines; a bigger gap than usual (or a heading's larger type) leaves a blank line. */
 function linesToText(lines: Line[]): string {
   if (!lines.length) return ''
+  // The usual line-to-line distance, from gaps that look like plain line breaks (not paragraph or heading gaps).
   const gaps: number[] = []
   for (let i = 1; i < lines.length; i++) {
     const g = lines[i - 1].y - lines[i].y
-    if (g > 0) gaps.push(g)
+    const a = lines[i - 1].h
+    const b = lines[i].h
+    if (g > 0 && Math.abs(a - b) <= Math.max(a, b) * 0.2 && g <= Math.max(a, b) * 2.2) gaps.push(g)
   }
   const usual = median(gaps) || lines[0].h * 1.2
   const bodySize = median(lines.map((l) => l.h)) || 10
@@ -169,7 +172,7 @@ function columnBoundary(runs: Run[]): number | null {
 function median(ns: number[]): number {
   if (!ns.length) return 0
   const s = [...ns].sort((a, b) => a - b)
-  return s[Math.floor(s.length / 2)]
+  return s[Math.floor((s.length - 1) / 2)]
 }
 
 /* -------------------------------------------------------------- whole documents */

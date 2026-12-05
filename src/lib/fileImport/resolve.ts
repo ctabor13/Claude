@@ -44,7 +44,7 @@ const found = (recipe: ParsedRecipe, origin: string, via: FoundRecipe['via'], co
 export async function findRecipes(material: Material, opts: ResolveOptions): Promise<FoundRecipe[]> {
   const out: FoundRecipe[] = []
   const { origin } = opts
-  for (const r of material.recipes) if (usable(r.recipe) || r.recipe.steps.length) out.push(found(r.recipe, origin, 'structured', r.cover))
+  for (const r of material.recipes) if ((r.recipe.steps?.length ?? 0) > 0 || usable(r.recipe)) out.push(found(r.recipe, origin, 'structured', r.cover))
 
   let aiCalls = 0
   let aiError: string | null = null
@@ -148,13 +148,9 @@ function parse(text: string, t: TextMaterial): ParsedRecipe | null {
 function photoFailure(e: unknown): FileImportError {
   if (e instanceof FileImportError) return e
   if (e instanceof ImageReadError) {
-    const hint =
-      e.kind === 'nokey'
-        ? undefined
-        : e.kind === 'unreadable'
-          ? 'A sharper, straight-on photo of the page usually does it.'
-          : undefined
-    return new FileImportError('photos', e.message, hint, e.text)
+    if (e.kind === 'nokey') return new FileImportError('nokey', e.message)
+    // The photo importer's messages already say what to do next.
+    return new FileImportError('photos', e.message, undefined, e.text)
   }
   return new FileImportError('photos', 'The photo couldn’t be read.', 'Try a sharper photo, or a screenshot of the recipe.')
 }

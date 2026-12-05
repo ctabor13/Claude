@@ -6,7 +6,9 @@
 // - Errors keep the import sheet's fallbacks: paste the text instead, write it up from the caption, screenshot it and
 //   read it with AI, and (in the app) open the page in the recipe browser and scan it there.
 // - Review ("Add to your recipes"): everything that was read, cascading in, a cookbook picker, and Add / Edit details.
-import { AnimatePresence, motion, useMotionValue, useMotionValueEvent, useScroll, useTransform, type MotionValue } from 'motion/react'
+import {
+  AnimatePresence, motion, useIsPresent, useMotionValue, useMotionValueEvent, useScroll, useTransform, type MotionValue,
+} from 'motion/react'
 import {
   AlertCircle, ArrowLeft, BookmarkPlus, Camera, Check, ChefHat, CloudOff, Film, Globe, Info, PenLine, Plus, ScanLine,
   SearchX, TextQuote, Timer, Users, WandSparkles, X,
@@ -25,7 +27,7 @@ import { hostname, minutesLabel, noteSuffix, plural, totalMinutes } from '../lib
 import {
   ImportError, aiImportAvailable, draftToRecipe, pendingImageColors, sourceNameFor, type AiImportInput, type ImportErrorKind,
 } from '../lib/importRecipe'
-import { ImportProgress, ITEM_NAMES, ITEM_ORDER, type FoundItem, type ItemId } from '../lib/importProgress'
+import { ImportProgress, ITEM_NAMES, ITEM_ORDER, STAGE_LABELS, type FoundItem, type ItemId } from '../lib/importProgress'
 import { isVideoUrl, planForUrl, runAiImport, runLinkImport, settled } from '../lib/importRun'
 import { browserAvailable, openRecipeBrowser } from '../lib/browser'
 import { COLLECTION_COLORS } from '../components/CollectionIcon'
@@ -55,6 +57,8 @@ const ERROR_TITLES: Record<ErrorKind, string> = {
 
 export default function ImportScreen({ url, draft, text, favicon, from }: ImportProps) {
   const photoId = useId()
+  // From the recipe browser this is a 'morph' screen: StackScreen fades only the backdrop, so the content fades itself.
+  const present = useIsPresent()
   const [phase, setPhase] = useState<Phase>(() => (draft ? { s: 'review', draft } : { s: 'work' }))
   const [model, setModel] = useState<ImportProgress | null>(null)
   const [found, setFound] = useState<ParsedRecipe | null>(null)
@@ -220,7 +224,7 @@ export default function ImportScreen({ url, draft, text, favicon, from }: Import
   }
 
   return (
-    <div className="imp">
+    <motion.div className="imp" initial={false} animate={{ opacity: present || from !== 'browser' ? 1 : 0 }} transition={{ duration: 0.22 }}>
       <AnimatePresence initial={false}>
         {phase.s === 'review' ? (
           <Review key="review" draft={phase.draft} favicon={favicon} photoId={photoId} from={from} fromScan={!draft} onClose={close} />
@@ -252,7 +256,7 @@ export default function ImportScreen({ url, draft, text, favicon, from }: Import
           if (files.length) void startAi({ image: files[0], images: files, sourceUrl: url ?? null })
         }}
       />
-    </div>
+    </motion.div>
   )
 }
 
@@ -338,8 +342,14 @@ function Importing({
               <div className="imp-progress-row">
                 <span className="imp-stage">
                   <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span key={p.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={spring.settle}>
-                      {p.done ? 'Got it' : `${p.label}…`}
+                    <motion.span
+                      key={p.done ? STAGE_LABELS.done : p.label}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10, transition: { duration: 0.1 } }}
+                      transition={spring.settle}
+                    >
+                      {p.done || p.label === STAGE_LABELS.done ? STAGE_LABELS.done : `${p.label}…`}
                     </motion.span>
                   </AnimatePresence>
                 </span>
@@ -494,7 +504,13 @@ function SiteCard({
 /** The site's icon (the one the page named, else /favicon.ico), or its first letter when there is none. */
 function SiteIcon({ url, favicon, size }: { url: string; favicon?: string; size: number }) {
   const host = hostname(url)
-  const fallback = host ? `https://${host}/favicon.ico` : null
+  const fallback = useMemo(() => {
+    try {
+      return `${new URL(url).origin}/favicon.ico`
+    } catch {
+      return null
+    }
+  }, [url])
   const [src, setSrc] = useState<string | null>(() => favicon || fallback)
   const [ok, setOk] = useState(false)
   const letter = (host ?? '?').replace(/^(www|m)\./, '').charAt(0).toUpperCase()
@@ -663,7 +679,7 @@ function Review({
           ) : null}
           {missing.length ? (
             <Notice tone="warn" i={nextI()}>
-              We couldn’t find {listJoin(missing)} on the page. You can add {missing.length > 1 ? 'them' : 'it'} in Edit details, or add the recipe as it is.
+              We couldn’t find {listJoin(missing)} on the page. You can add {missing.length === 1 && missing[0] === 'a title' ? 'it' : 'them'} in Edit details, or add the recipe as it is.
             </Notice>
           ) : null}
           {already ? (
