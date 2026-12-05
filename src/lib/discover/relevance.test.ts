@@ -158,7 +158,7 @@ describe('"CrockPot salsa chicken" (the owner\'s phone)', () => {
     const top = v['Crockpot Mexican Chicken']
     const soup = v['Jalapeño Lime Chicken Soup']
     expect(top.keep && soup.keep).toBe(true)
-    expect(top.score).toBeGreaterThan(0.7)
+    expect(top.score).toBeGreaterThan(0.5)
     expect(top.score).toBeGreaterThan(soup.score)
     expect(titles(mergeResults([poy], OWNER))).toEqual(['Crockpot Mexican Chicken', 'Jalapeño Lime Chicken Soup'])
   })
@@ -166,6 +166,14 @@ describe('"CrockPot salsa chicken" (the owner\'s phone)', () => {
   it('ranks on titles alone too (no excerpts)', () => {
     const bare = poy.map((r) => ({ ...r, excerpt: undefined }))
     expect(titles(mergeResults([bare], OWNER))).toEqual(['Crockpot Mexican Chicken', 'Jalapeño Lime Chicken Soup'])
+  })
+
+  it('ranks titles with the dish word (salsa) above those sharing only the protein or method', () => {
+    const score = (title: string) => judge({ title }, OWNER).score
+    expect(score('Salsa Verde Chicken')).toBeGreaterThan(score('Crockpot Mexican Chicken'))
+    expect(score('Crockpot Mexican Chicken')).toBeGreaterThan(score('Chicken Fajitas'))
+    expect(score('Salsa Verde Chicken')).toBeGreaterThan(score('Slow Cooker Chicken Peanut Noodles'))
+    expect(judge({ title: 'Chicken Fajitas' }, OWNER).keep).toBe(true)
   })
 
   it('scores a title with every concept highest, whichever spelling it uses', () => {

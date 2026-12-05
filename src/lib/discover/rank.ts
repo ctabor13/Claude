@@ -16,6 +16,8 @@ const EXCERPT = 0.35
 export const MIN_SCORE = 0.34
 /** A search names a protein the result never mentions (title or excerpt): it is probably a side or a sauce. */
 const MISSING_PROTEIN = 0.6
+/** A title without any of the search's dish words (it only shares the protein or the cooking method). */
+const DISH_MISSING = 0.72
 
 export type Verdict =
   | { keep: true; score: number }
@@ -75,6 +77,10 @@ export function judge(r: Pick<DiscoverResult, 'title' | 'excerpt'>, query: strin
   const extra = Math.max(0, title.length - info.concepts.reduce((n, c) => n + c.forms[0].length, 0))
   score -= Math.min(0.06, extra * 0.01)
   if (score < MIN_SCORE) return { keep: false, score: 0, why: 'offtopic' }
+  // The dish words ("salsa" in "crockpot salsa chicken") say what the recipe IS; a title with none of them ("Chicken
+  // Fajitas", "Slow Cooker Chicken Peanut Noodles") shares only the method or protein: still shown, below those that do.
+  const dishWords = info.concepts.filter((c) => c.role === 'word')
+  if (dishWords.length && !dishWords.some((c) => mentions(title, c))) score *= DISH_MISSING
   return { keep: true, score: Math.min(1, score) }
 }
 
@@ -88,8 +94,9 @@ export function relevant(results: DiscoverResult[], query: string | QueryInfo): 
     .map((x) => x.r)
 }
 
-/** Scores close enough to count as equally good: results within a band are taken in turns from each site. */
-export const BANDS = [0.85, 0.6, MIN_SCORE]
+/** Scores close enough to count as equally good: results within a band are taken in turns from each site. Narrow
+ *  bands, so a much better match is never shuffled behind a weaker one just to vary the sites. */
+export const BANDS = [0.9, 0.78, 0.66, 0.54, 0.44, MIN_SCORE]
 
 export function bandOf(score: number): number {
   const i = BANDS.findIndex((b) => score >= b)
