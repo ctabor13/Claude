@@ -336,3 +336,15 @@
   color: var(--danger);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 36%, transparent);
 }
+
+/* Wide (a kitchen display, a laptop): the conversation and its composer keep a comfortable width. */
+@media (min-width: 900px) {
+  .chat-scroll {
+    padding-left: max(0px, calc((100% - 820px) / 2));
+    padding-right: max(0px, calc((100% - 820px) / 2));
+  }
+  .chat-foot {
+    padding-left: max(12px, calc((100% - 820px) / 2 + 12px));
+    padding-right: max(12px, calc((100% - 820px) / 2 + 12px));
+  }
+}

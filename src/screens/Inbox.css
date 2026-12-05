@@ -372,3 +372,11 @@
 .inb-save[disabled] {
   opacity: 0.8;
 }
+
+/* Wide (a kitchen display, a laptop): the inbox reads in a centered column. */
+@media (min-width: 900px) {
+  .inb-scroll {
+    padding-left: max(0px, calc((100% - 800px) / 2));
+    padding-right: max(0px, calc((100% - 800px) / 2));
+  }
+}

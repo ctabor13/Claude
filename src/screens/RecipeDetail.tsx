@@ -21,6 +21,7 @@ import { buzz } from '../lib/haptics'
 import { share } from '../lib/platform'
 import { appWidth, fade, originEl, spring as springs } from '../lib/motion'
 import { useAuth } from '../lib/cloud'
+import { useWide } from '../lib/useWide'
 import { SendSheet } from '../components/social/SendSheet'
 import { RecipeComments } from '../components/social/Comments'
 import './RecipeDetail.css'
@@ -56,6 +57,8 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   const accounts = useAuth((s) => s.status !== 'disabled')
 
   const factor = r.servings ? servings / r.servings : 1
+  // A wide screen (a kitchen display) lays the same pieces out side by side: see the end of this component.
+  const wide = useWide()
   const scroller = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
   // Scroll-linked chrome reads the hero height from a ref and writes classes straight to the DOM:
@@ -71,7 +74,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [wide])
   const barBg = useTransform(scrollY, (v) => Math.max(0, Math.min(1, (v - (heroH.current - 150)) / 70)))
   const heroY = useTransform(scrollY, (v) => Math.max(0, Math.min(v, heroH.current)) * 0.35)
   const bar = useRef<HTMLDivElement>(null)
@@ -128,256 +131,264 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   }
 
 
-  return (
+  const heroImg = (
+    <motion.div
+      layoutId={layoutId}
+      // The photo flies at full opacity and its card hides at once: no crossfade, no double image.
+      layoutCrossfade={false}
+      className="d-hero-img"
+      style={{ borderRadius: wide ? 26 : 0 }}
+      initial={false}
+      exit={exit?.orphan ? { opacity: 0, scale: 0.94, transition: { duration: 0.2 } } : undefined}
+      transition={springs.morph}
+      onLayoutAnimationStart={() => promote(hero.current, true)}
+      onLayoutAnimationComplete={() => promote(hero.current, false)}
+    >
+      <RecipeImage image={r.image} color={r.imageColor} eager alt={r.title} />
+    </motion.div>
+  )
+
+  const headPart = (
     <>
-      <div className="d-scroll scroll-y" ref={scroller}>
-        <motion.div className="d-hero" style={{ y: heroY }} ref={hero}>
-          <motion.div
-            layoutId={layoutId}
-            // The photo flies at full opacity and its card hides at once: no crossfade, no double image.
-            layoutCrossfade={false}
-            className="d-hero-img"
-            style={{ borderRadius: 0 }}
-            initial={false}
-            exit={exit?.orphan ? { opacity: 0, scale: 0.94, transition: { duration: 0.2 } } : undefined}
-            transition={springs.morph}
-            onLayoutAnimationStart={() => promote(hero.current, true)}
-            onLayoutAnimationComplete={() => promote(hero.current, false)}
-          >
-            <RecipeImage image={r.image} color={r.imageColor} eager alt={r.title} />
-          </motion.div>
-        </motion.div>
-
-        <motion.article
-          className="d-body"
-          initial={morph ? { y: rideIn, opacity: 0 } : false}
-          animate={{ y: 0, opacity: 1 }}
-          exit={
-            exit
-              ? { y: exit.ride, opacity: 0, transition: { y: springs.morph, opacity: { duration: 0.16, ease: [0.4, 0, 1, 1] } } }
-              : undefined
-          }
-          transition={{ y: springs.morph, opacity: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }}
-          onAnimationStart={() => willChange(scroller.current?.querySelector('.d-body'), true)}
-          onAnimationComplete={() => willChange(scroller.current?.querySelector('.d-body'), false)}
-        >
-          <header className="d-head">
-            {(r.sourceName || r.sourceUrl) && (
-              <p className="kicker d-source">
-                {r.sourceName || hostname(r.sourceUrl)}
-                {r.cuisine ? <span className="faint"> · {r.cuisine}</span> : null}
-              </p>
+        <header className="d-head">
+          {(r.sourceName || r.sourceUrl) && (
+            <p className="kicker d-source">
+              {r.sourceName || hostname(r.sourceUrl)}
+              {r.cuisine ? <span className="faint"> · {r.cuisine}</span> : null}
+            </p>
+          )}
+          <h1 className="display d-title">{r.title}</h1>
+          <div className="d-rating">
+            <Stars value={r.rating} onChange={(v) => setRating(r.id, v)} size={20} />
+            {r.timesCooked > 0 && (
+              <span className="faint d-cooked">
+                <ChefHat size={14} /> Cooked {r.timesCooked}×
+              </span>
             )}
-            <h1 className="display d-title">{r.title}</h1>
-            <div className="d-rating">
-              <Stars value={r.rating} onChange={(v) => setRating(r.id, v)} size={20} />
-              {r.timesCooked > 0 && (
-                <span className="faint d-cooked">
-                  <ChefHat size={14} /> Cooked {r.timesCooked}×
-                </span>
-              )}
-            </div>
-            {r.description && <p className="d-desc muted">{r.description}</p>}
-          </header>
+          </div>
+          {r.description && <p className="d-desc muted">{r.description}</p>}
+        </header>
+    </>
+  )
 
-          {(total || r.prepMinutes || r.cookMinutes || r.nutrition?.calories) ? (
-            <div className="d-stats">
-              {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
-              {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
-              {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
-              {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories)} kcal`} /> : null}
-            </div>
-          ) : null}
+  const statsPart = (
+    <>
+        {(total || r.prepMinutes || r.cookMinutes || r.nutrition?.calories) ? (
+          <div className="d-stats">
+            {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
+            {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
+            {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
+            {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories)} kcal`} /> : null}
+          </div>
+        ) : null}
+    </>
+  )
 
-          <div className="d-actions">
-            <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
-            <Action icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
-            <Action
-              icon={<BookMarked size={21} />}
-              label={cookbookNames.length ? 'Saved' : 'Save'}
-              active={cookbookNames.length > 0}
-              onClick={() => setSheet('cookbooks')}
-            />
-            <Action icon={<Share2 size={21} />} label="Share" onClick={() => (accounts ? setSheet('share') : void doShare())} />
+  const actionsPart = (
+    <>
+        <div className="d-actions">
+          <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
+          <Action icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
+          <Action
+            icon={<BookMarked size={21} />}
+            label={cookbookNames.length ? 'Saved' : 'Save'}
+            active={cookbookNames.length > 0}
+            onClick={() => setSheet('cookbooks')}
+          />
+          <Action icon={<Share2 size={21} />} label="Share" onClick={() => (accounts ? setSheet('share') : void doShare())} />
+        </div>
+    </>
+  )
+
+  const tagsPart = (
+    <>
+        {r.tags.length > 0 && (
+          <div className="d-tags">
+            {r.tags.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className="d-tag"
+                aria-label={`Show recipes tagged ${t}`}
+                onClick={() => {
+                  buzz('light')
+                  useNav.getState().showTag(t)
+                }}
+              >
+                #{t}
+              </button>
+            ))}
+          </div>
+        )}
+    </>
+  )
+
+  const ingredientsPart = (
+    <>
+        {/* Ingredients */}
+        <section className="d-section">
+          <div className="d-section-head">
+            <h2 className="display">Ingredients</h2>
+            <UnitToggle value={system} onChange={setSystem} />
           </div>
 
-          {r.tags.length > 0 && (
-            <div className="d-tags">
-              {r.tags.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className="d-tag"
-                  aria-label={`Show recipes tagged ${t}`}
-                  onClick={() => {
-                    buzz('light')
-                    useNav.getState().showTag(t)
-                  }}
-                >
-                  #{t}
-                </button>
-              ))}
+          <div className="d-servings">
+            <span className="d-servings-label">
+              <Users size={18} /> {r.servingsLabel && r.servingsLabel !== 'servings' ? capital(r.servingsLabel) : 'Servings'}
+            </span>
+            <div className="stepper">
+              <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="Fewer" onClick={() => { buzz('selection'); setServings((s) => Math.max(1, s - 1)) }}>
+                <Minus size={18} strokeWidth={2.6} />
+              </motion.button>
+              <div className="stepper-val">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span key={servings} initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -14, opacity: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 34 }}>
+                    {servings}
+                  </motion.span>
+                </AnimatePresence>
+              </div>
+              <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="More" onClick={() => { buzz('selection'); setServings((s) => s + 1) }}>
+                <Plus size={18} strokeWidth={2.6} />
+              </motion.button>
             </div>
-          )}
+          </div>
 
-          {/* Ingredients */}
+          {groups.map(([g, items]) => (
+            <div key={g ?? '_'} className="d-group">
+              {g && <h3 className="d-group-title">{g}</h3>}
+              <ul className="ing-list">
+                {items.map((ing) => (
+                  <IngredientRow key={ing.id} ing={ing} factor={factor} system={system} checked={checked.has(ing.id)} onToggle={() => toggleIng(ing.id)} />
+                ))}
+              </ul>
+            </div>
+          ))}
+          {r.ingredients.length === 0 && <p className="faint d-none">No ingredients yet.</p>}
+        </section>
+    </>
+  )
+
+  const methodPart = (
+    <>
+        {/* Steps */}
+        <section className="d-section">
+          <div className="d-section-head">
+            <h2 className="display">Method</h2>
+            {r.steps.length > 0 && <span className="faint d-count">{plural(r.steps.length, 'step')}</span>}
+          </div>
+          {stepGroups.map(([g, steps]) => (
+            <div key={g ?? '_'} className="d-group">
+              {g && <h3 className="d-group-title">{g}</h3>}
+              <ol className="step-list">
+                {steps.map((s) => (
+                  <li key={s.id} className="step">
+                    <span className="step-n display">{r.steps.indexOf(s) + 1}</span>
+                    <p className="step-text">
+                      <StepText text={s.text} recipeId={r.id} />
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+          {r.steps.length === 0 && <p className="faint d-none">No steps yet.</p>}
+        </section>
+    </>
+  )
+
+  const notesPart = (
+    <>
+        {/* Notes: never sent with a shared recipe, and synced only to my own account */}
+        <section className="d-section">
+          <div className="d-section-head">
+            <h2 className="display">Private notes</h2>
+            <span className="d-private">
+              <Lock size={13} strokeWidth={2.6} /> Only you
+            </span>
+          </div>
+          <NotesField id={r.id} notes={r.notes ?? ''} />
+        </section>
+    </>
+  )
+
+  const commentsPart = (
+    <>
+        {/* Comments: for recipes I've shared, or saved from someone (people it was shared with see them) */}
+        <RecipeComments recipe={r} />
+    </>
+  )
+
+  const nutritionPart = (
+    <>
+        {r.nutrition && (
           <section className="d-section">
             <div className="d-section-head">
-              <h2 className="display">Ingredients</h2>
-              <UnitToggle value={system} onChange={setSystem} />
+              <h2 className="display">Nutrition</h2>
+              <span className="faint d-count">per serving</span>
             </div>
-
-            <div className="d-servings">
-              <span className="d-servings-label">
-                <Users size={18} /> {r.servingsLabel && r.servingsLabel !== 'servings' ? capital(r.servingsLabel) : 'Servings'}
-              </span>
-              <div className="stepper">
-                <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="Fewer" onClick={() => { buzz('selection'); setServings((s) => Math.max(1, s - 1)) }}>
-                  <Minus size={18} strokeWidth={2.6} />
-                </motion.button>
-                <div className="stepper-val">
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span key={servings} initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -14, opacity: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 34 }}>
-                      {servings}
-                    </motion.span>
-                  </AnimatePresence>
-                </div>
-                <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="More" onClick={() => { buzz('selection'); setServings((s) => s + 1) }}>
-                  <Plus size={18} strokeWidth={2.6} />
-                </motion.button>
-              </div>
+            <div className="nutri">
+              {(
+                [
+                  ['Calories', r.nutrition.calories, ''],
+                  ['Protein', r.nutrition.protein, 'g'],
+                  ['Carbs', r.nutrition.carbs, 'g'],
+                  ['Fat', r.nutrition.fat, 'g'],
+                  ['Fiber', r.nutrition.fiber, 'g'],
+                  ['Sugar', r.nutrition.sugar, 'g'],
+                ] as const
+              )
+                .filter(([, v]) => v != null)
+                .map(([k, v, u]) => (
+                  <div key={k} className="nutri-cell">
+                    <b>{Math.round(v as number)}<small>{u}</small></b>
+                    <span>{k}</span>
+                  </div>
+                ))}
             </div>
-
-            {groups.map(([g, items]) => (
-              <div key={g ?? '_'} className="d-group">
-                {g && <h3 className="d-group-title">{g}</h3>}
-                <ul className="ing-list">
-                  {items.map((ing) => (
-                    <IngredientRow key={ing.id} ing={ing} factor={factor} system={system} checked={checked.has(ing.id)} onToggle={() => toggleIng(ing.id)} />
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {r.ingredients.length === 0 && <p className="faint d-none">No ingredients yet.</p>}
           </section>
+        )}
+    </>
+  )
 
-          {/* Steps */}
-          <section className="d-section">
-            <div className="d-section-head">
-              <h2 className="display">Method</h2>
-              {r.steps.length > 0 && <span className="faint d-count">{plural(r.steps.length, 'step')}</span>}
-            </div>
-            {stepGroups.map(([g, steps]) => (
-              <div key={g ?? '_'} className="d-group">
-                {g && <h3 className="d-group-title">{g}</h3>}
-                <ol className="step-list">
-                  {steps.map((s) => (
-                    <li key={s.id} className="step">
-                      <span className="step-n display">{r.steps.indexOf(s) + 1}</span>
-                      <p className="step-text">
-                        <StepText text={s.text} recipeId={r.id} />
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ))}
-            {r.steps.length === 0 && <p className="faint d-none">No steps yet.</p>}
-          </section>
+  const sourcePart = (
+    <>
+        {r.sourceUrl && (
+          <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">
+            <ExternalLink size={16} /> View original on {hostname(r.sourceUrl)}
+          </a>
+        )}
+    </>
+  )
 
-          {/* Notes: never sent with a shared recipe, and synced only to my own account */}
-          <section className="d-section">
-            <div className="d-section-head">
-              <h2 className="display">Private notes</h2>
-              <span className="d-private">
-                <Lock size={13} strokeWidth={2.6} /> Only you
-              </span>
-            </div>
-            <NotesField id={r.id} notes={r.notes ?? ''} />
-          </section>
+  const startCooking = () => {
+    buzz('medium')
+    useNav.getState().push({ name: 'cook', id: r.id, servings, system })
+  }
 
-          {/* Comments: for recipes I've shared, or saved from someone (people it was shared with see them) */}
-          <RecipeComments recipe={r} />
+  // Back, favourite, more. On a wide screen it floats over the photo panel and the page, with no title band.
+  const topBar = (
+    <motion.div
+      ref={bar}
+      className={wide ? 'd-bar dw-bar' : 'd-bar'}
+      initial={morph ? { opacity: 0 } : false}
+      animate={{ opacity: 1 }}
+      exit={morph ? { opacity: 0, transition: fade.out } : undefined}
+      transition={{ duration: 0.2, delay: 0.12 }}
+    >
+      <motion.div className="d-bar-bg" style={{ opacity: barBg }} />
+      <button type="button" className="icon-btn glass" aria-label="Back" onClick={() => nav.pop()}>
+        <ArrowLeft size={22} strokeWidth={2.4} />
+      </button>
+      <motion.h2 className="d-bar-title" style={{ opacity: barBg }}>{r.title}</motion.h2>
+      <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} className="icon-btn glass" />
+      <button type="button" className="icon-btn glass" aria-label="More" onClick={() => setSheet('more')}>
+        <MoreHorizontal size={22} strokeWidth={2.4} />
+      </button>
+    </motion.div>
+  )
 
-          {r.nutrition && (
-            <section className="d-section">
-              <div className="d-section-head">
-                <h2 className="display">Nutrition</h2>
-                <span className="faint d-count">per serving</span>
-              </div>
-              <div className="nutri">
-                {(
-                  [
-                    ['Calories', r.nutrition.calories, ''],
-                    ['Protein', r.nutrition.protein, 'g'],
-                    ['Carbs', r.nutrition.carbs, 'g'],
-                    ['Fat', r.nutrition.fat, 'g'],
-                    ['Fiber', r.nutrition.fiber, 'g'],
-                    ['Sugar', r.nutrition.sugar, 'g'],
-                  ] as const
-                )
-                  .filter(([, v]) => v != null)
-                  .map(([k, v, u]) => (
-                    <div key={k} className="nutri-cell">
-                      <b>{Math.round(v as number)}<small>{u}</small></b>
-                      <span>{k}</span>
-                    </div>
-                  ))}
-              </div>
-            </section>
-          )}
-
-          {r.sourceUrl && (
-            <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">
-              <ExternalLink size={16} /> View original on {hostname(r.sourceUrl)}
-            </a>
-          )}
-          <div style={{ height: 120 }} />
-        </motion.article>
-      </div>
-
-      {/* Top bar */}
-      <motion.div
-        ref={bar}
-        className="d-bar"
-        initial={morph ? { opacity: 0 } : false}
-        animate={{ opacity: 1 }}
-        exit={morph ? { opacity: 0, transition: fade.out } : undefined}
-        transition={{ duration: 0.2, delay: 0.12 }}
-      >
-        <motion.div className="d-bar-bg" style={{ opacity: barBg }} />
-        <button type="button" className="icon-btn glass" aria-label="Back" onClick={() => nav.pop()}>
-          <ArrowLeft size={22} strokeWidth={2.4} />
-        </button>
-        <motion.h2 className="d-bar-title" style={{ opacity: barBg }}>{r.title}</motion.h2>
-        <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} className="icon-btn glass" />
-        <button type="button" className="icon-btn glass" aria-label="More" onClick={() => setSheet('more')}>
-          <MoreHorizontal size={22} strokeWidth={2.4} />
-        </button>
-      </motion.div>
-
-      {/* Start cooking */}
-      <motion.div
-        className="d-cta"
-        initial={morph ? { y: 120 } : false}
-        animate={{ y: 0 }}
-        exit={morph ? { y: 140, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } } : undefined}
-        transition={{ ...spring, delay: 0.1 }}
-      >
-        <motion.button
-          type="button"
-          className="btn btn-primary btn-block d-cta-btn"
-          whileTap={{ scale: 0.96 }}
-          disabled={r.steps.length === 0}
-          onClick={() => {
-            buzz('medium')
-            useNav.getState().push({ name: 'cook', id: r.id, servings, system })
-          }}
-        >
-          <Play size={18} fill="currentColor" /> Start cooking
-        </motion.button>
-      </motion.div>
-
+  const sheets = (
+    <>
       <OnDemand open={sheet === 'plan'}>
         <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
       </OnDemand>
@@ -454,6 +465,130 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
         </div>
       </Sheet>
       </OnDemand>
+    </>
+  )
+
+  if (wide)
+    return (
+      <>
+        <div className="dw">
+          <aside className="dw-side">
+            <div className="dw-side-scroll scroll-y">
+              <div className="dw-photo" ref={hero}>
+                {heroImg}
+              </div>
+              <motion.div
+                className="dw-info"
+                initial={morph ? { opacity: 0, y: 24 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                exit={morph ? { opacity: 0, transition: fade.out } : undefined}
+                transition={{ ...spring, delay: 0.06 }}
+              >
+                {headPart}
+                {statsPart}
+                {actionsPart}
+                {tagsPart}
+              </motion.div>
+            </div>
+            <motion.div
+              className="dw-cta"
+              initial={morph ? { opacity: 0, y: 40 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              exit={morph ? { opacity: 0, transition: fade.out } : undefined}
+              transition={{ ...spring, delay: 0.12 }}
+            >
+              <motion.button
+                type="button"
+                className="btn btn-primary btn-block dw-cta-btn"
+                whileTap={{ scale: 0.97 }}
+                disabled={r.steps.length === 0}
+                onClick={startCooking}
+              >
+                <Play size={22} fill="currentColor" /> Start cooking
+              </motion.button>
+            </motion.div>
+          </aside>
+          <motion.main
+            className="dw-main scroll-y"
+            ref={scroller}
+            initial={morph ? { opacity: 0, x: 48 } : false}
+            animate={{ opacity: 1, x: 0 }}
+            exit={morph ? { opacity: 0, x: 32, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } } : undefined}
+            transition={{ x: springs.morph, opacity: { duration: 0.24, ease: [0.22, 1, 0.36, 1] } }}
+          >
+            <div className="dw-cols">
+              <div className="dw-col dw-col-ing">{ingredientsPart}</div>
+              <div className="dw-col dw-col-steps">{methodPart}</div>
+            </div>
+            <div className="dw-more">
+              {notesPart}
+              {commentsPart}
+              {nutritionPart}
+              {sourcePart}
+            </div>
+          </motion.main>
+        </div>
+        {topBar}
+        {sheets}
+      </>
+    )
+
+  return (
+    <>
+      <div className="d-scroll scroll-y" ref={scroller}>
+        <motion.div className="d-hero" style={{ y: heroY }} ref={hero}>
+          {heroImg}
+        </motion.div>
+
+        <motion.article
+          className="d-body"
+          initial={morph ? { y: rideIn, opacity: 0 } : false}
+          animate={{ y: 0, opacity: 1 }}
+          exit={
+            exit
+              ? { y: exit.ride, opacity: 0, transition: { y: springs.morph, opacity: { duration: 0.16, ease: [0.4, 0, 1, 1] } } }
+              : undefined
+          }
+          transition={{ y: springs.morph, opacity: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }}
+          onAnimationStart={() => willChange(scroller.current?.querySelector('.d-body'), true)}
+          onAnimationComplete={() => willChange(scroller.current?.querySelector('.d-body'), false)}
+        >
+          {headPart}
+          {statsPart}
+          {actionsPart}
+          {tagsPart}
+          {ingredientsPart}
+          {methodPart}
+          {notesPart}
+          {commentsPart}
+          {nutritionPart}
+          {sourcePart}
+          <div style={{ height: 120 }} />
+        </motion.article>
+      </div>
+
+      {topBar}
+
+      {/* Start cooking */}
+      <motion.div
+        className="d-cta"
+        initial={morph ? { y: 120 } : false}
+        animate={{ y: 0 }}
+        exit={morph ? { y: 140, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } } : undefined}
+        transition={{ ...spring, delay: 0.1 }}
+      >
+        <motion.button
+          type="button"
+          className="btn btn-primary btn-block d-cta-btn"
+          whileTap={{ scale: 0.96 }}
+          disabled={r.steps.length === 0}
+          onClick={startCooking}
+        >
+          <Play size={18} fill="currentColor" /> Start cooking
+        </motion.button>
+      </motion.div>
+
+      {sheets}
     </>
   )
 }

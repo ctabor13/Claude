@@ -557,3 +557,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Wide (a kitchen display, a laptop): settings read in a centered column. */
+@media (min-width: 900px) {
+  .set-scroll {
+    padding-left: max(var(--pad), calc((100% - 760px) / 2));
+    padding-right: max(var(--pad), calc((100% - 760px) / 2));
+  }
+}

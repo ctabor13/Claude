@@ -1348,3 +1348,64 @@ button.arc-row-more:active {
     filter: none;
   }
 }
+
+/* Wide (a kitchen display, a laptop): the shelf spreads out, the index reads in two columns. */
+@media (min-width: 900px) {
+  .arc-find {
+    max-width: 620px;
+  }
+  .arc-index {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+  }
+  /* separators between rows of the same column only */
+  .arc-row + .arc-row::before {
+    display: none;
+  }
+  .arc-row:nth-child(n + 3)::before {
+    content: '';
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 62px;
+    right: 14px;
+    height: 1px;
+    background: var(--line);
+  }
+}
+@media (min-width: 1400px) {
+  .arc-index {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .arc-row:nth-child(n + 3)::before {
+    display: none;
+  }
+  .arc-row:nth-child(n + 4)::before {
+    content: '';
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 62px;
+    right: 14px;
+    height: 1px;
+    background: var(--line);
+  }
+}
+
+/* A cookbook, opened on a wide screen: its recipes fill the width. */
+@media (min-width: 900px) {
+  .cbs-grid {
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+    gap: 24px 16px;
+  }
+  .cbs-artifact {
+    width: 124px;
+    height: 176px;
+  }
+}
+@media (min-width: 1400px) {
+  .cbs-grid {
+    grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+    gap: 28px 20px;
+  }
+}

@@ -19,6 +19,7 @@ import { formatIngredient, ingredientsInStep } from '../lib/parse'
 import { keepAwake, setStatusBar } from '../lib/platform'
 import { buzz } from '../lib/haptics'
 import { noteSuffix } from '../lib/format'
+import { useWide } from '../lib/useWide'
 import './CookMode.css'
 
 /** Status-bar colour while cook mode is open (matches the violet-black ground). */
@@ -77,6 +78,18 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
   const [drawer, setDrawer] = useState(false)
   const [flash, setFlash] = useState<{ side: 'prev' | 'next'; key: number } | null>(null)
   const final = index === n
+  // A wide screen (a kitchen display) keeps the ingredients on screen beside the steps, lighting up the ones the
+  // current step uses, instead of in a drawer.
+  const wide = useWide()
+  const usedNow = useMemo(() => {
+    const step = r.steps[index]
+    if (!wide || !step) return new Set<string>()
+    try {
+      return new Set(ingredientsInStep(step.text, r.ingredients).map((k: number) => r.ingredients[k]?.id).filter(Boolean) as string[])
+    } catch {
+      return new Set<string>()
+    }
+  }, [wide, index, r.steps, r.ingredients])
 
   // Remember progress for this session; a finished cook starts fresh next time.
   useEffect(() => {
@@ -213,7 +226,29 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
   }
 
   return (
-    <div className="cook cook-theme">
+    <div className={wide ? 'cook cook-theme cook-wide' : 'cook cook-theme'}>
+      {wide && (
+        <aside className="cook-panel" aria-label="Ingredients">
+          <div className="cook-panel-head">
+            <h2 className="display">Ingredients</h2>
+            {checked.size > 0 && (
+              <button
+                type="button"
+                className="btn btn-ghost cook-sheet-reset"
+                onClick={() => {
+                  buzz('selection')
+                  setChecked(new Set())
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <div className="cook-panel-scroll scroll-y">
+            <IngredientChecklist r={r} serv={serv} factor={factor} system={units} checked={checked} onToggle={toggleIng} highlight={usedNow} />
+          </div>
+        </aside>
+      )}
       <header className="cook-top">
         <div className="cook-top-row">
           <motion.button
@@ -745,19 +780,6 @@ function IngredientsSheet({
   onToggle: (id: string) => void
   onReset: () => void
 }) {
-  const groups = useMemo(() => {
-    const out: [string | null, Ingredient[]][] = []
-    for (const ing of r.ingredients) {
-      const g = ing.group ?? null
-      const lastGroup = out[out.length - 1]
-      if (lastGroup && lastGroup[0] === g) lastGroup[1].push(ing)
-      else out.push([g, [ing]])
-    }
-    return out
-  }, [r.ingredients])
-  const label = r.servingsLabel || 'servings'
-  const all = checked.size === r.ingredients.length && r.ingredients.length > 0
-
   return (
     <Sheet
       open={open}
@@ -772,6 +794,45 @@ function IngredientsSheet({
         ) : undefined
       }
     >
+      <IngredientChecklist r={r} serv={serv} factor={factor} system={system} checked={checked} onToggle={onToggle} />
+    </Sheet>
+  )
+}
+
+/* The checklist itself: in the drawer on a phone, always on screen beside the steps on a wide one, where
+   `highlight` marks what the current step uses. */
+function IngredientChecklist({
+  r,
+  serv,
+  factor,
+  system,
+  checked,
+  onToggle,
+  highlight,
+}: {
+  r: Recipe
+  serv: number
+  factor: number
+  system: UnitSystem
+  checked: Set<string>
+  onToggle: (id: string) => void
+  highlight?: Set<string>
+}) {
+  const groups = useMemo(() => {
+    const out: [string | null, Ingredient[]][] = []
+    for (const ing of r.ingredients) {
+      const g = ing.group ?? null
+      const lastGroup = out[out.length - 1]
+      if (lastGroup && lastGroup[0] === g) lastGroup[1].push(ing)
+      else out.push([g, [ing]])
+    }
+    return out
+  }, [r.ingredients])
+  const label = r.servingsLabel || 'servings'
+  const all = checked.size === r.ingredients.length && r.ingredients.length > 0
+
+  return (
+    <>
       <p className="cook-sheet-sub">
         For {serv} {serv === 1 && label.endsWith('s') ? label.slice(0, -1) : label}
         <span className="cook-faint"> · tick things off as you prep</span>
@@ -794,20 +855,42 @@ function IngredientsSheet({
           {g && <h3>{g}</h3>}
           <ul>
             {items.map((ing) => (
-              <SheetRow key={ing.id} ing={ing} factor={factor} system={system} on={checked.has(ing.id)} onToggle={() => onToggle(ing.id)} />
+              <SheetRow
+                key={ing.id}
+                ing={ing}
+                factor={factor}
+                system={system}
+                on={checked.has(ing.id)}
+                use={!!highlight?.has(ing.id)}
+                onToggle={() => onToggle(ing.id)}
+              />
             ))}
           </ul>
         </div>
       ))}
-    </Sheet>
+    </>
   )
 }
 
-function SheetRow({ ing, factor, system, on, onToggle }: { ing: Ingredient; factor: number; system: UnitSystem; on: boolean; onToggle: () => void }) {
+function SheetRow({
+  ing,
+  factor,
+  system,
+  on,
+  use,
+  onToggle,
+}: {
+  ing: Ingredient
+  factor: number
+  system: UnitSystem
+  on: boolean
+  use?: boolean
+  onToggle: () => void
+}) {
   const f = formatIngredient(ing, { factor, system })
   return (
     <li>
-      <button type="button" className={`cook-ing ${on ? 'on' : ''}`} onClick={onToggle} aria-pressed={on}>
+      <button type="button" className={`cook-ing ${on ? 'on' : ''} ${use ? 'use' : ''}`} onClick={onToggle} aria-pressed={on}>
         <span className="cook-check">
           <motion.svg viewBox="0 0 24 24" width="16" height="16" initial={false} animate={{ opacity: on ? 1 : 0 }}>
             <motion.path

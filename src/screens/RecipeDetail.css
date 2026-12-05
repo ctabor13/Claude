@@ -547,3 +547,233 @@
   font-size: 16px;
   border-radius: 20px;
 }
+
+/* ------------------------------------------------------------------------------------------------------------
+   Wide screens (a kitchen display like the Echo Show 15, a laptop): the photo and the recipe's card on the left,
+   ingredients and method side by side on the right, read from a step away. The ingredients stay put while the
+   method scrolls. Phones never see any of this (RecipeDetail.tsx renders .dw only when wide).
+   ------------------------------------------------------------------------------------------------------------ */
+.dw {
+  --dw-side: clamp(340px, 31vw, 520px);
+  --dw-pad: clamp(22px, 2.2vw, 40px);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--dw-side) minmax(0, 1fr);
+  background: var(--bg);
+}
+/* the photo panel: dark glass with the atmosphere glowing through */
+.dw-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background:
+    var(--grain),
+    radial-gradient(120% 50% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 70%, transparent), color-mix(in srgb, var(--bg) 92%, transparent));
+  box-shadow: inset -1px 0 0 var(--glass-border);
+  z-index: 1;
+}
+.dw-side::after {
+  content: '';
+  position: absolute;
+  top: 12%;
+  bottom: 12%;
+  right: -1px;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--violet-glow) 60%, transparent), transparent);
+  pointer-events: none;
+}
+.dw-side-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: calc(var(--safe-top) + 16px) var(--dw-pad) 16px;
+  overscroll-behavior: contain;
+}
+/* 4:5 like every card, so the morph from the card scales evenly; short screens get a smaller photo */
+.dw-photo {
+  position: relative;
+  width: min(100%, calc((100vh - 230px) * 0.8));
+  min-width: min(100%, 220px);
+  aspect-ratio: 4 / 5;
+  margin-inline: auto;
+  border-radius: 26px;
+  box-shadow: 0 26px 60px -24px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--glass-border);
+}
+.dw-photo .d-hero-img {
+  border-radius: 26px;
+}
+.dw-info {
+  padding-top: 22px;
+}
+.dw-info .d-title {
+  font-size: clamp(28px, 2.5vw, 44px);
+}
+.dw-info .d-desc {
+  font-size: clamp(15.5px, 1.15vw, 18px);
+}
+.dw-info .d-actions {
+  margin-bottom: 4px;
+}
+.dw-cta {
+  flex: none;
+  padding: 12px var(--dw-pad) calc(var(--safe-bottom) + 18px);
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg) 85%, transparent), transparent);
+}
+.dw-cta-btn {
+  min-height: 72px;
+  font-size: clamp(18px, 1.4vw, 22px);
+  border-radius: 24px;
+  gap: 10px;
+}
+
+/* the recipe itself */
+.dw-main {
+  position: relative;
+  min-height: 0;
+  padding: calc(var(--safe-top) + 78px) var(--dw-pad) calc(var(--safe-bottom) + 40px);
+  overscroll-behavior: contain;
+  background: var(--atmosphere, none);
+}
+.dw-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 clamp(28px, 3vw, 56px);
+  align-items: start;
+}
+/* below ~1200px (landscape) there's room for one comfortable column: ingredients, then method */
+@media (min-width: 1200px), (orientation: portrait) {
+  .dw-cols {
+    grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.15fr);
+  }
+  .dw-col-ing {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - var(--safe-top) - 96px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    /* keep the stepper's glow inside the scroll box */
+    margin: 0 -12px;
+    padding: 0 12px 12px;
+  }
+}
+.dw .d-section {
+  content-visibility: visible;
+}
+.dw-col .d-section:first-child {
+  margin-top: 0;
+}
+.dw .d-section-head h2 {
+  font-size: clamp(22px, 1.8vw, 30px);
+}
+/* bigger type to read from across the counter */
+.dw .ing {
+  font-size: clamp(16px, 1.25vw, 20px);
+  padding-block: 12px;
+}
+.dw .ing-check {
+  width: 26px;
+  height: 26px;
+}
+.dw .step {
+  gap: 16px;
+  padding-block: 4px 18px;
+}
+.dw .step-n {
+  font-size: clamp(22px, 1.8vw, 30px);
+}
+.dw .step-text {
+  font-size: clamp(17px, 1.35vw, 22px);
+  line-height: 1.6;
+}
+.dw .d-servings {
+  min-height: 60px;
+}
+.dw .stepper button {
+  width: 48px;
+  height: 48px;
+}
+.dw-more {
+  max-width: 760px;
+  margin-top: 12px;
+}
+.dw-more .d-section {
+  margin-top: 40px;
+}
+
+/* the bar floats: back over the photo, favourite and more top right, no title band */
+.dw-bar {
+  padding: calc(var(--safe-top) + 14px) 18px 0;
+  pointer-events: none;
+}
+.dw-bar > * {
+  pointer-events: auto;
+}
+.dw-bar .d-bar-bg,
+.dw-bar .d-bar-title {
+  display: none;
+}
+.dw-bar .d-bar-title + * {
+  margin-left: auto;
+}
+.dw-bar.solid .icon-btn.glass {
+  background: var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.dw-bar .icon-btn {
+  width: 52px;
+  height: 52px;
+}
+.dw-bar > .icon-btn:first-of-type {
+  margin-left: calc(var(--dw-pad, 24px) + 2px);
+  margin-top: 4px;
+}
+
+/* a big screen mounted upright: the photo panel becomes a band across the top */
+@media (orientation: portrait) {
+  .dw {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .dw-side {
+    box-shadow: inset 0 -1px 0 var(--glass-border);
+  }
+  .dw-side::after {
+    display: none;
+  }
+  .dw-side-scroll {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+    max-height: 44vh;
+    padding-top: calc(var(--safe-top) + 84px);
+  }
+  .dw-photo {
+    width: calc(30vh * 0.8);
+    margin: 0;
+  }
+  .dw-info {
+    padding-top: 0;
+  }
+  /* under the title and stats, beside the photo */
+  .dw-cta {
+    background: none;
+    padding-top: 0;
+    padding-left: calc(var(--dw-pad) + 30vh * 0.8 + 28px);
+  }
+  .dw-main {
+    padding-top: 28px;
+  }
+  /* the page below is short and upright: both columns simply scroll together */
+  .dw-col-ing {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .dw-bar > .icon-btn:first-of-type {
+    margin-left: 0;
+  }
+}

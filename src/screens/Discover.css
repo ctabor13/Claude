@@ -601,3 +601,30 @@
   align-items: center;
   gap: 8px;
 }
+
+/* Wide (a kitchen display, a laptop): results fill the width; the search and the notes stay a reading width. */
+@media (min-width: 900px) {
+  .dsc-grid {
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+    gap: 20px 16px;
+  }
+}
+@media (min-width: 1400px) {
+  .dsc-grid {
+    grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+    gap: 26px 20px;
+  }
+}
+/* the page (search, notes, results) in a wide centered column */
+@media (min-width: 900px) {
+  .dsc {
+    padding-left: max(0px, calc((100% - 1120px) / 2));
+    padding-right: max(0px, calc((100% - 1120px) / 2));
+  }
+}
+@media (min-width: 1400px) {
+  .dsc {
+    padding-left: max(0px, calc((100% - 1400px) / 2));
+    padding-right: max(0px, calc((100% - 1400px) / 2));
+  }
+}

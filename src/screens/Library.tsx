@@ -1,9 +1,11 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react'
-import { ArrowDownUp, ChefHat, Heart, LayoutGrid, MessageCircle, Plus, Rows3, Search, Settings2, X } from 'lucide-react'
+import { ArrowDownUp, ChefHat, Heart, LayoutGrid, ListChecks, MessageCircle, Plus, Rows3, Search, Settings2, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
 import { RecipeCard, useCardEnter } from '../components/RecipeCard'
+import { SelectionBar } from '../components/SelectionBar'
+import { useSelection } from '../store/selection'
 import { RecipeImage } from '../components/RecipeImage'
 import { Sheet } from '../components/Sheet'
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
@@ -197,6 +199,21 @@ export function Library() {
         <div className="section-title">
           <h2>{q.trim() ? `${results.length} result${results.length === 1 ? '' : 's'}` : filterTitle(filter, collections)}</h2>
           <div className="lib-tools">
+            {results.length > 0 && (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Select recipes"
+                onClick={() => {
+                  buzz('selection')
+                  const sel = useSelection.getState()
+                  if (sel.active) sel.clear()
+                  else useSelection.setState({ active: true, ids: [] })
+                }}
+              >
+                <ListChecks size={19} />
+              </button>
+            )}
             <button type="button" className="icon-btn" aria-label="Sort" onClick={() => setSortOpen(true)}>
               <ArrowDownUp size={19} />
             </button>
@@ -219,18 +236,19 @@ export function Library() {
         ) : view === 'grid' ? (
           <div className="lib-grid">
             {results.map((r, i) => (
-              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} enter={enter} />
+              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} enter={enter} selectable />
             ))}
           </div>
         ) : (
           <div className="lib-list">
             {results.map((r, i) => (
-              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} variant="row" enter={enter} />
+              <RecipeCard key={r.id} recipe={r} origin="grid" index={i} variant="row" enter={enter} selectable />
             ))}
           </div>
         )}
         {q.trim() && <SearchOnlineRow query={q.trim()} />}
       </section>
+      <SelectionBar all={results.map((r) => r.id)} />
 
       <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title="Sort by">
         <div className="menu">

@@ -1,9 +1,12 @@
-/* The selection bar takes the tab bar's place while recipes are being selected (html.selecting). */
-html.selecting .tabbar,
-html.selecting .tabbar-fade {
-  transform: translateY(140%);
-  opacity: 0;
-  pointer-events: none;
+/* The selection bar takes the tab bar's place while recipes are being selected (html.selecting). On wide screens
+   the navigation rail stays: the bar floats beside it. */
+@media (max-width: 899.98px) {
+  html.selecting .tabbar,
+  html.selecting .tabbar-fade {
+    transform: translateY(140%);
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .selbar {
@@ -165,8 +168,8 @@ html.selecting .tabbar-fade {
 }
 .sel-check {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 12px;
+  right: 12px;
   z-index: 3;
   display: grid;
   place-items: center;
@@ -192,4 +195,27 @@ html.selecting .tabbar-fade {
   border-radius: calc(var(--r-lg) + 3px);
   box-shadow: 0 0 0 3px var(--accent), 0 0 26px -2px color-mix(in srgb, var(--accent) 85%, transparent);
   pointer-events: none;
+}
+.sel-card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sel-card .rcard-hit,
+.sel-card .rcard-row-hit {
+  transition: transform 220ms var(--ease-spring, cubic-bezier(.34, 1.56, .64, 1));
+}
+.sel-card.on .rcard-hit,
+.sel-card.on .rcard-row-hit {
+  transform: scale(0.955);
+}
+.sel-card.selecting:not(.on) .rcard-img {
+  filter: saturate(0.8) brightness(0.86);
+  transition: filter 200ms;
+}
+.rcard-row.sel-card .sel-check {
+  top: 50%;
+  left: auto;
+  right: 12px;
+  margin-top: -15px;
 }

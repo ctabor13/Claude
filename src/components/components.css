@@ -436,6 +436,10 @@
   .tab-label {
     font-size: 13px;
   }
+  .tab-icon svg {
+    width: 24px;
+    height: 24px;
+  }
 }
 
 /* Recipe cards: a dark glass frame around a vivid photo. No backdrop blur here (lists are long). */

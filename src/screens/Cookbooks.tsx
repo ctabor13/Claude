@@ -300,11 +300,15 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
   const [lifted, setLifted] = useState<string | null>(null)
   const count = books.length + 1 // + the "new volume" slot
 
-  // Size volumes to the screen: about a third of the width.
+  // Size volumes to the screen: about a third of the width on a phone; on a wide screen (a kitchen display) bigger
+  // volumes, with five or more of them in view.
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const measure = () => setW(Math.round(Math.min(168, Math.max(118, el.clientWidth * 0.35))))
+    const measure = () => {
+      const cw = el.clientWidth
+      setW(Math.round(cw >= 800 ? Math.min(268, cw * 0.17) : Math.min(168, Math.max(118, cw * 0.35))))
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
