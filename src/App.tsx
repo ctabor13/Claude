@@ -24,6 +24,7 @@ import { ScanRoute } from './screens/ScanEntry'
 import { FileImportRoute } from './screens/FileImportEntry'
 import { initSocial } from './lib/cloud/social'
 import { initLinks } from './lib/cloud/links'
+import { initPush } from './lib/cloud/push'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
@@ -65,6 +66,8 @@ export default function App() {
   useEffect(() => initSocial(), [])
   // Links sent from the web version: the phone imports them, the web hears when they're done.
   useEffect(() => initLinks(), [])
+  // Android notifications for messages, recipes and comments: taps open them; the phone registers while signed in.
+  useEffect(() => initPush(), [])
 
   // Keep visited tabs mounted so their scroll position and state survive tab switches. The others are
   // mounted quietly in idle time after start-up, so the first visit to a tab is as instant as the rest.

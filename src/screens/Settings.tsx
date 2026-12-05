@@ -20,8 +20,9 @@ import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
 import { friendlyMessage, handleAsked, markHandleAsked, useAuth, useSync } from '../lib/cloud'
 import { Avatar, HandleSheet, JoinSheet, SignInSheet } from '../components/AccountSheets'
-import { Heart, MonitorPlay, Star, UserRound } from 'lucide-react'
+import { Bell, BellOff, BookHeart, Heart, MessageCircle, MessagesSquare, MonitorPlay, Star, UserRound } from 'lucide-react'
 import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
+import { enablePush, openNotificationSettings, setPushPref, usePush } from '../lib/cloud/push'
 import { looksLikeYouTubeKey, setYouTubeKey, useYouTubeKey } from '../lib/videos/key'
 import './Settings.css'
 
@@ -264,6 +265,7 @@ export function SettingsScreen() {
         />
 
         {signedIn && user && <ProfileGroup me={user.uid} />}
+        {signedIn && isNative && <NotificationsGroup />}
 
         <Group title="Appearance" index={1}>
           <div className="set-row stack">
@@ -753,6 +755,66 @@ function ProfileGroup({ me }: { me: string }) {
           <Lock size={15} /> Only friends you’ve added can see these. Your notes, cookbooks and plans always stay private.
         </p>
       </div>
+    </Group>
+  )
+}
+
+/** Notifications on this phone (lib/cloud/push): allowed or not, and which kinds. Android app, signed in. */
+function NotificationsGroup() {
+  const status = usePush((s) => s.status)
+  const prefs = usePush((s) => s.prefs)
+  return (
+    <Group title="Notifications" index={0.6}>
+      {status === 'on' ? (
+        <>
+          <SwitchRow
+            tint={TINT.account}
+            icon={<MessageCircle size={18} />}
+            title="Messages"
+            sub="When a friend messages you"
+            on={prefs.messages}
+            onChange={(on) => void setPushPref('messages', on)}
+          />
+          <SwitchRow
+            tint={TINT.haptics}
+            icon={<BookHeart size={18} />}
+            title="Recipes sent to you"
+            sub="When a friend sends you a recipe"
+            on={prefs.recipes}
+            onChange={(on) => void setPushPref('recipes', on)}
+          />
+          <SwitchRow
+            tint={TINT.motion}
+            icon={<MessagesSquare size={18} />}
+            title="Comments"
+            sub="On recipes you’ve shared or been sent"
+            on={prefs.comments}
+            onChange={(on) => void setPushPref('comments', on)}
+          />
+        </>
+      ) : status === 'denied' ? (
+        <ActionRow
+          tint="var(--gold)"
+          icon={<BellOff size={18} />}
+          title="Notifications are off"
+          sub="They’re turned off for Igloo Eats in Android’s settings. Tap to open them."
+          onClick={() => {
+            buzz('light')
+            void openNotificationSettings().catch(() => toast({ text: 'Open Android Settings > Apps > Igloo Eats > Notifications.', icon: 'info' }, 6000))
+          }}
+        />
+      ) : (
+        <ActionRow
+          tint={TINT.account}
+          icon={<Bell size={18} />}
+          title="Turn on notifications"
+          sub="Know when friends message you or send you a recipe"
+          onClick={() => {
+            buzz('light')
+            void enablePush()
+          }}
+        />
+      )}
     </Group>
   )
 }
