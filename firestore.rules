@@ -1,0 +1,118 @@
+rules_version = '2';
+
+// Igloo Eats security rules. Deploy: firebase deploy --only firestore:rules --project <your-project-id>
+// Tested by src/lib/cloud/rules.cloud.test.ts (npm run test:cloud).
+//
+// Layout
+//   users/{uid}                 public profile        read: any signed-in user    write: its owner
+//   users/{uid}/{kind}/{id}     private, synced data  read + write: its owner only
+//   handles/{handle}            @handle -> { uid }    read: any signed-in user    create: the claimer    delete: the owner
+// Anything not matched below is denied (Firestore's default).
+//
+// Extending (sharing, comments, messages): give each new feature its own top-level collection with its own
+// match block in the "Shared features" section at the end (e.g. /shares/{id}, /threads/{id}/messages/{id}), and
+// reuse signedIn() / isUser(). Keep users/{uid}/** owner-only: other people's data never goes in there.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Helpers ---------------------------------------------------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function validHandle(h) {
+      return h is string && h.matches('^[a-z0-9_.]{3,20}$');
+    }
+
+    function optString(d, key, max) {
+      return !d.keys().hasAny([key]) || d[key] == null || (d[key] is string && d[key].size() <= max);
+    }
+
+    // ---- Public profiles -------------------------------------------------------------------------------------
+
+    function validProfile(d) {
+      return d.keys().hasOnly(['displayName', 'handle', 'photoURL', 'createdAt'])
+        && optString(d, 'displayName', 80)
+        && optString(d, 'photoURL', 2048)
+        && (!d.keys().hasAny(['handle']) || d.handle == null || validHandle(d.handle));
+    }
+
+    // A profile can only point at a handle its owner holds (claimed in the same transaction, or earlier).
+    function handleHeld(uid, d) {
+      return !d.keys().hasAny(['handle']) || d.handle == null
+        || (resource != null && resource.data.get('handle', null) == d.handle)
+        || getAfter(/databases/$(database)/documents/handles/$(d.handle)).data.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if isUser(uid)
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && handleHeld(uid, request.resource.data);
+      allow update: if isUser(uid)
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && handleHeld(uid, request.resource.data);
+      allow delete: if false;
+
+      // ---- Private synced data (cloud sync engine, src/lib/cloud/sync.ts) ------------------------------------
+      // Envelopes: { data, updatedAt (client ms, last writer wins), deleted (tombstone), syncedAt (server time) }.
+      // syncedAt must be the server's own time: devices pull incrementally by it.
+      function validEnvelope(d) {
+        return d.keys().hasOnly(['data', 'updatedAt', 'deleted', 'syncedAt'])
+          && d.updatedAt is number
+          && d.deleted is bool
+          && d.syncedAt == request.time
+          && (d.deleted || d.data is map);
+      }
+
+      // Photos: one base64 JPEG per document (no Cloud Storage, so the free plan is enough).
+      function validPhoto(d) {
+        return d.keys().hasOnly(['data', 'type', 'w', 'h', 'updatedAt', 'syncedAt'])
+          && d.data is string && d.data.size() <= 1000000
+          && d.type is string && d.type.size() <= 40
+          && d.w is number && d.h is number
+          && d.updatedAt is number
+          && d.syncedAt == request.time;
+      }
+
+      match /{kind}/{id} {
+        allow read: if isUser(uid) && kind in ['recipes', 'collections', 'plan', 'groceries', 'meta', 'images'];
+        allow create, update: if isUser(uid) && (
+          (kind in ['recipes', 'collections', 'plan', 'groceries', 'meta'] && validEnvelope(request.resource.data))
+          || (kind == 'images' && validPhoto(request.resource.data))
+        );
+        // Synced entities are never hard-deleted (other devices would miss it): they become tombstones.
+        // Photos are: a photo nobody uses is removed by the device that let go of it.
+        allow delete: if isUser(uid) && kind == 'images';
+      }
+    }
+
+    // ---- Handles ---------------------------------------------------------------------------------------------
+
+    match /handles/{handle} {
+      allow read: if signedIn();
+      // Claimed together with the profile pointing at it (see profiles.ts claimHandle). Never re-assigned.
+      allow create: if signedIn()
+        && validHandle(handle)
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.handle == handle;
+      allow update: if false;
+      // Released by its owner, once the profile no longer uses it.
+      allow delete: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('handle', null) != handle;
+    }
+
+    // ---- Shared features -------------------------------------------------------------------------------------
+    // (none yet: recipe sharing, comments and messages go here)
+  }
+}

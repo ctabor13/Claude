@@ -68,6 +68,53 @@ interface Actions {
   setSettings(patch: Partial<Settings>): void
   replaceAll(data: Data): void
   resetToSamples(): void
+  /** Changes that arrived from another device (cloud sync). Applied as they are: nothing is re-stamped. */
+  applyRemote(patch: RemotePatch): void
+}
+
+/** Puts and deletes by id, per kind; settings replace the synced ones (the device's own aiKey is kept). */
+export interface RemotePatch {
+  recipes?: { put?: Recipe[]; del?: ID[] }
+  collections?: { put?: Collection[]; del?: ID[] }
+  plan?: { put?: PlanEntry[]; del?: ID[] }
+  groceries?: { put?: GroceryItem[]; del?: ID[] }
+  settings?: Omit<Settings, 'aiKey'>
+}
+
+/** Pure: the data after a remote patch. Kinds the patch doesn't mention keep their identity. */
+export function applyRemotePatch(d: Data, p: RemotePatch): Data {
+  const keyed = <T extends { id: ID }>(cur: Record<ID, T>, ch?: { put?: T[]; del?: ID[] }) => {
+    if (!ch?.put?.length && !ch?.del?.length) return cur
+    const next = { ...cur }
+    for (const id of ch.del ?? []) delete next[id]
+    for (const x of ch.put ?? []) next[x.id] = x
+    return next
+  }
+  // Lists keep their order: an update stays in place; a new grocery line goes where it would have been added locally
+  // (typed lines on top, recipe lines at the bottom).
+  const listed = <T extends { id: ID }>(cur: T[], ch: { put?: T[]; del?: ID[] } | undefined, front: (x: T) => boolean) => {
+    if (!ch?.put?.length && !ch?.del?.length) return cur
+    const del = new Set(ch.del ?? [])
+    const put = new Map((ch.put ?? []).map((x) => [x.id, x]))
+    const next = cur.filter((x) => !del.has(x.id)).map((x) => put.get(x.id) ?? x)
+    const have = new Set(next.map((x) => x.id))
+    const head: T[] = []
+    for (const x of put.values()) {
+      if (have.has(x.id)) continue
+      if (front(x)) head.unshift(x)
+      else next.push(x)
+    }
+    return head.length ? [...head, ...next] : next
+  }
+  const aiKey = d.settings.aiKey
+  return {
+    version: 1,
+    recipes: keyed(d.recipes, p.recipes),
+    collections: keyed(d.collections, p.collections),
+    plan: listed(d.plan, p.plan, () => false),
+    groceries: listed(d.groceries, p.groceries, (g) => g.manual),
+    settings: p.settings ? { ...defaultSettings, ...p.settings, ...(aiKey ? { aiKey } : {}) } : d.settings,
+  }
 }
 
 export type Store = Data & { ready: boolean } & Actions
@@ -358,6 +405,10 @@ export const useData = create<Store>()((set, get) => {
     resetToSamples() {
       const seed = buildSeed(get().settings)
       commit(() => seed)
+    },
+
+    applyRemote(patch) {
+      commit((s) => applyRemotePatch(snapshot(s), patch))
     },
   }
 
