@@ -201,6 +201,46 @@ describe('cookbooks, several recipes at once', () => {
     expect(st().recipes[b].collectionIds).toEqual([c, d])
   })
 
+  it('files many recipes in one change (Organize for me), only ever adding, with one undo', () => {
+    const c = st().addCollection('Weeknight', '#9d7fff')
+    const d = st().addCollection('Baking', '#e7b416')
+    const a = st().addRecipe({ title: 'A' })
+    const b = st().addRecipe({ title: 'B', collectionIds: [c] })
+    const e = st().addRecipe({ title: 'E', collectionIds: [d] })
+    useData.setState((s) => ({ recipes: { ...s.recipes, [a]: { ...s.recipes[a], updatedAt: 1 }, [e]: { ...s.recipes[e], updatedAt: 1 } } }))
+    const { filed, created, undo } = st().fileRecipes(
+      { [a]: [c, 'new:soups'], [b]: [c], [e]: [d, 'gone'] },
+      [
+        { key: 'soups', name: 'Soups & stews', color: '#4fc3ee', icon: 'Soup' },
+        { key: 'unused', name: 'Nobody', color: '#fff' },
+      ],
+    )
+    expect(filed).toBe(1)
+    const soups = created.soups
+    expect(Object.keys(created)).toEqual(['soups'])
+    expect(st().collections[soups]).toMatchObject({ name: 'Soups & stews', icon: 'Soup' })
+    expect(Object.values(st().collections).map((x) => x.name).sort()).toEqual(['Baking', 'Soups & stews', 'Weeknight'])
+    expect(st().recipes[a].collectionIds).toEqual([c, soups])
+    expect(st().recipes[a].updatedAt).toBeGreaterThan(1)
+    expect(st().recipes[b].collectionIds).toEqual([c])
+    expect(st().recipes[e].updatedAt).toBe(1)
+    st().toggleFavorite(a)
+    undo()
+    expect(st().recipes[a].collectionIds).toEqual([])
+    expect(st().recipes[a].favorite).toBe(true)
+    expect(st().collections[soups]).toBeUndefined()
+  })
+
+  it('keeps a new cookbook on undo when something else was put in it since', () => {
+    const a = st().addRecipe({ title: 'A' })
+    const b = st().addRecipe({ title: 'B' })
+    const { created, undo } = st().fileRecipes({ [a]: ['new:x'] }, [{ key: 'x', name: 'Drinks', color: '#fff' }])
+    st().setRecipeCollections(b, [created.x])
+    undo()
+    expect(st().recipes[a].collectionIds).toEqual([])
+    expect(st().collections[created.x]).toBeTruthy()
+  })
+
   it('does nothing when moving into a cookbook that is gone or the same one', () => {
     const c = st().addCollection('Weeknights', '#9d7fff')
     const a = st().addRecipe({ title: 'A', collectionIds: [c] })

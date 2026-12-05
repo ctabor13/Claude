@@ -59,6 +59,13 @@ interface Actions {
   removeRecipesFromCollection(recipeIds: ID[], collectionId: ID): () => void
   /** Moves several recipes from one cookbook to another. Returns how many moved and an undo. */
   moveRecipesToCollection(recipeIds: ID[], fromId: ID, toId: ID): { moved: number; undo: () => void }
+  /**
+   * Files recipes into cookbooks in one change (Organize for me): `plan` maps recipe ids to the cookbooks to add them
+   * to; it never takes a recipe out of one. `create` makes new cookbooks first, which the plan names "new:<key>" (one
+   * nothing is filed into isn't made). Returns how many recipes changed, the new cookbooks' ids by key, and one undo
+   * that puts every changed recipe's cookbooks back and takes the new cookbooks away again.
+   */
+  fileRecipes(plan: Record<ID, string[]>, create?: NewCookbook[]): { filed: number; created: Record<string, ID>; undo: () => void }
   // plan
   addPlanEntry(date: string, slot: MealSlot, recipeId: ID | null, note?: string | null): ID
   updatePlanEntry(id: ID, patch: Partial<PlanEntry>): void
@@ -106,6 +113,14 @@ interface Actions {
   resetToSamples(): void
   /** Changes that arrived from another device (cloud sync). Applied as they are: nothing is re-stamped. */
   applyRemote(patch: RemotePatch): void
+}
+
+/** A cookbook fileRecipes makes on the way, named in its plan as "new:<key>". */
+export interface NewCookbook {
+  key: string
+  name: string
+  color: string
+  icon?: string
 }
 
 /** Puts and deletes by id, per kind; settings replace the synced ones (the device's own aiKey is kept). */
@@ -388,6 +403,60 @@ export const useData = create<Store>()((set, get) => {
         return moved ? { recipes } : {}
       })
       return { moved, undo: moved ? undo : () => {} }
+    },
+
+    fileRecipes(plan, create = []) {
+      const s0 = get()
+      const now = Date.now()
+      const wanted = new Set(Object.values(plan).flat())
+      const created: Record<string, ID> = {}
+      const made: Record<ID, Collection> = {}
+      let order = Math.max(-1, ...Object.values(s0.collections).map((c) => c.order)) + 1
+      for (const c of create) {
+        if (!wanted.has(`new:${c.key}`) || created[c.key]) continue
+        const id = uid('c')
+        created[c.key] = id
+        made[id] = { id, name: c.name.trim().slice(0, 40) || 'New cookbook', color: c.color, icon: c.icon, order: order++, createdAt: now }
+      }
+      // What each recipe gains, worked out first so the undo only touches recipes that changed.
+      const gains = new Map<ID, ID[]>()
+      for (const [rid, targets] of Object.entries(plan)) {
+        const r = s0.recipes[rid]
+        if (!r) continue
+        const add = [...new Set(targets.map((t) => (t.startsWith('new:') ? created[t.slice(4)] : t)))].filter(
+          (t) => t && (s0.collections[t] || made[t]) && !r.collectionIds.includes(t),
+        )
+        if (add.length) gains.set(rid, add)
+      }
+      const before = new Map([...gains.keys()].map((id) => [id, s0.recipes[id].collectionIds]))
+      const madeIds = Object.keys(made).filter((id) => [...gains.values()].some((g) => g.includes(id)))
+      if (!gains.size) return { filed: 0, created: {}, undo: () => {} }
+      commit((s) => {
+        const recipes = { ...s.recipes }
+        for (const [rid, add] of gains) {
+          const r = recipes[rid]
+          if (r) recipes[rid] = { ...r, collectionIds: [...r.collectionIds, ...add.filter((a) => !r.collectionIds.includes(a))], updatedAt: now }
+        }
+        const collections = { ...s.collections }
+        for (const id of madeIds) collections[id] = made[id]
+        return { recipes, collections }
+      })
+      const undo = () =>
+        commit((s) => {
+          const recipes = { ...s.recipes }
+          const t = Date.now()
+          for (const [rid, ids] of before) {
+            const r = recipes[rid]
+            if (r) recipes[rid] = { ...r, collectionIds: ids, updatedAt: t }
+          }
+          // The new cookbooks go too, unless something else has been put in one since.
+          const inUse = new Set(Object.values(recipes).flatMap((r) => r.collectionIds))
+          const collections = { ...s.collections }
+          for (const id of madeIds) if (!inUse.has(id)) delete collections[id]
+          return { recipes, collections }
+        })
+      for (const k of Object.keys(created)) if (!madeIds.includes(created[k])) delete created[k]
+      return { filed: gains.size, created, undo }
     },
 
     addPlanEntry(date, slot, recipeId, note) {
