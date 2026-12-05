@@ -17,6 +17,7 @@ import { storeImage } from './lib/images'
 import { toast } from './store/toast'
 import { initCloud } from './lib/cloud'
 import { isWalmartShare, receiveWalmartShare } from './lib/walmart'
+import { openSharedText } from './screens/ImportEntry'
 
 initKeyboardWatch()
 
@@ -39,7 +40,8 @@ onSharedContent((p) => {
   if (isWalmartShare(p)) return void receiveWalmartShare(p)
   const text = [p.title, p.text, p.url].filter(Boolean).join('\n')
   if (p.image) void receiveImage(p.image, text)
-  else if (text) useNav.getState().openImport(text)
+  // A link opens full screen ("Importing", then "Add to your recipes"); a caption that is a recipe opens in the sheet.
+  else if (text) openSharedText(text)
 })
 
 async function receiveImage(image: string, text: string) {

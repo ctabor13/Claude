@@ -28,6 +28,14 @@ export type Route =
   | { name: 'shared'; id: string }
   /** online recipe search (lib/discover), starting from `query`; with `open`, that result's preview */
   | { name: 'discover'; query?: string; open?: DiscoverResult }
+  /**
+   * Importing a recipe (screens/Import.tsx): with `url`, reads that link (the full-screen "Importing" scan) and then
+   * shows it for review; with `draft`, goes straight to the review ("Add to your recipes"). `text` is what came with a
+   * shared link (offered if the link can't be read), `favicon` the site's icon, `from: 'browser'` the recipe browser.
+   */
+  | { name: 'import'; url?: string; draft?: ParsedRecipe; text?: string; favicon?: string; from?: 'link' | 'browser' }
+  /** Scan a recipe (screens/ScanImport.tsx): scan or pick the pages of one recipe; `pages` start it with images. Open with openPhotoImport() (lib/photoImport.ts). */
+  | { name: 'scan'; pages?: Blob[] }
 
 export interface StackItem {
   key: string
@@ -43,6 +51,8 @@ interface Nav {
   importText: string | null
   /** an image shared into the app (JPEG data URL), waiting to be read with AI in the import sheet */
   importImage: string | null
+  /** text to open the import sheet's text pane with, and the page it came from */
+  importAsText: { text: string; sourceUrl: string | null } | null
   /** a tag the Library should filter by (set by tapping a tag on a recipe); the Library clears it once applied */
   libraryTag: string | null
   setTab(t: Tab): void
@@ -54,6 +64,8 @@ interface Nav {
   openImport(text: string): void
   /** Opens the import sheet on an image to read with AI; `text` is anything shared along with it. */
   openImportImage(image: string, text?: string | null): void
+  /** Opens the import sheet's text pane on `text` (e.g. a caption, after a link couldn't be read), with its source. */
+  openTextImport(text: string, sourceUrl?: string | null): void
   /** Closes pushed screens and shows the Library filtered to one tag. */
   showTag(tag: string): void
   clearLibraryTag(): void
@@ -65,6 +77,7 @@ export const useNav = create<Nav>()((set) => ({
   addOpen: false,
   importText: null,
   importImage: null,
+  importAsText: null,
   libraryTag: null,
   setTab: (tab) => set({ tab }),
   push: (route) => set((s) => ({ stack: [...s.stack, { key: uid('k'), route }] })),
@@ -76,9 +89,11 @@ export const useNav = create<Nav>()((set) => ({
     }),
   replaceTop: (route) =>
     set((s) => ({ stack: [...s.stack.slice(0, -1), { key: uid('k'), route }] })),
-  setAddOpen: (addOpen) => set(addOpen ? { addOpen } : { addOpen, importText: null, importImage: null }),
-  openImport: (importText) => set({ addOpen: true, importText, importImage: null }),
-  openImportImage: (importImage, text) => set({ addOpen: true, importImage, importText: text?.trim() || null }),
+  setAddOpen: (addOpen) => set(addOpen ? { addOpen } : { addOpen, importText: null, importImage: null, importAsText: null }),
+  openImport: (importText) => set({ addOpen: true, importText, importImage: null, importAsText: null }),
+  openImportImage: (importImage, text) => set({ addOpen: true, importImage, importText: text?.trim() || null, importAsText: null }),
+  openTextImport: (text, sourceUrl) =>
+    set({ addOpen: true, importText: null, importImage: null, importAsText: { text, sourceUrl: sourceUrl ?? null } }),
   showTag: (libraryTag) => set({ tab: 'recipes', stack: [], libraryTag }),
   clearLibraryTag: () => set({ libraryTag: null }),
 }))

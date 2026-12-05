@@ -1,0 +1,1007 @@
+/* Import (prefix .imp-): the full-screen "Importing" scan and the "Add to your recipes" review. */
+.imp {
+  position: absolute;
+  inset: 0;
+}
+
+/* ================================================================ importing */
+
+.imp-work {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.imp-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 8px) 12px 4px;
+}
+.imp-top .kicker {
+  flex: 1;
+  text-align: center;
+}
+.imp-top-gap {
+  width: 44px;
+  flex: none;
+}
+.imp-work-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 10px var(--pad) calc(var(--safe-bottom) + 24px);
+}
+
+/* The site card: a glass page with the site's icon and address, a sketch of the page, and the scan over it. */
+.imp-card {
+  position: relative;
+  flex: none;
+  width: min(100%, 340px);
+  margin: 4px auto 0;
+  padding: 14px 14px 16px;
+  border-radius: 26px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 0 0 1px var(--glass-border),
+    0 30px 70px -24px color-mix(in srgb, var(--violet-deep) 60%, transparent),
+    var(--shadow-2);
+  transition: filter 400ms var(--ease-out), box-shadow 400ms var(--ease-out);
+}
+.imp-card.holo-ring::before {
+  opacity: 0.55;
+  z-index: 3;
+}
+.imp-card[data-state='done'] {
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent),
+    0 0 60px -12px color-mix(in srgb, var(--accent) 80%, transparent),
+    var(--shadow-2);
+}
+.imp-card[data-state='error'] {
+  filter: saturate(0.55);
+}
+.imp-card[data-state='error'].holo-ring::before {
+  opacity: 0.2;
+}
+.imp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 2px 2px 12px;
+}
+.imp-card-addr {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.imp-card-addr b {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-card-addr .faint {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-card-flag {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex: none;
+  color: var(--ink-2);
+  background: var(--surface-3);
+}
+.imp-card-flag.ok {
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: 0 0 18px -2px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+
+/* Site icon: the letter sits under the image and shows when there is no icon. */
+.imp-fav {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 28%;
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 34%, var(--surface-2)), color-mix(in srgb, var(--accent) 16%, var(--surface-2)));
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.imp-fav-letter {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent-ink);
+}
+.imp-fav img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 12%;
+  background: #fff;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.imp-fav img.in {
+  opacity: 1;
+}
+
+/* The page sketch: becomes the recipe as it is read. */
+.imp-sketch {
+  display: grid;
+  gap: 12px;
+}
+.imp-sketch-img {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.imp-sketch-ph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--ink-3) 70%, transparent);
+  background:
+    linear-gradient(100deg, transparent 25%, color-mix(in srgb, var(--surface-3) 70%, transparent) 50%, transparent 75%) 0 0 / 220% 100%,
+    var(--surface-2);
+  animation: imp-shimmer 1.6s ease-in-out infinite;
+}
+.imp-sketch-photo {
+  position: absolute;
+  inset: 0;
+}
+.imp-sketch-photo .rimg {
+  width: 100%;
+  height: 100%;
+}
+@keyframes imp-shimmer {
+  from {
+    background-position: 130% 0, 0 0;
+  }
+  to {
+    background-position: -30% 0, 0 0;
+  }
+}
+.imp-sketch-title {
+  display: grid;
+  gap: 8px;
+  min-height: 46px;
+  align-content: center;
+}
+.imp-sketch-title h3 {
+  font-size: 19px;
+  line-height: 1.2;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.imp-line {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  transition: background 360ms var(--ease-out), box-shadow 360ms var(--ease-out);
+}
+.imp-sketch-title .imp-line {
+  height: 14px;
+  border-radius: 7px;
+}
+.imp-sketch-cols {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 14px;
+}
+.imp-sketch-col {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+}
+.imp-sketch-label {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 1px;
+  transition: color 300ms;
+}
+.imp-line.dot {
+  position: relative;
+  margin-left: 12px;
+}
+.imp-line.dot::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  transition: background 300ms;
+}
+/* Lit: a part of the page that has been read glows violet, line by line. */
+.imp-sketch-col[data-lit] .imp-sketch-label {
+  color: var(--accent-ink);
+}
+.imp-sketch-col[data-lit] .imp-line {
+  background: color-mix(in srgb, var(--accent) 42%, var(--surface-3));
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--accent) 80%, transparent);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+.imp-sketch-col[data-lit] .imp-line.dot::before {
+  background: var(--accent);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+.imp-sketch-img[data-lit] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 0 24px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+/* The scan: a violet beam sweeping the card over a faint grid. */
+.imp-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.imp-sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 46%;
+  transform: translateY(-100%);
+  will-change: transform;
+  animation: imp-sweep 2s cubic-bezier(0.45, 0.05, 0.4, 1) infinite;
+}
+.imp-card[data-state='error'] .imp-sweep {
+  animation: none;
+  opacity: 0;
+}
+.imp-card[data-state='done'] .imp-sweep {
+  animation: imp-sweep-out 700ms cubic-bezier(0.5, 0, 0.2, 1) forwards;
+}
+@keyframes imp-sweep {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(220%);
+  }
+}
+@keyframes imp-sweep-out {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(220%);
+  }
+}
+.imp-trail {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--violet-glow) 30%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--violet-glow) 30%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 22%, transparent));
+  background-size: 18px 18px, 18px 18px, 100% 100%;
+  -webkit-mask: linear-gradient(to bottom, transparent, #000 94%);
+  mask: linear-gradient(to bottom, transparent, #000 94%);
+}
+.imp-beam {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--violet-glow) 14%, #fff 50%, var(--violet-glow) 86%, transparent);
+  box-shadow:
+    0 0 12px 3px color-mix(in srgb, var(--accent) 95%, transparent),
+    0 0 40px 10px rgba(127, 214, 255, 0.26);
+}
+.imp-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(90% 70% at 50% 50%, color-mix(in srgb, var(--violet-glow) 40%, transparent), transparent 75%);
+}
+.imp-card[data-state='done'] .imp-flash {
+  animation: imp-flash 900ms ease-out 300ms both;
+}
+@keyframes imp-flash {
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+:root[data-theme='light'] .imp-beam {
+  box-shadow:
+    0 0 10px 2px color-mix(in srgb, var(--accent) 80%, transparent),
+    0 0 30px 8px rgba(79, 195, 238, 0.22);
+}
+
+/* Progress */
+.imp-progress {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 380px);
+  margin: 0 auto;
+}
+.imp-progress-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.imp-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  height: 24px;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.imp-stage > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+.imp-pct {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.imp-track {
+  position: relative;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.imp-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--violet-deep), var(--violet) 45%, #7fd6ff 82%, #ff9ad6);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 80%, transparent);
+  will-change: transform;
+}
+.imp-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%) 0 0 / 220% 100%;
+  animation: imp-shimmer 1.4s linear infinite;
+}
+
+.imp-found {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+.imp-chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 14px 0 10px;
+  border-radius: 15px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  background: var(--glass-sheen), color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+  transition: color 260ms, background 260ms, box-shadow 260ms;
+}
+.imp-chip-tick {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 34%, var(--surface-3));
+}
+.imp-chip.wait .imp-chip-tick {
+  animation: imp-wait 1.2s ease-in-out infinite;
+}
+@keyframes imp-wait {
+  50% {
+    opacity: 0.4;
+  }
+}
+.imp-chip-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-chip-count {
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  animation: imp-pop 420ms var(--ease-spring) both;
+}
+.imp-chip.ok {
+  color: var(--ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 10%, transparent)), var(--surface);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 30%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent),
+    0 0 20px -8px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.imp-chip.ok .imp-chip-tick {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 12px -1px color-mix(in srgb, var(--accent) 90%, transparent);
+  animation: imp-pop 440ms var(--ease-spring) both;
+}
+.imp-chip.ok .imp-chip-tick path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: imp-draw 320ms 80ms ease-out forwards;
+}
+.imp-chip.miss {
+  color: var(--gold-ink);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent);
+}
+.imp-chip.miss .imp-chip-tick {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.imp-chip-dash {
+  width: 10px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@keyframes imp-pop {
+  from {
+    transform: scale(0.4);
+  }
+}
+@keyframes imp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.imp-cancel {
+  margin-top: 6px;
+}
+
+/* Errors */
+.imp-error {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(100%, 400px);
+  margin: 0 auto;
+  text-align: center;
+}
+.imp-error h2 {
+  font-size: 23px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.imp-error > p {
+  max-width: 34ch;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.imp-error-actions {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+}
+.imp-error-actions .btn {
+  min-height: 52px;
+}
+.imp-error-actions .btn-ghost {
+  min-height: 44px;
+}
+.imp-tip {
+  margin: 2px 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.45;
+}
+
+/* =================================================================== review */
+
+.imp-review {
+  position: absolute;
+  inset: 0;
+}
+.imp-review-scroll {
+  position: absolute;
+  inset: 0;
+}
+.imp-hero {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 46vh;
+  margin-inline: auto;
+  overflow: hidden;
+}
+.imp-hero-img {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.imp-hero-img .rimg {
+  width: 100%;
+  height: 100%;
+}
+.imp-hero::before,
+.imp-hero::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.imp-hero::before {
+  top: 0;
+  height: calc(var(--safe-top) + 100px);
+  background: linear-gradient(to bottom, rgba(6, 4, 14, 0.5), rgba(6, 4, 14, 0));
+}
+.imp-hero::after {
+  bottom: -1px;
+  height: 44%;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 60%, transparent) 55%, var(--bg));
+}
+:root[data-theme='light'] .imp-hero::before {
+  background: linear-gradient(to bottom, rgba(6, 4, 14, 0.22), rgba(6, 4, 14, 0));
+}
+/* Just extracted: the photo settles and a holographic sheen crosses it once. */
+.imp-review:not(.from-scan) .imp-hero-img {
+  animation: imp-hero-in 900ms var(--ease-out) both;
+}
+@keyframes imp-hero-in {
+  from {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+}
+.imp-hero-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(167, 139, 255, 0.28) 42%, rgba(127, 214, 255, 0.22) 50%, rgba(255, 154, 214, 0.18) 56%, transparent 68%);
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  mix-blend-mode: screen;
+  animation: imp-sheen 1.3s cubic-bezier(0.4, 0, 0.2, 1) 250ms both;
+}
+@keyframes imp-sheen {
+  from {
+    background-position: 130% 0;
+    opacity: 1;
+  }
+  to {
+    background-position: -40% 0;
+    opacity: 0.2;
+  }
+}
+
+.imp-body {
+  position: relative;
+  z-index: 3;
+  margin-top: -44px;
+  padding: 22px var(--pad) 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background:
+    var(--grain),
+    radial-gradient(90% 240px at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 100%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 62%, transparent) 0, color-mix(in srgb, var(--bg) 94%, transparent) 80px, var(--bg) 160px);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  min-height: 60vh;
+}
+.imp-body::before {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--violet-glow) 75%, transparent), transparent);
+}
+.imp-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  min-width: 0;
+  font-size: 14px;
+}
+.imp-source b {
+  font-weight: 750;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-source .faint {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-title {
+  position: relative;
+  margin-top: 10px;
+  font-size: clamp(26px, 7.4vw, 33px);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.imp-desc {
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: 500;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.imp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.imp-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.imp-fact svg {
+  color: var(--accent-ink);
+}
+
+.imp-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.45;
+}
+.imp-notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+.imp-notice.info {
+  color: var(--ink-2);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.imp-notice.info svg {
+  color: var(--accent-ink);
+}
+.imp-notice.warn {
+  color: var(--gold-ink);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 26%, transparent);
+}
+.imp-link {
+  display: inline;
+  font: inherit;
+  font-weight: 750;
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.imp-section {
+  margin-top: 30px;
+}
+.imp-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.imp-section-head h2 {
+  font-size: 21px;
+  line-height: 1.15;
+}
+.imp-section-head .faint {
+  font-size: 13px;
+  font-weight: 600;
+}
+.imp-ings,
+.imp-ings ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.imp-group + .imp-group {
+  margin-top: 14px;
+}
+.imp-group-title {
+  margin: 8px 0 2px 2px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.imp-ing {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) 1fr;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 8px;
+  margin: 0 -8px;
+  border-radius: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.imp-ings ul > li:last-child {
+  border-bottom-color: transparent;
+}
+.imp-ing-amt {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.imp-ing-unit {
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.imp-ing-name {
+  font-weight: 550;
+  line-height: 1.4;
+}
+.imp-steps .step {
+  margin: 0 -8px;
+  padding: 12px 8px;
+  border-radius: 14px;
+}
+
+.imp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.imp-cb {
+  transition: background 200ms, color 200ms, box-shadow 200ms;
+}
+.imp-cb-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.imp-cb-new {
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 40%, transparent);
+  background: transparent;
+}
+.imp-cb-input {
+  padding: 0 4px 0 14px;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.imp-cb-input input {
+  width: 150px;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.imp-review-end {
+  height: calc(140px + var(--safe-bottom));
+}
+
+/* Cascade: each part rises in as if it had just been read off the page; rows flash violet as they land. */
+.imp-in {
+  animation: imp-rise 560ms var(--ease-out) both;
+  animation-delay: calc(140ms + var(--i, 0) * 46ms);
+}
+.imp-review.from-browser .imp-in {
+  animation-delay: calc(260ms + var(--i, 0) * 46ms);
+}
+@keyframes imp-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+}
+.imp-row {
+  animation-name: imp-rise, imp-row;
+  animation-duration: 560ms, 1100ms;
+  animation-timing-function: var(--ease-out), ease-out;
+}
+@keyframes imp-row {
+  0%,
+  35% {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.imp-glint {
+  background-image: linear-gradient(100deg, var(--ink) 40%, var(--violet-glow) 48%, #fff 50%, var(--violet-glow) 52%, var(--ink) 60%);
+  background-size: 300% 100%;
+  background-position: 0 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation-name: imp-rise, imp-glint;
+  animation-duration: 560ms, 1500ms;
+  animation-timing-function: var(--ease-out), cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes imp-glint {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Top bar over the hero */
+.imp-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 8px) 12px 8px;
+}
+.imp-bar-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--glass-sheen), var(--glass-strong);
+  box-shadow: inset 0 -1px 0 var(--glass-border), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+}
+.imp-bar.solid .imp-bar-bg {
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+.stack-screen[data-moving] .imp-bar-bg {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.imp-bar .icon-btn {
+  position: relative;
+}
+.imp-bar.solid .icon-btn.glass {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.imp-bar-title {
+  position: relative;
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bottom actions */
+.imp-cta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+  padding: 26px var(--pad) calc(var(--safe-bottom) + 14px);
+  background: linear-gradient(to top, var(--bg) 46%, color-mix(in srgb, var(--bg) 0%, transparent));
+  pointer-events: none;
+}
+.imp-cta .btn {
+  pointer-events: auto;
+  min-height: 56px;
+  border-radius: 20px;
+  font-size: 15.5px;
+}
+.imp-cta-edit {
+  flex: none;
+  padding: 0 18px;
+}
+.imp-cta-add {
+  flex: 1;
+  min-width: 0;
+}
+.imp-cta-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.imp-cta-add.added {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--basil) 92%, #fff), var(--basil));
+  color: #062a20;
+  box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--basil) 70%, transparent);
+}
+
+@media (max-width: 360px) {
+  .imp-cta-edit {
+    padding: 0 14px;
+  }
+  .imp-cta .btn {
+    font-size: 14.5px;
+  }
+}
+@media (max-height: 700px) {
+  .imp-card {
+    width: min(100%, 300px);
+  }
+  .imp-work-body {
+    gap: 18px;
+  }
+}

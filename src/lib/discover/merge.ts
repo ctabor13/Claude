@@ -1,7 +1,9 @@
-// Combining the sources' answers into one list: no site floods it, the same recipe never shows twice, and titles that
-// match the whole query come first.
+// Combining the sources' answers into one list: the best matches first (rank.ts), no site flooding it, and the same
+// recipe never twice.
 import type { DiscoverResult } from './types'
-import { normTitle, titleMatches } from './text'
+import { normTitle } from './text'
+import { analyzeQuery, type QueryInfo } from './query'
+import { bandOf, BANDS, scoreLists } from './rank'
 
 /** A URL reduced to what identifies the page: https, no www., no query, hash or trailing slash, lower-case host. */
 export function canonicalUrl(url: string): string {
@@ -49,22 +51,28 @@ export function dedupe(results: DiscoverResult[], seen: Set<string> = new Set())
 }
 
 /**
- * One list from each source's answer (each in that source's own relevance order). Results whose title has every word
- * of the query come first, taken in turns from each source; then the rest, in turns too. Repeats are dropped.
+ * One list from each source's answer. Off-topic results, roundups and other proteins are left out; the rest go best
+ * first, in bands of similar scores, and within a band in turns from each site, so one site can't flood the top.
+ * Repeats are dropped.
  */
-export function mergeResults(lists: DiscoverResult[][], query: string): DiscoverResult[] {
-  const strong = lists.map((l) => l.filter((r) => titleMatches(r.title, query)))
-  const weak = lists.map((l) => l.filter((r) => !titleMatches(r.title, query)))
-  return dedupe([...interleave(strong), ...interleave(weak)])
+export function mergeResults(lists: DiscoverResult[][], query: string | QueryInfo): DiscoverResult[] {
+  const info = typeof query === 'string' ? analyzeQuery(query) : query
+  const scored = scoreLists(lists, info)
+  const out: DiscoverResult[] = []
+  for (let band = 0; band <= BANDS.length; band++) {
+    out.push(...interleave(scored.map((l) => l.filter((x) => bandOf(x.score) === band).map((x) => x.r))))
+  }
+  return dedupe(out)
 }
 
 /**
- * For results that arrive while the list is already on screen: what is shown keeps its place, and the newcomers
- * (merged among themselves) are added after it.
+ * For results that arrive while the list is already on screen: the first `keep` shown stay where they are (what the
+ * eye is on doesn't jump); everything after them is ranked again with the newcomers.
  */
-export function appendMerged(shown: DiscoverResult[], lists: DiscoverResult[][], query: string): DiscoverResult[] {
+export function appendMerged(shown: DiscoverResult[], lists: DiscoverResult[][], query: string | QueryInfo, keep = shown.length): DiscoverResult[] {
   const seen = new Set<string>()
-  dedupe(shown, seen)
-  const fresh = dedupe(mergeResults(lists, query), seen)
-  return fresh.length ? [...shown, ...fresh] : shown
+  const head = dedupe(shown.slice(0, keep), seen)
+  const tail = dedupe([...mergeResults(lists, query), ...shown.slice(keep)], seen)
+  const next = [...head, ...tail]
+  return next.length === shown.length && next.every((r, i) => r.key === shown[i].key) ? shown : next
 }

@@ -1,24 +1,25 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Compass, Film, Globe, Link2, LoaderCircle, PenLine,
+  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Compass, Globe, Link2, LoaderCircle, PenLine, ScanSearch,
   SearchX, Share2, Sparkles, TextQuote, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sheet } from '../components/Sheet'
 import { RecipeImage } from '../components/RecipeImage'
 import { useNav } from '../store/nav'
-import { useData } from '../store/data'
 import { toast } from '../store/toast'
 import { useBackHandler } from '../lib/back'
 import { buzz } from '../lib/haptics'
 import { storeImage } from '../lib/images'
 import { hostname, plural } from '../lib/format'
 import {
-  ImportError, aiImportAvailable, aiImportHandler, firstUrl, importFromText, importFromUrl, isJustUrl, normalizeUrl,
+  aiImportAvailable, aiImportHandler, firstUrl, importFromText, isJustUrl, normalizeUrl,
   pendingImageColors, previewText, type AiImportInput, type ImportErrorKind,
 } from '../lib/importRecipe'
 import type { ParsedRecipe } from '../lib/parse'
 import { openDiscover, preloadDiscover } from './DiscoverEntry'
+import { openLinkImport, preloadImport } from './ImportEntry'
+import { browserAvailable, openRecipeBrowser, preloadRecipeBrowser } from '../lib/browser'
 import './AddSheet.css'
 
 type Mode = 'menu' | 'link' | 'text' | 'ai'
@@ -29,13 +30,15 @@ type LinkState =
   | { s: 'done'; draft: ParsedRecipe }
 
 const spring = { type: 'spring', stiffness: 460, damping: 38 } as const
-const LINK_STAGES = ['Fetching the page', 'Finding ingredients', 'Reading the steps', 'Tidying up']
+/** Where the recipe browser starts when opened from the sheet. */
+const SEARCH_HOME = 'https://www.google.com/'
 const AI_STAGES = ['Reading it', 'Finding ingredients', 'Reading the steps', 'Tidying up']
 
 export function AddSheet() {
   const open = useNav((s) => s.addOpen)
   const importText = useNav((s) => s.importText)
   const importImage = useNav((s) => s.importImage)
+  const importAsText = useNav((s) => s.importAsText)
   const setAddOpen = useNav((s) => s.setAddOpen)
 
   const [mode, setMode] = useState<Mode>('menu')
@@ -79,39 +82,18 @@ export function AddSheet() {
     if (note) setTimeout(() => toast({ text: note, icon: 'info' }, 6500), 650)
   }
 
-  const startImport = async (raw: string) => {
+  /** A link is read full screen (screens/Import.tsx): the scan, its progress bar, then "Add to your recipes". */
+  const startImport = (raw: string, withText = fallbackText) => {
     const target = normalizeUrl(raw)
     if (!target) {
       buzz('warning')
       setLink({ s: 'error', kind: 'invalid', message: "That doesn't look like a link. Check it and try again." })
       return
     }
-    setUrl(target)
-    const token = ++run.current
+    run.current++
     buzz('light')
-    setLink({ s: 'loading', host: hostname(target) ?? target })
-    const started = Date.now()
-    let result: ParsedRecipe | null = null
-    let error: ImportError | null = null
-    try {
-      result = await importFromUrl(target, useData.getState().settings.corsProxy || undefined)
-    } catch (e) {
-      error = e instanceof ImportError ? e : new ImportError('unreachable', "We couldn't open that page.")
-    }
-    // Let the progress state breathe so a fast answer doesn't flash.
-    const wait = 900 - (Date.now() - started)
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait))
-    if (token !== run.current) return
-    if (result) {
-      buzz('success')
-      setLink({ s: 'done', draft: result })
-      const draft = result
-      setTimeout(() => token === run.current && finish(draft), 750)
-    } else if (error) {
-      buzz('warning')
-      if (error.caption) setFallbackText(error.caption)
-      setLink({ s: 'error', kind: error.kind, message: error.message, caption: error.caption })
-    }
+    setUrl(target)
+    openLinkImport(target, { text: withText || undefined })
   }
 
   const runAi = async (input: AiImportInput) => {
@@ -145,13 +127,22 @@ export function AddSheet() {
   }
 
   // Fresh state every time the sheet opens; shared text/links start the right flow straight away.
-  const onOpen = useEffectEvent((importText: string | null, importImage: string | null) => {
+  const onOpen = useEffectEvent((importText: string | null, importImage: string | null, asText: typeof importAsText) => {
     setLink({ s: 'idle' })
     setAi({ s: 'idle' })
     setPhotoBusy(false)
     setDir(1)
     setSourceUrl(null)
     setFallbackText('')
+    if (asText) {
+      // Back from a link that couldn't be read: its caption (or nothing) to write up, with the link as the source.
+      setMode('text')
+      setUrl('')
+      setText(asText.text)
+      setSourceUrl(asText.sourceUrl)
+      setTimeout(() => textInput.current?.focus(), 320)
+      return
+    }
     if (importImage) {
       // An image shared from another app (main.tsx only sends it here when AI import is ready).
       const image = dataUrlToBlob(importImage)
@@ -173,12 +164,11 @@ export function AddSheet() {
     const rest = (found ? importText.replace(found, '') : importText).trim()
     const p = previewText(rest)
     if (found && !(p.ingredients >= 2 && p.steps >= 1)) {
-      // A link (maybe with a title or blurb): fetch it.
-      setMode('link')
-      setUrl(found)
+      // A link (maybe with a title or blurb): read it full screen.
+      setMode('menu')
+      setUrl('')
       setText('')
-      setFallbackText(rest.length > 40 ? rest : '')
-      void startImport(found)
+      startImport(found, rest.length > 40 ? rest : '')
     } else {
       // A caption or note (maybe with a link to the post): parse the text.
       setMode('text')
@@ -190,19 +180,9 @@ export function AddSheet() {
   // Syncs to the nav store (the + button, or a share that may arrive before this sheet mounts);
   // layout timing so the first painted frame of the sheet already shows the right pane.
   useLayoutEffect(() => {
-    if (open) onOpen(importText, importImage)
+    if (open) onOpen(importText, importImage, importAsText)
     else run.current++
-  }, [open, importText, importImage])
-
-  const toText = () => {
-    run.current++
-    buzz('light')
-    const u = normalizeUrl(url)
-    if (u) setSourceUrl(u)
-    if (fallbackText && !text.trim()) setText(fallbackText)
-    setLink({ s: 'idle' })
-    go('text')
-  }
+  }, [open, importText, importImage, importAsText])
 
   const pasteLink = async () => {
     buzz('light')
@@ -212,7 +192,7 @@ export function AddSheet() {
       const found = normalizeUrl(clip)
       if (found) {
         setUrl(found)
-        void startImport(found)
+        startImport(found)
       } else if (clip.length > 40) {
         // Not a link but plenty of text: that's a recipe to read, not fetch.
         setText(clip)
@@ -232,8 +212,7 @@ export function AddSheet() {
       const clip = await navigator.clipboard.readText()
       if (!clip.trim()) throw new Error('empty')
       if (isJustUrl(clip)) {
-        go('link')
-        void startImport(clip.trim())
+        startImport(clip.trim())
         return
       }
       setText((t) => (t.trim() ? t.replace(/\s*$/, '\n\n') + clip : clip))
@@ -320,6 +299,14 @@ export function AddSheet() {
                   setAddOpen(false)
                   openDiscover()
                 }}
+                onBrowse={
+                  browserAvailable()
+                    ? () => {
+                        setAddOpen(false)
+                        openRecipeBrowser(SEARCH_HOME)
+                      }
+                    : undefined
+                }
               />
             )}
             {mode === 'link' && (
@@ -332,13 +319,7 @@ export function AddSheet() {
                   if (link.s === 'error') setLink({ s: 'idle' })
                 }}
                 onPaste={pasteLink}
-                onImport={(u) => void startImport(u ?? url)}
-                onCancel={() => {
-                  run.current++
-                  setLink({ s: 'idle' })
-                }}
-                onText={toText}
-                onAiShots={aiImportAvailable() ? () => aiFileInput.current?.click() : undefined}
+                onImport={(u) => startImport(u ?? url)}
               />
             )}
             {mode === 'text' && (
@@ -351,8 +332,7 @@ export function AddSheet() {
                   // Pasting a lone link here means "import this link".
                   if (isJustUrl(v) && v.trim().length - text.trim().length > 8) {
                     setText('')
-                    go('link')
-                    void startImport(v.trim())
+                    startImport(v.trim())
                     return
                   }
                   setText(v)
@@ -420,9 +400,7 @@ export function AddSheet() {
         onChange={(e) => {
           const files = [...(e.target.files ?? [])].slice(0, 4)
           e.target.value = ''
-          // From a video's "not in the caption" card, the video stays the recipe's source.
-          const source = mode === 'link' ? normalizeUrl(url) : null
-          if (files.length) void runAi({ image: files[0], images: files, sourceUrl: source })
+          if (files.length) void runAi({ image: files[0], images: files, sourceUrl: null })
         }}
       />
     </Sheet>
@@ -469,9 +447,13 @@ function AutoHeight({ children }: { children: ReactNode }) {
 
 /* ------------------------------------------------------------------ menu */
 
-function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi, onDiscover }: { photoBusy: boolean; onLink: () => void; onText: () => void; onWrite: () => void; onPhoto: () => void; onAi?: () => void; onDiscover: () => void }) {
-  // The Discover screen's code loads while the sheet is open, so its tile opens it at once.
-  useEffect(preloadDiscover, [])
+function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi, onDiscover, onBrowse }: { photoBusy: boolean; onLink: () => void; onText: () => void; onWrite: () => void; onPhoto: () => void; onAi?: () => void; onDiscover: () => void; onBrowse?: () => void }) {
+  // The Discover, import and recipe browser code loads while the sheet is open, so their tiles open at once.
+  useEffect(() => {
+    preloadDiscover()
+    preloadImport()
+    preloadRecipeBrowser()
+  }, [])
   const tiles: { key: string; icon: ReactNode; title: string; sub: string; onClick: () => void; tone: string }[] = [
     { key: 'link', icon: <Link2 size={24} strokeWidth={2.3} />, title: 'Paste a link', sub: 'Instagram, TikTok or any recipe site', onClick: onLink, tone: 'link' },
     { key: 'text', icon: <TextQuote size={24} strokeWidth={2.3} />, title: 'Paste text', sub: 'From a caption, a message or a note', onClick: onText, tone: 'text' },
@@ -486,6 +468,9 @@ function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi, onDiscover }:
     },
   ]
   tiles.push({ key: 'discover', icon: <Compass size={24} strokeWidth={2.3} />, title: 'Discover recipes', sub: 'Search food blogs online and save what you like', onClick: onDiscover, tone: 'discover' })
+  if (onBrowse) {
+    tiles.push({ key: 'browse', icon: <ScanSearch size={24} strokeWidth={2.3} />, title: 'Find it on Google', sub: 'Browse any site, then tap Import on the recipe', onClick: onBrowse, tone: 'browse' })
+  }
   if (onAi) {
     tiles.push({ key: 'ai', icon: <WandSparkles size={24} strokeWidth={2.3} />, title: 'Read it with AI', sub: 'Snap a cookbook page or a messy screenshot', onClick: onAi, tone: 'ai' })
   }
@@ -524,31 +509,26 @@ function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi, onDiscover }:
 /* ------------------------------------------------------------------ link */
 
 function LinkPane({
-  url, state, inputRef, onUrl, onPaste, onImport, onCancel, onText, onAiShots,
+  url, state, inputRef, onUrl, onPaste, onImport,
 }: {
   url: string
+  /** idle, or a link that doesn't parse ('invalid'); reading it happens full screen (screens/Import.tsx) */
   state: LinkState
   inputRef: RefObject<HTMLInputElement | null>
   onUrl: (v: string) => void
   onPaste: () => void
   onImport: (url?: string) => void
-  onCancel: () => void
-  onText: () => void
-  /** Pick screenshots to read with AI (when a key is saved). */
-  onAiShots?: () => void
 }) {
-  const noCaption = state.s === 'error' && state.kind === 'nocaption'
-  const busy = state.s === 'loading' || state.s === 'done'
   const valid = normalizeUrl(url) !== null
   return (
     <div className="add-link">
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!busy) onImport()
+          onImport()
         }}
       >
-        <label className={`field add-url ${busy ? 'busy' : ''}`}>
+        <label className={`field add-url ${state.s === 'error' ? 'bad' : ''}`}>
           <Link2 size={19} strokeWidth={2.4} />
           <input
             ref={inputRef}
@@ -571,53 +551,34 @@ function LinkPane({
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
-            readOnly={busy}
             aria-label="Recipe link"
+            aria-invalid={state.s === 'error' || undefined}
           />
-          {url && !busy ? (
+          {url ? (
             <button type="button" className="add-clear" aria-label="Clear link" onClick={() => { onUrl(''); inputRef.current?.focus() }}>
               <X size={14} strokeWidth={3} />
             </button>
           ) : null}
-          {!busy && (
-            <button type="button" className="add-paste" onClick={onPaste}>
-              <ClipboardPaste size={16} strokeWidth={2.4} /> Paste
-            </button>
-          )}
+          <button type="button" className="add-paste" onClick={onPaste}>
+            <ClipboardPaste size={16} strokeWidth={2.4} /> Paste
+          </button>
         </label>
       </form>
 
       <AnimatePresence mode="popLayout" initial={false}>
-        {state.s === 'idle' ? (
-          <motion.div key="idle" className="add-link-idle" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
-            <p className="add-hint muted">Copy the link from the share menu of a post or page, then paste it here.</p>
-            <motion.button type="button" className="btn btn-primary btn-block add-go" whileTap={{ scale: 0.96 }} disabled={!valid} onClick={() => onImport()}>
-              <Sparkles size={18} strokeWidth={2.4} /> Import recipe
-            </motion.button>
-          </motion.div>
+        {state.s === 'error' ? (
+          <motion.p key="bad" className="add-hint add-bad" role="alert" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
+            {state.message}
+          </motion.p>
         ) : (
-          <motion.div key="state" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
-            <WorkState
-              state={state}
-              stages={LINK_STAGES}
-              textLabel={noCaption ? (state.s === 'error' && state.caption ? 'Write it up from the caption' : 'Write it up myself') : undefined}
-              errorIcon={noCaption ? <Film size={26} /> : undefined}
-              extra={
-                !noCaption ? undefined : onAiShots ? (
-                  <motion.button type="button" className="btn btn-soft btn-block" whileTap={{ scale: 0.96 }} onClick={onAiShots}>
-                    <WandSparkles size={18} strokeWidth={2.4} /> Screenshot it, read with AI
-                  </motion.button>
-                ) : (
-                  <p className="add-hint muted">Tip: with an Anthropic key in Settings, Igloo Eats can read screenshots of the video.</p>
-                )
-              }
-              onCancel={onCancel}
-              onText={onText}
-              onRetry={() => onImport()}
-            />
-          </motion.div>
+          <motion.p key="hint" className="add-hint muted" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
+            Copy the link from the share menu of a post or page, then paste it here.
+          </motion.p>
         )}
       </AnimatePresence>
+      <motion.button type="button" className="btn btn-primary btn-block add-go" whileTap={{ scale: 0.96 }} disabled={!valid} onClick={() => onImport()}>
+        <Sparkles size={18} strokeWidth={2.4} /> Import recipe
+      </motion.button>
     </div>
   )
 }

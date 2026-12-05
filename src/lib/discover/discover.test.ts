@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { decodeHtml, htmlToText, isRoundup, normTitle, tidyExcerpt, tidyTitle, titleMatches } from './text'
+import { decodeHtml, htmlToText, isRoundup, normTitle, tidyExcerpt, tidyTitle } from './text'
 import { parseWpPosts, wpImage, wpSearchUrl } from './wordpress'
 import {
   isWholeMeal, mealLookupUrl, mealResults, mealToRecipe, mealToResult, mealdbSearchUrls, parseMeals, splitInstructions,
 } from './mealdb'
 import { appendMerged, canonicalUrl, dedupe, interleave, mergeResults } from './merge'
-import { cachedSearch, rememberSearch, searchOnline, withTimeout } from './search'
+import { cachedSearch, logOutcome, rememberSearch, searchOnline, withTimeout } from './search'
+import { clearSearchLog, searchLog } from './status'
 import { createCache, queryKey } from './cache'
 import { addRecent, clearRecents, getRecents, removeRecent } from './recents'
 import { ELSEWHERE, withRecipe } from './elsewhere'
@@ -61,19 +62,12 @@ describe('text', () => {
     expect(normTitle('Chocolate Chip Cookies')).toBe(normTitle('chocolate chip cookie'))
   })
 
-  it('matches every meaningful query word in a title, plurals included', () => {
-    expect(titleMatches('Crispy Baked Chicken Thighs', 'chicken thigh')).toBe(true)
-    expect(titleMatches('Crispy Baked Chicken Thigh', 'chicken thighs')).toBe(true)
-    expect(titleMatches('Chewy Chocolate Chip Cookie', 'cookies')).toBe(true)
-    expect(titleMatches('Chicken Noodle Soup', 'chicken thighs')).toBe(false)
-    expect(titleMatches('Anything', 'easy recipes')).toBe(false)
-  })
-
   it('spots roundups but not recipes that start with a number', () => {
     expect(isRoundup('25 Easy Chicken Thigh Recipes')).toBe(true)
     expect(isRoundup('15 Best Vegan Cookies')).toBe(true)
     expect(isRoundup('Weekly Meal Plan #12')).toBe(true)
-    expect(isRoundup('30 Minute Chicken Dinners')).toBe(false)
+    expect(isRoundup('30 Minute Chicken Dinners')).toBe(true)
+    expect(isRoundup('30 Minute Chicken Fajitas')).toBe(false)
     expect(isRoundup('5 Ingredient Peanut Butter Cookies')).toBe(false)
     expect(isRoundup('One Pot Chili')).toBe(false)
     expect(isRoundup('3-Ingredient Banana Pancakes')).toBe(false)
@@ -87,16 +81,23 @@ describe('wordpress', () => {
     const u = new URL(wpSearchUrl(BB, '  chicken thighs '))
     expect(u.origin + u.pathname).toBe('https://www.budgetbytes.com/wp-json/wp/v2/posts')
     expect(u.searchParams.get('search')).toBe('chicken thighs')
-    expect(u.searchParams.get('per_page')).toBe('8')
+    expect(u.searchParams.get('per_page')).toBe('10')
     expect(u.searchParams.get('orderby')).toBe('relevance')
     expect(u.searchParams.get('_embed')).toBe('wp:featuredmedia')
     const fields = u.searchParams.get('_fields')!.split(',')
-    // _links must be kept for _embed to work alongside _fields
+    // _links and _embedded must both be kept for _embed to work alongside _fields
     expect(fields).toEqual(expect.arrayContaining(['link', 'title', 'excerpt', '_links', '_embedded']))
+    // the retry for sites that trip over _fields: whole posts, photo still embedded
+    const whole = new URL(wpSearchUrl(BB, 'soup', { fields: false, perPage: 5 }))
+    expect(whole.searchParams.has('_fields')).toBe(false)
+    expect(whole.searchParams.get('_embed')).toBe('wp:featuredmedia')
+    expect(whole.searchParams.get('per_page')).toBe('5')
   })
 
-  it('maps posts to results: tidy titles, a ~600px photo, roundups left out', () => {
-    const out = parseWpPosts(JSON.stringify(wpBudgetBytes), BB)
+  it('maps posts to results: tidy titles, a ~600px photo; roundups are left to the ranking', () => {
+    const all = parseWpPosts(JSON.stringify(wpBudgetBytes), BB)
+    expect(all.map((r) => r.title)).toContain('25 Easy Chicken Thigh Recipes')
+    const out = mergeResults([all], 'chicken thighs')
     expect(out.map((r) => r.title)).toEqual(['Crispy Baked Chicken Thighs', 'Honey Garlic Chicken Thighs – One Pan & 30 Minutes'])
     expect(out[0]).toMatchObject({
       kind: 'wordpress',
@@ -272,6 +273,8 @@ function fakeFetch(routes: Record<string, string | (() => Promise<string>)>) {
 describe('searchOnline', () => {
   const sites: WpSite[] = [BB, RT, { host: 'slow.example', name: 'Slow' }, { host: 'off.example', name: 'Off' }, { host: 'down.example', name: 'Down' }]
 
+  afterEach(() => clearSearchLog())
+
   it('asks every source in parallel, survives failures and timeouts, and merges without flooding', async () => {
     const { fn, calls } = fakeFetch({
       'www.budgetbytes.com': JSON.stringify(wpBudgetBytes),
@@ -284,9 +287,22 @@ describe('searchOnline', () => {
     const progress: number[] = []
     const out = await searchOnline('chicken thighs', { fetchText: fn, sites, timeoutMs: 60 }, (p) => progress.push(p.done))
     expect(out.total).toBe(6)
-    expect(out.answered).toBe(4) // budget bytes, recipetin, off (an answer with nothing usable), mealdb
-    expect(out.failed).toBe(2) // slow (timed out), down (no route)
+    expect(out.answered).toBe(3) // budget bytes, recipetin, mealdb
+    expect(out.failed).toBe(3) // slow (timed out), off (API closed), down (no route)
     expect(progress).toEqual([1, 2, 3, 4, 5, 6])
+    expect(out.statuses.map((s) => [s.name, s.state, s.count])).toEqual([
+      ['Budget Bytes', 'found', 2],
+      ['RecipeTin Eats', 'found', 2],
+      ['Slow', 'slow', 0],
+      ['Off', 'blocked', 0],
+      ['Down', 'unreachable', 0],
+      ['TheMealDB', 'found', 2],
+    ])
+    expect(out.statuses[0].hidden).toBe(1) // the roundup
+    expect(out.statuses[3].detail).toBe('API closed (rest_disabled)')
+    expect(searchLog()).toEqual([])
+    logOutcome(out)
+    expect(searchLog()[0]).toMatchObject({ query: 'chicken thighs', results: out.results.length })
     expect(calls.filter((c) => c.includes('themealdb'))).toHaveLength(2)
     const sitesInOrder = out.results.map((r) => r.site)
     // the first round has one result from each source that had matches
@@ -300,6 +316,7 @@ describe('searchOnline', () => {
     const { fn } = fakeFetch({})
     const out = await searchOnline('soup', { fetchText: fn, sites: [BB] })
     expect(out).toMatchObject({ answered: 0, failed: 2, results: [] })
+    expect(out.statuses.map((s) => s.state)).toEqual(['unreachable', 'unreachable'])
     const blank = await searchOnline('   ', { fetchText: fn, sites: [BB], mealdb: false })
     expect(blank).toMatchObject({ answered: 1, results: [] })
   })

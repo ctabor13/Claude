@@ -44,11 +44,19 @@ If several recipes appear, take the main one. If there is no recipe at all, set 
 
 export class AiImportError extends Error {}
 
+/** Most photos read in one request: the pages of one recipe (a spread, a long card, ingredients and method apart). */
+export const MAX_IMAGES = 10
+
+/** What Claude is told about several photos: they are consecutive pages of one recipe, in order. */
+export function pagesPrompt(n: number): string {
+  return `These ${n} photos are consecutive pages of ONE recipe, in order: page 1 comes first, then page 2, and so on. Read them together as a single recipe. The ingredients may be on one page and the method on another, and a list or a sentence can run on from one page to the next: join it up in order rather than repeating or splitting it. Ignore anything on the pages that belongs to a different recipe.`
+}
+
 export interface AiInput {
   apiKey: string
   /** pasted text, caption or page text */
   text?: string
-  /** photos of a cookbook page or recipe card */
+  /** photos of a cookbook page or recipe card; several are consecutive pages of one recipe, in order (up to MAX_IMAGES) */
   images?: Blob[]
   sourceUrl?: string
   signal?: AbortSignal
@@ -62,12 +70,15 @@ export async function aiExtractRecipe({ apiKey, text, images = [], sourceUrl, si
   const client = new Anthropic({ apiKey: apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 })
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = []
-  for (const img of images.slice(0, 4)) {
+  const pages = images.slice(0, MAX_IMAGES)
+  for (const [i, img] of pages.entries()) {
+    // Each page is labelled, so the order is unmistakable.
+    if (pages.length > 1) content.push({ type: 'text', text: `Page ${i + 1} of ${pages.length}:` })
     const data = await toJpegBase64(img)
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })
   }
   const parts = [
-    images.length ? 'Read the recipe in these photos.' : 'Extract the recipe from this source.',
+    pages.length > 1 ? pagesPrompt(pages.length) : pages.length ? 'Read the recipe in this photo.' : 'Extract the recipe from this source.',
     sourceUrl ? `Source: ${sourceUrl}` : '',
     text?.trim() ? `<source>\n${text.trim().slice(0, 60000)}\n</source>` : '',
   ].filter(Boolean)

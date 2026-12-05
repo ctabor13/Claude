@@ -61,7 +61,7 @@ export function tidyExcerpt(html: unknown, max = 180): string {
 }
 
 /** Words that say nothing about which dish it is. */
-const FILLER = new Set(['the', 'a', 'an', 'and', 'with', 'of', 'my', 'best', 'easy', 'easiest', 'simple', 'perfect', 'homemade', 'recipe', 'recipes', 'how', 'to', 'make', 'ever'])
+export const FILLER = new Set(['the', 'a', 'an', 'and', 'with', 'of', 'my', 'best', 'easy', 'easiest', 'simple', 'perfect', 'homemade', 'recipe', 'recipes', 'how', 'to', 'make', 'ever'])
 
 /** Light English stemming for matching: "thighs" -> "thigh", "dishes" -> "dish", "cookies" and "cookie" -> "cooki". */
 export function stem(w: string): string {
@@ -73,7 +73,8 @@ export function stem(w: string): string {
   return w
 }
 
-function words(s: string): string[] {
+/** Lower-case words without accents or punctuation: "Crock-Pot Mac & Cheese" -> crock pot mac and cheese. */
+export function words(s: string): string[] {
   return s
     .toLowerCase()
     .normalize('NFD')
@@ -91,24 +92,25 @@ export function normTitle(title: string): string {
     .join(' ')
 }
 
-/** True when every meaningful word of the query appears in the title ("chicken thighs" in "Crispy Baked Chicken Thighs"). */
-export function titleMatches(title: string, query: string): boolean {
-  const q = words(query).filter((w) => !FILLER.has(w)).map(stem)
-  if (!q.length) return false
-  const t = words(title).map(stem)
-  return q.every((w) => t.some((tw) => tw === w || (w.length >= 4 && tw.startsWith(w))))
-}
+/** Words in a title that mean it lists recipes rather than being one. */
+const ROUNDUP_WORDS =
+  /\b(?:recipes|ideas|round-?\s?ups?|meal plans?|menus?|gift guides?|giveaway|collection|what (?:i|we) ate|grocery haul|link love|favou?rite things|friday finds|recipe index)\b/
 
 /**
- * Posts that list other recipes rather than being one: "25 Easy Chicken Thigh Recipes", "Weekly Meal Plan",
- * "Holiday Gift Guide". They have no recipe card to read, so they're left out of the results.
+ * Posts that list other recipes rather than being one: "25 Easy Chicken Thigh Recipes", "Favorite Mexican Crockpot
+ * Recipes", "Weeknight Dinner Ideas", "Thanksgiving Menu", "What to Serve with Chili", "Easy Freezer Meals". They have
+ * no recipe card to read, so they're left out of the results. A recipe called "Recipe" (singular) is kept.
  */
 export function isRoundup(title: string): boolean {
-  const t = title.toLowerCase()
-  if (/\b(?:round-?up|meal plans?|gift guide|giveaway|what i ate|grocery haul|link love|weekly menu|favorite things|friday finds)\b/.test(t)) return true
+  const t = title.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
+  if (ROUNDUP_WORDS.test(t)) return true
+  // "What to Make with Leftover Ham", "Ways to Use Zucchini", "Things to Bake This Weekend"
+  if (/(?:^|\b)(?:what to (?:make|serve|eat|cook|bake|bring|do)|ways to|things to)\b/.test(t)) return true
+  // "Easy Weeknight Dinners", "Freezer Meals", "Meals for Two", "Dinners Under $10"
+  if (/\b(?:dinners|meals|lunches|breakfasts)(?:$|\s+(?:for|to|under|that|you|in|with)\b)/.test(t)) return true
   const counted = /^\s*(?:the\s+)?(?:top\s+|our\s+)?\d{1,3}\+?\s+(?!-?\s*(?:minute|min\b|ingredient|hour|step|layer|bean|spice|clove|egg|cheese))/.test(t)
   if (!counted) return false
-  // "15 Best Vegan Cookies", "25 Easy Chicken Thigh Recipes"
+  // "15 Best Vegan Cookies", "10 Cozy Soups"
   if (/^\s*(?:the\s+)?(?:top\s+|our\s+)?\d{1,3}\+?\s+(?:best|easy|favou?rite|healthy|quick|cozy|cosy|delicious|amazing|essential|must-make)\b/.test(t)) return true
-  return /\b(?:recipes|ideas|ways|dishes|meals|dinners|lunches|breakfasts|desserts|favou?rites|things|swaps|tips)\b/.test(t)
+  return /\b(?:ways|dishes|desserts|favou?rites|things|swaps|tips|soups|salads|sides|snacks|cookies|cakes|appetizers)\b/.test(t)
 }

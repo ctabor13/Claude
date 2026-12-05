@@ -113,24 +113,50 @@ export function sourceNameFor(url?: string | null): string | null {
 }
 
 /**
+ * Where an import is up to, for progress bars (lib/importProgress.ts). In order: 'fetch' (a recipe site) or 'video'
+ * (a TikTok / Instagram / YouTube post) as it starts; then 'read' once the page is in, or 'caption' / 'ai' for a post;
+ * 'found' with the recipe as soon as it is read; 'photo' while its photo is saved on the device.
+ */
+export type ImportProgressEvent =
+  | { stage: 'fetch' | 'video' | 'read' | 'caption' | 'ai' | 'photo' }
+  | { stage: 'found'; recipe: ParsedRecipe }
+export type ImportProgressHandler = (e: ImportProgressEvent) => void
+
+/**
  * Fetches a page and pulls the recipe out of it (JSON-LD / microdata first, then the post caption
  * for Instagram / TikTok style pages). Throws ImportError with a friendly message.
  */
-export async function importFromUrl(url: string, corsProxy?: string): Promise<ParsedRecipe> {
+export async function importFromUrl(
+  url: string,
+  corsProxy?: string,
+  opts: { onProgress?: ImportProgressHandler } = {},
+): Promise<ParsedRecipe> {
   const target = normalizeUrl(url)
   if (!target) throw importError('invalid')
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw importError('offline')
 
+  const report = progressReporter(opts.onProgress)
   const kind = socialKind(target)
-  const recipe =
-    kind === 'tiktok' || kind === 'instagram' || kind === 'youtube'
-      ? await importVideo(kind, target, corsProxy)
-      : await importPage(target, corsProxy)
-  return keepImageLocally(recipe)
+  const video = kind === 'tiktok' || kind === 'instagram' || kind === 'youtube'
+  report({ stage: video ? 'video' : 'fetch' })
+  const recipe = video ? await importVideo(kind, target, corsProxy, report) : await importPage(target, corsProxy, report)
+  report({ stage: 'found', recipe })
+  return keepImageLocally(recipe, report)
+}
+
+/** Progress callbacks never break an import. */
+function progressReporter(cb?: ImportProgressHandler): ImportProgressHandler {
+  return (e) => {
+    try {
+      cb?.(e)
+    } catch {
+      /* a broken progress bar must not stop the import */
+    }
+  }
 }
 
 /** A recipe site (or anything else): structured data first, then the page's description as a caption. */
-async function importPage(target: string, corsProxy?: string): Promise<ParsedRecipe> {
+async function importPage(target: string, corsProxy: string | undefined, report: ImportProgressHandler): Promise<ParsedRecipe> {
   let html: string
   try {
     html = await fetchText(target, corsProxy ? { corsProxy } : undefined)
@@ -138,6 +164,7 @@ async function importPage(target: string, corsProxy?: string): Promise<ParsedRec
     throw fetchFailed(e, corsProxy)
   }
   if (!html || !html.trim()) throw importError('notfound')
+  report({ stage: 'read' })
 
   const recipe = recipeFromHtml(html, target)
   if (!recipe) throw importError('notfound')
@@ -162,7 +189,7 @@ function fetchFailed(e: unknown, corsProxy?: string): ImportError {
  * 3. if that comes out thin and the user has saved an AI key, let Claude read the caption.
  * When the caption simply has no recipe, throws ImportError('nocaption') carrying the caption.
  */
-async function importVideo(kind: SocialKind, target: string, corsProxy?: string): Promise<ParsedRecipe> {
+async function importVideo(kind: SocialKind, target: string, corsProxy: string | undefined, report: ImportProgressHandler): Promise<ParsedRecipe> {
   const opts = corsProxy ? { corsProxy } : undefined
   let post: SocialPost | null
   try {
@@ -171,6 +198,7 @@ async function importVideo(kind: SocialKind, target: string, corsProxy?: string)
     throw fetchFailed(e, corsProxy)
   }
   if (!post) throw importError('unreachable')
+  report({ stage: 'caption' })
 
   // 1. "Full recipe: https://myblog.com/..." in the description.
   for (const link of recipeLinks(post.caption, 2)) {
@@ -212,6 +240,7 @@ async function importVideo(kind: SocialKind, target: string, corsProxy?: string)
   let byAi = false
   let note: string | undefined
   if (!(ings >= 2 && steps >= 1) && (caption.length >= 40 || transcript) && aiImportAvailable() && aiHandler) {
+    report({ stage: 'ai' })
     try {
       const fromAi = await aiHandler({ text: [post.title, caption, spoken].filter(Boolean).join('\n\n'), sourceUrl: post.url })
       if (hasRecipe(fromAi)) {
@@ -345,8 +374,9 @@ function absolutize(src: string, base: string): string | undefined {
  * In the app, saves the recipe's photo on the device: video thumbnails come from signed links that stop working
  * after a few days, and a local copy also shows offline. Keeps the web address if the download fails.
  */
-export async function keepImageLocally(recipe: ParsedRecipe): Promise<ParsedRecipe> {
+export async function keepImageLocally(recipe: ParsedRecipe, onProgress?: ImportProgressHandler): Promise<ParsedRecipe> {
   if (!isNative || !recipe.image || !/^https?:/i.test(recipe.image)) return recipe
+  progressReporter(onProgress)({ stage: 'photo' })
   try {
     const blob = await Promise.race([
       fetchBlob(recipe.image),

@@ -17,6 +17,8 @@ import { Inbox } from './screens/Inbox'
 import { ChatScreen } from './screens/Chat'
 import { SharedRecipe } from './screens/SharedRecipe'
 import { DiscoverRoute } from './screens/DiscoverEntry'
+import { ImportRoute } from './screens/ImportEntry'
+import { ScanRoute } from './screens/ScanEntry'
 import { initSocial } from './lib/cloud/social'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
@@ -172,6 +174,15 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       break
     case 'discover':
       body = <DiscoverRoute query={r.query} open={r.open} />
+      break
+    case 'import':
+      // Links rise as a task; a recipe from the recipe browser materialises in place as the browser fades away.
+      kind = r.from === 'browser' ? 'morph' : 'up'
+      swipe = false
+      body = <ImportRoute url={r.url} draft={r.draft} text={r.text} favicon={r.favicon} from={r.from} />
+      break
+    case 'scan':
+      body = <ScanRoute pages={r.pages} />
       break
   }
   return (

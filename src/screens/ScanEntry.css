@@ -1,0 +1,9 @@
+/* The Scan a recipe screen's loading frame (prefix .scn-, shared with ScanImport.css). */
+.scn-wait {
+  position: absolute;
+  inset: 0;
+  padding: calc(var(--safe-top) + 8px) 12px 0;
+}
+.scn-unavailable {
+  margin-top: 12vh;
+}

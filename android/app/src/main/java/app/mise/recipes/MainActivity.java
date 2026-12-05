@@ -12,6 +12,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareIntentPlugin.class);
         // AppUpdatePlugin downloads new builds from the GitHub release and opens the system installer.
         registerPlugin(AppUpdatePlugin.class);
+        // RecipeBrowserPlugin: the in-app recipe browser with the "Import recipe" overlay (src/lib/browser.ts).
+        registerPlugin(RecipeBrowserPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

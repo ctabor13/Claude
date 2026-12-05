@@ -287,3 +287,43 @@ export const wpStoryPage = `<!DOCTYPE html><html><head><title>Our trip to Lisbon
 <meta property="og:description" content="We ate our way through Lisbon. Here are the highlights." />
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Our trip to Lisbon"}]}</script>
 </head><body><p>We ate our way through Lisbon.</p></body></html>`
+
+const POY = 'https://pinchofyum.com'
+
+function post(base: string, id: number, title: string, excerpt: string) {
+  const slug = title.toLowerCase().replace(/&#?\w+;/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return {
+    id,
+    link: `${base}/${slug}/`,
+    title: { rendered: title },
+    excerpt: { rendered: `<p>${excerpt}</p>\n`, protected: false },
+    featured_media: 0,
+    jetpack_featured_media_url: `${base}/wp-content/uploads/${slug}.jpg`,
+    _links: links(base, id),
+  }
+}
+
+/**
+ * The owner's real search, "CrockPot salsa chicken", on a phone: only Pinch of Yum answered, with these four at the
+ * top (titles as reported; excerpts written for the test in the blog's style).
+ */
+export const wpPinchCrockpot = [
+  post(POY, 9101, 'Easy Crockpot Carnitas', 'Pork shoulder slow-cooked with orange, garlic and cumin until it falls apart, then crisped. Pile into tacos with salsa, or see our crockpot chicken version.'),
+  post(POY, 9102, 'Jalape&ntilde;o Lime Chicken Soup', 'A cozy, spicy soup with chicken, jalapeños, lime and a jar of salsa verde, made in the crockpot or Instant Pot.'),
+  post(POY, 9103, 'Favorite Mexican Crockpot Recipes', 'Our favorite set-it-and-forget-it Mexican recipes: salsa chicken, carnitas, enchilada soup and more.'),
+  post(POY, 9104, 'Crockpot Mexican Chicken', 'Chicken thighs, salsa, cumin and lime in the crockpot. Shred it for tacos, burrito bowls and nachos.'),
+]
+
+/** Other sites' answers to the simpler searches the owner's query now also sends. */
+export const wpSalsaChicken = {
+  budgetbytes: [post('https://www.budgetbytes.com', 501, 'Slow Cooker Salsa Chicken', 'Four ingredients and your slow cooker: tender, shreddable salsa chicken for tacos and bowls.')],
+  budgetbytesCore: [
+    post('https://www.budgetbytes.com', 501, 'Slow Cooker Salsa Chicken', 'Four ingredients and your slow cooker: tender, shreddable salsa chicken for tacos and bowls.'),
+    post('https://www.budgetbytes.com', 502, 'Salsa Chicken Rice Bowls', 'Juicy salsa chicken over cilantro lime rice with black beans and corn.'),
+  ],
+  gimme: [post('https://www.gimmesomeoven.com', 601, 'Crock-Pot Salsa Chicken Tacos', 'The easiest shredded chicken tacos, made with salsa in the Crock-Pot.')],
+  pinchCore: [post(POY, 9105, 'Salsa Verde Chicken Enchiladas', 'Shredded chicken, salsa verde and cheese rolled up and baked.')],
+}
+
+/** A bot check served instead of the API (Cloudflare-style). */
+export const captchaPage = `<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><div id="challenge-platform">Checking your browser before accessing the site.</div></body></html>`

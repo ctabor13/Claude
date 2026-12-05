@@ -3,10 +3,11 @@
 // Loaded lazily (screens/DiscoverEntry.tsx). The preview is styled with the recipe page's own .d-* classes.
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, ArrowUpRight, BookmarkCheck, BookmarkPlus, Check, CirclePlay, CloudOff, Cookie, Drumstick, ExternalLink,
-  Globe, History, Leaf, LoaderCircle, Music2, Pin, RotateCw, Salad, Search, SearchX, Share2, Soup, Timer, Utensils, X,
+  ArrowLeft, ArrowUpRight, BookmarkCheck, BookmarkPlus, Check, ChevronDown, CirclePlay, CloudOff, Cookie, Drumstick,
+  ExternalLink, Globe, History, Leaf, LoaderCircle, Minus, Music2, Pin, RotateCw, Salad, Search, SearchX, Share2, Soup,
+  Timer, Utensils, X,
 } from 'lucide-react'
-import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import type { Ingredient, Recipe } from '../types'
 import { useData } from '../store/data'
 import { nav } from '../store/nav'
@@ -18,9 +19,10 @@ import { hostname, minutesLabel, plural, totalMinutes } from '../lib/format'
 import { draftToRecipe, keepImageLocally } from '../lib/importRecipe'
 import type { ParsedRecipe } from '../lib/parse'
 import {
-  addRecent, appendMerged, appFetcher, cachedRecipe, cachedSearch, clearRecents, ELSEWHERE, getRecents, isNative,
-  loadRecipe, MEALDB_NAME, mergeResults, PreviewError, rememberSearch, searchOnline, WP_SITES, type DiscoverResult,
-  type Elsewhere, type PreviewProblem,
+  addRecent, appendMerged, appFetcher, cachedRecipe, cachedSearch, clearRecents, ELSEWHERE, getRecents, historyFor,
+  isNative, loadRecipe, logOutcome, MEALDB_NAME, mergeResults, pendingStatuses, PreviewError, rememberSearch, searchLog,
+  searchOnline, statusLabel, tally, WP_SITES, type DiscoverResult, type Elsewhere, type PreviewProblem,
+  type SearchLogEntry, type SourceState, type SourceStatus,
 } from '../lib/discover'
 import { canonicalUrl } from '../lib/discover/merge'
 import { RecipeImage } from '../components/RecipeImage'
@@ -73,70 +75,102 @@ type View =
   | { s: 'blocked' }
   | { s: 'failed' }
 
-/** Results appear once something has answered and ~1.4 s have passed (or everything has answered), then grow. */
+/**
+ * Results appear once ~1.4 s have passed and half the sites have answered (or 3 s, or every site has), then grow: the
+ * first look is ranked across most sites rather than the quickest two.
+ */
 const REVEAL_MS = 1400
+const REVEAL_LATEST_MS = 3000
+/** Results at the top that stay put when more arrive (the first row), until the list is scrolled (then all of them). */
+const FIRST_ROW = 2
 
-function useSearch(q: string, attempt: number): View {
+interface Search {
+  view: View
+  /** how each site is doing in this search (for Search details) */
+  statuses: SourceStatus[]
+}
+
+function useSearch(q: string, attempt: number, scroller: RefObject<HTMLDivElement | null>): Search {
   const corsProxy = useData((s) => s.settings.corsProxy)
-  const [view, setView] = useState<View>(() => fromCache(q) ?? (q ? { s: 'loading' } : { s: 'idle' }))
+  const [search, setSearch] = useState<Search>(() => fromCache(q) ?? fresh(q))
   useEffect(() => {
     if (!q) {
-      setView({ s: 'idle' })
+      setSearch(fresh(q))
       return
     }
     const cached = fromCache(q)
     if (cached) {
-      setView(cached)
+      setSearch(cached)
       return
     }
     if (navigator.onLine === false) {
-      setView({ s: 'offline' })
+      setSearch({ view: { s: 'offline' }, statuses: [] })
       return
     }
     let live = true
     let shown: DiscoverResult[] | null = null
     let lists: DiscoverResult[][] = []
+    let statuses = pendingStatuses()
     let waiting = true
-    setView({ s: 'loading' })
+    let halfIn = false
+    const started = Date.now()
+    setSearch(fresh(q))
+    // What's on screen stays put: the first row while the page is at the top, all of it once scrolled.
+    const keep = (list: DiscoverResult[]) => ((scroller.current?.scrollTop ?? 0) > 40 ? list.length : FIRST_ROW)
     const show = (more: boolean) => {
-      const next = shown ? appendMerged(shown, lists, q) : mergeResults(lists, q)
-      if (!next.length || next === shown) return
-      shown = next
-      setView({ s: 'results', results: next, more })
+      const next = shown ? appendMerged(shown, lists, q, keep(shown)) : mergeResults(lists, q)
+      if (next.length && next !== shown) {
+        shown = next
+        setSearch({ view: { s: 'results', results: next, more }, statuses })
+      } else setSearch((cur) => ({ ...cur, statuses }))
     }
-    const timer = setTimeout(() => {
+    const reveal = () => {
       waiting = false
       if (live) show(true)
+    }
+    let timer = setTimeout(function tick() {
+      if (halfIn || Date.now() - started >= REVEAL_LATEST_MS) reveal()
+      else timer = setTimeout(tick, 200)
     }, REVEAL_MS)
     void searchOnline(q, { fetchText: appFetcher(corsProxy) }, (p) => {
       lists = p.lists
-      if (live && !waiting) show(p.done < p.total)
+      statuses = p.statuses
+      halfIn = p.done * 2 >= p.total
+      if (!live) return
+      if (waiting) setSearch((cur) => ({ ...cur, statuses }))
+      else show(p.done < p.total)
     }).then((out) => {
       clearTimeout(timer)
       if (!live) return
       rememberSearch(out)
+      logOutcome(out)
       lists = out.lists
-      if (out.results.length) {
-        const next = shown ? appendMerged(shown, lists, q) : out.results
-        setView({ s: 'results', results: next, more: false })
-      } else if (navigator.onLine === false) setView({ s: 'offline' })
-      else if (out.answered > 0) setView({ s: 'empty' })
+      statuses = out.statuses
+      let view: View
+      if (out.results.length) view = { s: 'results', results: shown ? appendMerged(shown, lists, q, keep(shown)) : out.results, more: false }
+      else if (navigator.onLine === false) view = { s: 'offline' }
+      else if (out.answered > 0) view = { s: 'empty' }
       // Nothing answered at all: in a browser that is CORS; in the app, the network.
-      else setView({ s: isNative || corsProxy?.trim() ? 'failed' : 'blocked' })
+      else view = { s: isNative || corsProxy?.trim() ? 'failed' : 'blocked' }
+      setSearch({ view, statuses })
       if (out.answered > 0 && !out.results.length) buzz('warning')
     })
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [q, attempt, corsProxy])
-  return view
+  }, [q, attempt, corsProxy, scroller])
+  return search
 }
 
-function fromCache(q: string): View | null {
+function fresh(q: string): Search {
+  return q ? { view: { s: 'loading' }, statuses: pendingStatuses() } : { view: { s: 'idle' }, statuses: [] }
+}
+
+function fromCache(q: string): Search | null {
   const hit = q ? cachedSearch(q) : undefined
   if (!hit) return null
-  return hit.results.length ? { s: 'results', results: hit.results, more: false } : { s: 'empty' }
+  return { view: hit.results.length ? { s: 'results', results: hit.results, more: false } : { s: 'empty' }, statuses: hit.statuses }
 }
 
 function SearchScreen({ initial }: { initial?: string }) {
@@ -145,9 +179,9 @@ function SearchScreen({ initial }: { initial?: string }) {
   const [attempt, setAttempt] = useState(0)
   // A search that came with the screen (from the Library) goes in the recents too.
   const [recents, setRecents] = useState(() => (initial?.trim() ? addRecent(initial) : getRecents()))
-  const view = useSearch(q, attempt)
   const input = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const { view, statuses } = useSearch(q, attempt, scroller)
   const top = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
   useMotionValueEvent(scrollY, 'change', (v) => top.current?.classList.toggle('solid', v > 8))
@@ -187,6 +221,7 @@ function SearchScreen({ initial }: { initial?: string }) {
     buzz('selection')
     setText('')
     setQ('')
+    scroller.current?.scrollTo({ top: 0 })
     input.current?.focus()
   }
 
@@ -240,7 +275,7 @@ function SearchScreen({ initial }: { initial?: string }) {
       {view.s === 'idle' ? (
         <Home recents={recents} onSearch={submit} onClearRecents={() => setRecents(clearRecents())} />
       ) : (
-        <Found key={q} q={q} view={view} onRetry={() => setAttempt((n) => n + 1)} onSearch={submit} />
+        <Found key={q} q={q} view={view} statuses={statuses} onRetry={() => setAttempt((n) => n + 1)} onSearch={submit} />
       )}
     </div>
   )
@@ -299,17 +334,7 @@ function Home({ recents, onSearch, onClearRecents }: { recents: string[]; onSear
         </div>
       </section>
 
-      <section className="dsc-where">
-        <p className="kicker">Where we look</p>
-        <p className="dsc-where-list">
-          {[...WP_SITES.map((s) => s.name), MEALDB_NAME].map((n, i, all) => (
-            <Fragment key={n}>
-              <span className="nowrap">{n}</span>
-              {i < all.length - 1 ? <span className="dsc-dot" aria-hidden> · </span> : null}
-            </Fragment>
-          ))}
-        </p>
-      </section>
+      <WhereWeLook />
 
       <ShareTip />
     </div>
@@ -325,13 +350,173 @@ function ShareTip() {
   )
 }
 
+/* ------------------------------------------- where we look, search details */
+
+/** The sites searched; after a search, how each one did (so a screenshot shows which sites work on this phone). */
+function WhereWeLook() {
+  const [log] = useState(searchLog)
+  const last = log[0]
+  return (
+    <section className="dsc-where">
+      <div className="dsc-where-head">
+        <p className="kicker">Where we look</p>
+        {last && (
+          <p className="dsc-where-when faint">
+            Last search: <q>{last.query}</q>
+          </p>
+        )}
+      </div>
+      {last ? (
+        <>
+          <Tally statuses={last.statuses} ms={last.ms} />
+          <SourceList statuses={last.statuses} earlier={log.slice(1)} />
+        </>
+      ) : (
+        <p className="dsc-where-list">
+          {[...WP_SITES.map((s) => s.name), MEALDB_NAME].map((n, i, all) => (
+            <Fragment key={n}>
+              <span className="nowrap">{n}</span>
+              {i < all.length - 1 ? <span className="dsc-dot" aria-hidden> · </span> : null}
+            </Fragment>
+          ))}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** This search's sites, folded under its summary until asked for (the "Search details" link opens it). */
+function SearchDetails({ ref, statuses, open, onToggle }: { ref: RefObject<HTMLElement | null>; statuses: SourceStatus[]; open: boolean; onToggle: () => void }) {
+  const t = tally(statuses)
+  // Earlier searches for the history dots: everything logged except this search (logged once it finishes).
+  const earlier = searchLog().filter((e) => e.statuses !== statuses)
+  return (
+    <section ref={ref} className={`dsc-where dsc-details${open ? ' open' : ''}`}>
+      <button type="button" className="dsc-details-head" aria-expanded={open} onClick={onToggle}>
+        <span className="kicker">Search details</span>
+        <span className="dsc-details-sum faint">
+          {t.pending ? `Waiting for ${t.pending} of ${statuses.length}` : `${t.answered} of ${statuses.length} sites answered`}
+        </span>
+        <ChevronDown size={18} strokeWidth={2.4} className="dsc-details-chev" />
+      </button>
+      {open && (
+        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={spring.settle}>
+          <Tally statuses={statuses} />
+          <SourceList statuses={statuses} earlier={earlier} />
+        </motion.div>
+      )}
+    </section>
+  )
+}
+
+const MARK: Record<SourceState, ReactNode> = {
+  pending: <LoaderCircle size={11} strokeWidth={3.2} className="dsc-spin" />,
+  found: <Check size={11} strokeWidth={3.6} />,
+  none: <Minus size={11} strokeWidth={3.6} />,
+  blocked: <X size={11} strokeWidth={3.6} />,
+  slow: <X size={11} strokeWidth={3.6} />,
+  unreachable: <X size={11} strokeWidth={3.6} />,
+}
+
+/** The small print under a site: why it failed, what was left out, or how it answered. */
+function noteFor(s: SourceStatus): string | undefined {
+  if (s.state === 'pending') return undefined
+  if (s.state !== 'found' && s.state !== 'none') return s.detail
+  const parts: string[] = []
+  if (s.hidden) parts.push(`${s.hidden} off-topic hidden`)
+  if (s.detail) parts.push(s.detail)
+  if (s.ms && s.ms >= 3000) parts.push(`answered in ${(s.ms / 1000).toFixed(1)} s`)
+  return parts.join(' · ') || undefined
+}
+
+function SourceList({ statuses, earlier }: { statuses: SourceStatus[]; earlier: SearchLogEntry[] }) {
+  const dots = earlier.length > 0
+  return (
+    <>
+      <ul className={`dsc-srcs${dots ? ' has-dots' : ''}`}>
+        {statuses.map((s) => {
+          const note = noteFor(s)
+          return (
+            <li key={s.id} className={`dsc-src is-${s.state}`}>
+              <span className="dsc-src-mark" aria-hidden>
+                {MARK[s.state]}
+              </span>
+              <span className="dsc-src-name">{s.name}</span>
+              <span className="dsc-src-state">{statusLabel(s)}</span>
+              {dots && <HistoryDots states={historyFor(s.id, earlier).slice(0, 4)} />}
+              {note && <span className="dsc-src-note">{note}</span>}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="dsc-srcs-legend faint">
+        Blocked: the site refused or sent a bot check. Too slow: no answer in 8 s.
+        {dots ? ' Dots: the same site in your earlier searches, newest first.' : ''}
+      </p>
+    </>
+  )
+}
+
+function HistoryDots({ states }: { states: SourceState[] }) {
+  return (
+    <span className="dsc-src-dots" role="img" aria-label={`Earlier searches: ${states.map((st) => STATE_WORD[st]).join(', ')}`}>
+      {states.map((st, i) => (
+        <i key={i} className={`is-${st}`} />
+      ))}
+    </span>
+  )
+}
+
+const STATE_WORD: Record<SourceState, string> = {
+  pending: 'waiting',
+  found: 'found some',
+  none: 'found none',
+  blocked: 'blocked',
+  slow: 'too slow',
+  unreachable: 'not reachable',
+}
+
+function Tally({ statuses, ms }: { statuses: SourceStatus[]; ms?: number }) {
+  const t = tally(statuses)
+  const items: [SourceState, number, string][] = [
+    ['found', t.answered, 'answered'],
+    ['blocked', t.blocked, 'blocked'],
+    ['slow', t.slow, 'too slow'],
+    ['unreachable', t.unreachable, 'not reachable'],
+    ['pending', t.pending, 'waiting'],
+  ]
+  return (
+    <p className="dsc-tally">
+      {items
+        .filter(([, n]) => n > 0)
+        .map(([st, n, label]) => (
+          <span key={st} className={`dsc-tally-item is-${st}`}>
+            <i aria-hidden />
+            {n} {label}
+          </span>
+        ))}
+      {ms ? <span className="dsc-tally-time faint">{(ms / 1000).toFixed(1)} s</span> : null}
+    </p>
+  )
+}
+
 /* ----------------------------------------------------------------- results */
 
-function Found({ q, view, onRetry, onSearch }: { q: string; view: View; onRetry: () => void; onSearch: (q: string) => void }) {
+function Found({ q, view, statuses, onRetry, onSearch }: { q: string; view: View; statuses: SourceStatus[]; onRetry: () => void; onSearch: (q: string) => void }) {
+  // Search details: open by itself when nothing came back (that's when it matters), and on the link's tap.
+  const [details, setDetails] = useState<boolean | null>(null)
+  const panel = useRef<HTMLElement>(null)
+  const nothing = view.s === 'empty' || view.s === 'failed' || view.s === 'blocked'
+  const open = details ?? nothing
+  const showDetails = () => {
+    buzz('selection')
+    setDetails(true)
+    requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
   return (
     <div className="dsc-found">
       {view.s === 'loading' && <Skeleton />}
-      {view.s === 'results' && <Results q={q} results={view.results} more={view.more} />}
+      {view.s === 'results' && <Results q={q} results={view.results} more={view.more} onDetails={showDetails} />}
       {view.s === 'empty' && (
         <State icon={<SearchX size={34} />} title={`No recipes found for “${q}”`}>
           <p>Try fewer words, or one main ingredient. Or look further afield below.</p>
@@ -367,6 +552,9 @@ function Found({ q, view, onRetry, onSearch }: { q: string; view: View; onRetry:
         <State icon={<Globe size={34} />} title="Results show in the Android app">
           <p>Browsers don’t let web apps read other sites, so online search works in the Igloo Eats app. Here, search one of these instead.</p>
         </State>
+      )}
+      {view.s !== 'loading' && view.s !== 'offline' && statuses.length > 0 && (
+        <SearchDetails ref={panel} statuses={statuses} open={open} onToggle={() => setDetails(!open)} />
       )}
       <ElsewhereSection q={q} />
     </div>
@@ -404,9 +592,10 @@ function Skeleton() {
   )
 }
 
-function Results({ q, results, more }: { q: string; results: DiscoverResult[]; more: boolean }) {
+function Results({ q, results, more, onDetails }: { q: string; results: DiscoverResult[]; more: boolean; onDetails: () => void }) {
   const enter = useCardEnter()
   const saved = useSavedPages()
+  const sites = new Set(results.map((r) => r.site)).size
   return (
     <>
       <div className="section-title dsc-head">
@@ -415,6 +604,13 @@ function Results({ q, results, more }: { q: string; results: DiscoverResult[]; m
         </h2>
         <span className="faint dsc-count">{results.length}</span>
       </div>
+      <p className="dsc-meta faint">
+        From {sites} {sites === 1 ? 'site' : 'sites'}
+        <span aria-hidden> · </span>
+        <button type="button" className="dsc-meta-link" onClick={onDetails}>
+          Search details
+        </button>
+      </p>
       <div className="dsc-grid">
         {results.map((r, i) => (
           <ResultCard key={r.key} r={r} index={i} enter={enter} saved={saved.has(r.key)} />
@@ -480,6 +676,14 @@ const ELSEWHERE_ICONS: Record<Elsewhere['id'], ReactNode> = {
   allrecipes: <Utensils size={16} strokeWidth={2.4} />,
 }
 
+/**
+ * A "Search elsewhere" chip's tap: the site's search, outside the app for now. The one place to change when these open
+ * in the in-app recipe browser instead (openRecipeBrowser(url)).
+ */
+function openElsewhere(e: Elsewhere, q: string) {
+  openOutside(e.url(q))
+}
+
 function ElsewhereSection({ q }: { q: string }) {
   return (
     <section className="dsc-else">
@@ -488,7 +692,7 @@ function ElsewhereSection({ q }: { q: string }) {
       </div>
       <div className="scroll-x dsc-else-row">
         {ELSEWHERE.map((e) => (
-          <button key={e.id} type="button" className="chip dsc-else-chip" onClick={() => openOutside(e.url(q))}>
+          <button key={e.id} type="button" className="chip dsc-else-chip" onClick={() => openElsewhere(e, q)}>
             <span className="dsc-chip-icon">{ELSEWHERE_ICONS[e.id]}</span>
             {e.name}
             <ArrowUpRight size={14} strokeWidth={2.6} className="dsc-else-arrow" />
