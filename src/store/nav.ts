@@ -2,6 +2,7 @@
 import { create } from 'zustand'
 import type { ID, UnitSystem } from '../types'
 import type { ParsedRecipe } from '../lib/parse'
+import type { DiscoverResult } from '../lib/discover/types'
 import { uid } from '../lib/id'
 
 export type Tab = 'recipes' | 'cookbooks' | 'plan' | 'groceries'
@@ -25,6 +26,8 @@ export type Route =
   | { name: 'chat'; uid: string }
   /** a recipe someone sent me (a share), before or after saving it */
   | { name: 'shared'; id: string }
+  /** online recipe search (lib/discover), starting from `query`; with `open`, that result's preview */
+  | { name: 'discover'; query?: string; open?: DiscoverResult }
 
 export interface StackItem {
   key: string

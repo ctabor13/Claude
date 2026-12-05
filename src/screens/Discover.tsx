@@ -6,7 +6,7 @@ import {
   ArrowLeft, ArrowUpRight, BookmarkCheck, BookmarkPlus, Check, CirclePlay, CloudOff, Cookie, Drumstick, ExternalLink,
   Globe, History, Leaf, LoaderCircle, Music2, Pin, RotateCw, Salad, Search, SearchX, Share2, Soup, Timer, Utensils, X,
 } from 'lucide-react'
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Ingredient, Recipe } from '../types'
 import { useData } from '../store/data'
 import { nav } from '../store/nav'
@@ -143,7 +143,8 @@ function SearchScreen({ initial }: { initial?: string }) {
   const [text, setText] = useState(initial ?? '')
   const [q, setQ] = useState(() => initial?.trim() ?? '')
   const [attempt, setAttempt] = useState(0)
-  const [recents, setRecents] = useState(getRecents)
+  // A search that came with the screen (from the Library) goes in the recents too.
+  const [recents, setRecents] = useState(() => (initial?.trim() ? addRecent(initial) : getRecents()))
   const view = useSearch(q, attempt)
   const input = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -151,14 +152,11 @@ function SearchScreen({ initial }: { initial?: string }) {
   const { scrollY } = useScroll({ container: scroller })
   useMotionValueEvent(scrollY, 'change', (v) => top.current?.classList.toggle('solid', v > 8))
 
-  // A search that came with the screen goes in the recents too.
+  // Opened to search (the + sheet): the keyboard comes up once the screen has slid in.
   useEffect(() => {
-    if (initial?.trim()) setRecents(addRecent(initial))
-    // Opened to search (the + sheet): the keyboard comes up once the screen has slid in.
-    else {
-      const t = setTimeout(() => input.current?.focus({ preventScroll: true }), 380)
-      return () => clearTimeout(t)
-    }
+    if (initial?.trim()) return
+    const t = setTimeout(() => input.current?.focus({ preventScroll: true }), 380)
+    return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -305,10 +303,10 @@ function Home({ recents, onSearch, onClearRecents }: { recents: string[]; onSear
         <p className="kicker">Where we look</p>
         <p className="dsc-where-list">
           {[...WP_SITES.map((s) => s.name), MEALDB_NAME].map((n, i, all) => (
-            <span key={n}>
-              {n}
+            <Fragment key={n}>
+              <span className="nowrap">{n}</span>
               {i < all.length - 1 ? <span className="dsc-dot" aria-hidden> · </span> : null}
-            </span>
+            </Fragment>
           ))}
         </p>
       </section>

@@ -124,9 +124,12 @@ export function cachedSearch(query: string): SearchOutcome | undefined {
   return searches.get(queryKey(query))
 }
 
-/** Keeps a finished search, unless nothing answered (offline, blocked): that one should be tried again next time. */
+/**
+ * Keeps a finished search, unless most sources failed (offline, blocked, a flaky connection): that one should be
+ * tried again next time rather than remembered half empty.
+ */
 export function rememberSearch(outcome: SearchOutcome) {
-  if (outcome.answered > 0) searches.set(queryKey(outcome.query), outcome)
+  if (outcome.answered > 0 && outcome.answered * 2 >= outcome.total) searches.set(queryKey(outcome.query), outcome)
 }
 
 export function forgetSearches() {

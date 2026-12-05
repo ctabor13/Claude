@@ -16,6 +16,7 @@ import { SettingsScreen } from './screens/Settings'
 import { Inbox } from './screens/Inbox'
 import { ChatScreen } from './screens/Chat'
 import { SharedRecipe } from './screens/SharedRecipe'
+import { DiscoverRoute } from './screens/DiscoverEntry'
 import { initSocial } from './lib/cloud/social'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
@@ -168,6 +169,9 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       break
     case 'shared':
       body = <SharedRecipe id={r.id} />
+      break
+    case 'discover':
+      body = <DiscoverRoute query={r.query} open={r.open} />
       break
   }
   return (

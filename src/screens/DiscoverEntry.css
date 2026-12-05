@@ -67,3 +67,6 @@
   inset: 0;
   padding: calc(var(--safe-top) + 10px) 10px 0;
 }
+.dse-unavailable {
+  margin-top: 12vh;
+}

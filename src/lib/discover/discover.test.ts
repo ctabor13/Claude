@@ -311,6 +311,8 @@ describe('searchOnline', () => {
     expect(cachedSearch('chicken thighs')?.results).toHaveLength(2)
     rememberSearch({ ...out, query: 'nothing reached', answered: 0 })
     expect(cachedSearch('nothing reached')).toBeUndefined()
+    rememberSearch({ ...out, query: 'mostly failed', answered: 4, total: 13 })
+    expect(cachedSearch('mostly failed')).toBeUndefined()
   })
 
   it('times out', async () => {

@@ -140,6 +140,27 @@
   box-shadow: none;
 }
 
+/* Discover: full width, a wide row like the AI tile, lit with a soft violet glow from the icon side */
+.add-tile-discover {
+  grid-column: 1 / -1;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  align-items: center;
+  min-height: 0;
+  padding: 14px 16px;
+  background:
+    radial-gradient(90% 160% at 0% 50%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    var(--surface-2);
+}
+.add-tile-discover .add-tile-icon {
+  grid-row: 1 / 3;
+  margin: 0;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
 .add-tip {
   display: flex;
   align-items: flex-start;

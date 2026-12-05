@@ -1,15 +1,28 @@
 // The doors into Discover (online recipe search), kept small because they ship in the main bundle: the lazy route
 // for App's stack, the "Search online" row under the Library's search results, and openDiscover() for the + sheet.
 // The screen itself (screens/Discover.tsx + lib/discover) loads on first use.
-import { ArrowLeft, ChevronRight, Globe } from 'lucide-react'
-import { lazy, Suspense, useEffect } from 'react'
+import { ArrowLeft, ChevronRight, CloudOff, Globe } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import type { DiscoverResult } from '../lib/discover/types'
 import { nav } from '../store/nav'
 import { buzz } from '../lib/haptics'
 import './DiscoverEntry.css'
 
+type Props = { query?: string; open?: DiscoverResult }
+
 const load = () => import('./Discover')
-const Discover = lazy(load)
+
+/** The lazy screen. If its code can't be fetched (a web build offline, or replaced by a new release), it says so and
+ *  the next attempt fetches again, instead of the error taking the whole app down. */
+let Discover = makeLazy()
+function makeLazy() {
+  return lazy<ComponentType<Props>>(() =>
+    load().catch(() => {
+      Discover = makeLazy()
+      return { default: Unavailable }
+    }),
+  )
+}
 
 /** Starts loading the Discover screen's code, so it opens without a blank frame. Safe to call often. */
 export function preloadDiscover() {
@@ -17,10 +30,11 @@ export function preloadDiscover() {
 }
 
 /** App's stack route: the search (with an optional starting query), or one result's preview. */
-export function DiscoverRoute({ query, open }: { query?: string; open?: DiscoverResult }) {
+export function DiscoverRoute(props: Props) {
+  const [Screen] = useState(() => Discover)
   return (
     <Suspense fallback={<Waiting />}>
-      <Discover query={query} open={open} />
+      <Screen {...props} />
     </Suspense>
   )
 }
@@ -32,6 +46,23 @@ function Waiting() {
       <button type="button" className="icon-btn" aria-label="Back" onClick={() => nav.pop()}>
         <ArrowLeft size={22} strokeWidth={2.4} />
       </button>
+    </div>
+  )
+}
+
+function Unavailable() {
+  return (
+    <div className="dse-wait">
+      <button type="button" className="icon-btn" aria-label="Back" onClick={() => nav.pop()}>
+        <ArrowLeft size={22} strokeWidth={2.4} />
+      </button>
+      <div className="empty dse-unavailable">
+        <div className="art">
+          <CloudOff size={34} />
+        </div>
+        <h3>Discover didn’t load</h3>
+        <p>Check your connection, then go back and try again.</p>
+      </div>
     </div>
   )
 }

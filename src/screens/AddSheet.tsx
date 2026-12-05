@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Film, Globe, Link2, LoaderCircle, PenLine,
+  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Compass, Film, Globe, Link2, LoaderCircle, PenLine,
   SearchX, Share2, Sparkles, TextQuote, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -18,6 +18,7 @@ import {
   pendingImageColors, previewText, type AiImportInput, type ImportErrorKind,
 } from '../lib/importRecipe'
 import type { ParsedRecipe } from '../lib/parse'
+import { openDiscover, preloadDiscover } from './DiscoverEntry'
 import './AddSheet.css'
 
 type Mode = 'menu' | 'link' | 'text' | 'ai'
@@ -315,6 +316,10 @@ export function AddSheet() {
                 }}
                 onPhoto={() => fileInput.current?.click()}
                 onAi={aiImportAvailable() ? () => aiFileInput.current?.click() : undefined}
+                onDiscover={() => {
+                  setAddOpen(false)
+                  openDiscover()
+                }}
               />
             )}
             {mode === 'link' && (
@@ -464,7 +469,9 @@ function AutoHeight({ children }: { children: ReactNode }) {
 
 /* ------------------------------------------------------------------ menu */
 
-function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi }: { photoBusy: boolean; onLink: () => void; onText: () => void; onWrite: () => void; onPhoto: () => void; onAi?: () => void }) {
+function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi, onDiscover }: { photoBusy: boolean; onLink: () => void; onText: () => void; onWrite: () => void; onPhoto: () => void; onAi?: () => void; onDiscover: () => void }) {
+  // The Discover screen's code loads while the sheet is open, so its tile opens it at once.
+  useEffect(preloadDiscover, [])
   const tiles: { key: string; icon: ReactNode; title: string; sub: string; onClick: () => void; tone: string }[] = [
     { key: 'link', icon: <Link2 size={24} strokeWidth={2.3} />, title: 'Paste a link', sub: 'Instagram, TikTok or any recipe site', onClick: onLink, tone: 'link' },
     { key: 'text', icon: <TextQuote size={24} strokeWidth={2.3} />, title: 'Paste text', sub: 'From a caption, a message or a note', onClick: onText, tone: 'text' },
@@ -478,6 +485,7 @@ function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi }: { photoBusy
       tone: 'photo',
     },
   ]
+  tiles.push({ key: 'discover', icon: <Compass size={24} strokeWidth={2.3} />, title: 'Discover recipes', sub: 'Search food blogs online and save what you like', onClick: onDiscover, tone: 'discover' })
   if (onAi) {
     tiles.push({ key: 'ai', icon: <WandSparkles size={24} strokeWidth={2.3} />, title: 'Read it with AI', sub: 'Snap a cookbook page or a messy screenshot', onClick: onAi, tone: 'ai' })
   }

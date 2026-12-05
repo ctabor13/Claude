@@ -13,6 +13,7 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { useAuth } from '../lib/cloud'
 import { useUnreadTotal } from '../lib/cloud/social'
+import { SearchOnlineRow } from './DiscoverEntry'
 import './Library.css'
 
 type Filter = { kind: 'all' } | { kind: 'fav' } | { kind: 'quick' } | { kind: 'collection'; id: string } | { kind: 'tag'; tag: string }
@@ -225,6 +226,7 @@ export function Library() {
             ))}
           </div>
         )}
+        {q.trim() && <SearchOnlineRow query={q.trim()} />}
       </section>
 
       <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title="Sort by">
