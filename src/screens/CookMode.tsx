@@ -20,6 +20,8 @@ import { keepAwake, setStatusBar } from '../lib/platform'
 import { buzz } from '../lib/haptics'
 import { noteSuffix } from '../lib/format'
 import { useWide } from '../lib/useWide'
+import { ExplainButton, HelpButton, WatchButton } from '../components/HelpDoors'
+import { setCookStep, useHelp } from '../lib/help/store'
 import './CookMode.css'
 
 /** Status-bar colour while cook mode is open (matches the violet-black ground). */
@@ -96,6 +98,8 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
     if (index >= n) memory.delete(r.id)
     else memory.set(r.id, { step: index, checked: [...checked] })
   }, [index, checked, n, r.id])
+  // Cooking help's questions know the step you're on.
+  useEffect(() => setCookStep(r.id, Math.min(index, n - 1)), [index, n, r.id])
 
   // Track geometry: one page per viewport width.
   const viewport = useRef<HTMLDivElement>(null)
@@ -183,7 +187,7 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
   }, [drawer])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (drawerRef.current || e.altKey || e.metaKey || e.ctrlKey) return
+      if (drawerRef.current || useHelp.getState().open || e.altKey || e.metaKey || e.ctrlKey) return
       const t = e.target as HTMLElement | null
       if (t?.closest?.('input, textarea, [contenteditable="true"]')) return
       if (useNav.getState().stack.at(-1)?.route.name !== 'cook') return
@@ -266,6 +270,8 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
             <X size={24} strokeWidth={2.4} />
           </motion.button>
           <p className="cook-title">{r.title}</p>
+          <WatchButton recipe={r} className="help-cook-btn" label={<span>Watch it made</span>} />
+          <HelpButton recipeId={r.id} className="help-cook-btn" label={<span>Help</span>} />
           <motion.button
             type="button"
             className="cook-ing-btn"
@@ -513,6 +519,7 @@ const StepPage = memo(function StepPage({ r, i, factor, system }: { r: Recipe; i
       <p className="cook-text">
         <StepText text={step.text} recipeId={r.id} large />
       </p>
+      <ExplainButton recipeId={r.id} index={i} large />
       {used.length > 0 && (
         <div className="cook-uses">
           <h3>For this step</h3>

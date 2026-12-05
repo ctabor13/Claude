@@ -1,0 +1,256 @@
+/* The doors into Cooking help (HelpDoors.tsx). The help itself is styled in Help.css, loaded with it. */
+
+/* A technique in step text: a soft dotted underline, nothing louder. */
+.term {
+  display: inline;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  padding: 0 1px;
+  margin: 0 -1px;
+  border-radius: 5px;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  text-decoration-thickness: 1.6px;
+  text-underline-offset: 0.22em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: help;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.term:active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* "Explain" under a step: quiet until you need it. */
+.help-explain {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 9px 0 7px;
+  margin-top: 6px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  transition: color var(--t-fast), background var(--t-fast), transform var(--t-fast) var(--ease-out);
+}
+/* a 44px touch target around the small pill */
+.help-explain::after {
+  content: '';
+  position: absolute;
+  inset: -7px -4px;
+}
+.help-explain svg {
+  color: var(--accent-ink);
+}
+.help-explain:active {
+  transform: scale(0.95);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.step .help-explain {
+  grid-column: 2;
+  justify-self: start;
+  margin: -10px 0 -4px -7px;
+}
+.help-explain.lg {
+  min-height: 44px;
+  padding: 0 18px 0 15px;
+  margin-top: 22px;
+  font-size: 15px;
+  color: var(--ink-2);
+  background: var(--cook-glass, var(--glass));
+  box-shadow: inset 0 0 0 1px var(--cook-hair, var(--glass-border));
+}
+.help-explain.lg::after {
+  display: none;
+}
+
+/* The Cooking help card on the recipe page. */
+.hc {
+  position: relative;
+  margin-top: 22px;
+  padding: 14px 14px 12px;
+  border-radius: 22px;
+}
+.hc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  padding: 0 2px 10px;
+}
+.hc-more {
+  position: relative;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.hc-more::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+.hc-doors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.hc-door {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 10px 10px 10px 10px;
+  border-radius: 16px;
+  text-align: left;
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+  transition: transform 260ms var(--ease-out), box-shadow var(--t-fast);
+}
+.hc-door:active {
+  transform: scale(0.96);
+  transition-duration: 90ms;
+}
+.hc-watch {
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface-2) 80%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 30%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+.hc-door-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: 0 6px 16px -6px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.hc-door-icon svg {
+  margin-left: 2px;
+}
+.hc-door-icon.soft {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.hc-door-icon.soft svg {
+  margin-left: 0;
+}
+.hc-door-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+}
+.hc-door-text b {
+  font-size: 14.5px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.hc-door-text small {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-terms {
+  margin-top: 12px;
+}
+.hc-terms-title {
+  padding: 0 2px 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.hc-chips {
+  display: flex;
+  gap: 7px;
+  margin: 0 -14px;
+  padding: 0 14px 2px;
+}
+.hc-chip {
+  flex: none;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: var(--r-pill);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  text-underline-offset: 0.25em;
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast);
+}
+.hc-chip:active {
+  transform: scale(0.94);
+  background: var(--accent-soft);
+}
+/* Wide: the card sits in the recipe's narrow side panel, its two doors one above the other. */
+.dw-info .hc {
+  margin-top: 18px;
+}
+.dw-info .hc-doors {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 1400px) {
+  .hc-door-text b {
+    font-size: 16px;
+  }
+  .hc-door-text small {
+    font-size: 13px;
+  }
+  .hc-chip {
+    min-height: 40px;
+    font-size: 15px;
+  }
+}
+
+/* Cook mode's top bar: two round glass buttons (labels on a wide screen). */
+.help-cook-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 42px;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--cook-glass, var(--glass));
+  box-shadow: inset 0 0 0 1px var(--cook-hair, var(--glass-border));
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 750;
+  white-space: nowrap;
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.help-cook-btn:active {
+  transform: scale(0.92);
+}
+.help-cook-btn span {
+  display: none;
+}
+@media (min-width: 900px) {
+  .help-cook-btn {
+    height: 52px;
+    padding: 0 18px 0 15px;
+    font-size: clamp(15px, 1.15vw, 18px);
+  }
+  .help-cook-btn span {
+    display: inline;
+  }
+}

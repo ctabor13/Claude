@@ -27,6 +27,8 @@ import { flyToTab } from '../lib/fly'
 import { RecipeComments } from '../components/social/Comments'
 import { FindPhotoButton, PhotoFinder } from '../components/PhotoFinder'
 import { applyRecipePhoto, canAdjust } from '../lib/photoFinder'
+import { CookingHelpCard, ExplainButton, HelpButton, TermMark } from '../components/HelpDoors'
+import { findTerms } from '../lib/help/terms'
 import './RecipeDetail.css'
 
 const spring = springs.settle
@@ -225,6 +227,9 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
     </>
   )
 
+  // Cooking help: watch it made, ask about it, the techniques it uses (components/HelpDoors.tsx)
+  const helpPart = <CookingHelpCard recipe={r} />
+
   const ingredientsPart = (
     <>
       {/* Ingredients */}
@@ -288,6 +293,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
                   <p className="step-text">
                     <StepText text={s.text} recipeId={r.id} />
                   </p>
+                  <ExplainButton recipeId={r.id} index={r.steps.indexOf(s)} />
                 </li>
               ))}
             </ol>
@@ -391,6 +397,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
         <ArrowLeft size={22} strokeWidth={2.4} />
       </button>
       <motion.h2 className="d-bar-title" style={{ opacity: barBg }}>{r.title}</motion.h2>
+      <HelpButton recipeId={r.id} />
       <HeartButton on={r.favorite} onToggle={() => toggleFavorite(r.id)} className="icon-btn glass" />
       <button type="button" className="icon-btn glass" aria-label="More" onClick={() => setSheet('more')}>
         <MoreHorizontal size={22} strokeWidth={2.4} />
@@ -503,6 +510,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
                 {statsPart}
                 {actionsPart}
                 {tagsPart}
+                {helpPart}
               </motion.div>
             </div>
             <motion.div
@@ -573,6 +581,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           {statsPart}
           {actionsPart}
           {tagsPart}
+          {helpPart}
           {ingredientsPart}
           {methodPart}
           {notesPart}
@@ -670,15 +679,31 @@ export function IngredientRow({ ing, factor, system, checked, onToggle }: { ing:
   )
 }
 
-/** Step text with detected durations turned into tappable timer chips. */
+/** Step text with detected durations turned into tappable timer chips, and techniques ("fold") softly marked. */
 export function StepText({ text, recipeId, large }: { text: string; recipeId: string; large?: boolean }) {
   const start = useTimers((s) => s.start)
   const parts = useMemo(() => {
     const found = findTimers(text)
     const out: ReactNode[] = []
     let i = 0
+    // a technique inside a timer's words stays part of the timer
+    const terms = findTerms(text).filter((h) => !found.some((t) => h.start < t.end && t.start < h.end))
+    const plain = (to: number) => {
+      for (const h of terms) {
+        if (h.start < i || h.end > to) continue
+        if (h.start > i) out.push(text.slice(i, h.start))
+        out.push(
+          <TermMark key={`t${h.start}`} id={h.id} recipeId={recipeId}>
+            {text.slice(h.start, h.end)}
+          </TermMark>,
+        )
+        i = h.end
+      }
+      if (to > i) out.push(text.slice(i, to))
+      i = to
+    }
     found.forEach((t, n) => {
-      if (t.start > i) out.push(text.slice(i, t.start))
+      if (t.start > i) plain(t.start)
       out.push(
         <button
           key={n}
@@ -698,7 +723,7 @@ export function StepText({ text, recipeId, large }: { text: string; recipeId: st
       )
       i = t.end
     })
-    if (i < text.length) out.push(text.slice(i))
+    if (i < text.length) plain(text.length)
     return out
   }, [text, recipeId, start, large])
   return <>{parts}</>
