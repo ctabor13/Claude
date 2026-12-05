@@ -6,7 +6,7 @@ import { detectKind, extensionOf, KIND_LABEL } from './detect'
 import { readJsonValue, parseJsonLoose, isPaprika, paprikaRecipe } from './json'
 import { docText, isEncryptedDoc } from './legacyDoc'
 import { isMasterCook, isMealMaster, parseMasterCook, parseMealMaster } from './mealmaster'
-import { readEmail, readMhtml } from './mime'
+import { cleanEmailText, readEmail, readMhtml } from './mime'
 import { loadZip, readDocx, readEpub, readOdt, xlsxRows } from './office'
 import { readPdf } from './pdf'
 import { rtfToText } from './rtf'
@@ -102,10 +102,20 @@ async function readKind(kind: FileKind, input: FileInput, ctx: ReadContext, mime
       return readCompressed(kind, input, ctx)
     case 'zip':
       return readZip(bytes, ctx)
-    case 'image':
+    case 'image': {
       ctx.onProgress(0.2, 'Looking at the photo')
-      out.scans.push([new Blob([toArrayBuffer(bytes)], { type: mime || input.type || 'image/jpeg' })])
+      const blob = new Blob([toArrayBuffer(bytes)], { type: mime || input.type || 'image/jpeg' })
+      if (!(await decodable(blob))) {
+        const heic = /hei[cf]/.test(blob.type)
+        throw new FileImportError(
+          'unsupported',
+          heic ? 'HEIC photos can’t be opened here.' : 'This picture format can’t be opened here.',
+          'Share or save it as a JPEG (most gallery apps can convert it), or take a screenshot of it.',
+        )
+      }
+      out.scans.push([blob])
       return out
+    }
     case 'spreadsheet':
       throw new FileImportError('unsupported', 'This kind of spreadsheet can’t be read here.', 'Save it as CSV or Excel (.xlsx), with columns like Title, Ingredients and Instructions, and import that.')
     case 'presentation':
@@ -133,6 +143,18 @@ function htmlMaterial(html: string, url?: string): Material {
   }
   out.texts.push({ text: htmlToText(html), html, sourceUrl: url })
   return out
+}
+
+/** JPEG, PNG, WebP and GIF always open; HEIC, AVIF, TIFF and BMP only where the WebView can decode them. */
+async function decodable(blob: Blob): Promise<boolean> {
+  if (/^image\/(jpeg|png|webp|gif)$/.test(blob.type) || typeof createImageBitmap !== 'function') return true
+  try {
+    const bitmap = await createImageBitmap(blob)
+    bitmap.close()
+    return true
+  } catch {
+    return false
+  }
 }
 
 function legacyDoc() {
@@ -205,8 +227,10 @@ async function readEmailFile(input: FileInput, ctx: ReadContext): Promise<Materi
   ctx.onProgress(0.15, 'Reading email')
   const mail = readEmail(input.bytes)
   const out = emptyMaterial()
-  const text = mail.text || (mail.html ? htmlToText(mail.html) : '')
-  if (text.trim() || mail.html) out.texts.push({ text, html: mail.html, title: mail.subject })
+  // The plain-text part when there is one; otherwise the HTML part without the quoted earlier messages.
+  const html = mail.text ? undefined : mail.html?.replace(/<blockquote[\s\S]*?<\/blockquote>/gi, '').replace(/<div[^>]+class=["']?gmail_quote[\s\S]*$/i, '')
+  const text = mail.text || (html ? cleanEmailText(htmlToText(html)) : '')
+  if (text.trim()) out.texts.push({ text, html, title: mail.subject })
   if (ctx.depth < MAX_DEPTH) {
     let k = 0
     for (const a of mail.attachments.slice(0, 12)) {

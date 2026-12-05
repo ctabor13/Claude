@@ -476,12 +476,13 @@ function Chooser({ open, onClose, found, queue }: { open: boolean; onClose: () =
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [adding, setAdding] = useState<number | null>(null)
 
-  // Fresh choice each time it opens: everything with ingredients and steps is ticked.
-  const keys = found.map((f) => f.key).join('|')
-  useEffect(() => {
+  // Fresh choice each time it opens (or the list changes): everything with ingredients and steps is ticked.
+  const sig = open ? found.map((f) => f.key).join('|') : ''
+  const [seen, setSeen] = useState('')
+  if (sig !== seen) {
+    setSeen(sig)
     if (open) setPicked(new Set(found.filter((f) => f.recipe.ingredients.length && f.recipe.steps.length).map((f) => f.key)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, keys])
+  }
 
   const all = picked.size === found.length
   const toggle = (key: string) => {

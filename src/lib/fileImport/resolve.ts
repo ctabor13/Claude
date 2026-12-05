@@ -21,6 +21,8 @@ const AI_CALLS_PER_FILE = 5
 export interface ResolveOptions {
   /** the file's name, shown as where each recipe came from */
   origin: string
+  /** what the file was (scanned PDF pages are called pages, not photos, in progress labels) */
+  kind?: FileKind
   onProgress: ProgressFn
   signal?: AbortSignal
 }
@@ -106,7 +108,7 @@ export async function findRecipes(material: Material, opts: ResolveOptions): Pro
     throwIfAborted(opts.signal)
     try {
       const r = await readRecipeFromImages(pages, {
-        onProgress: (p, label) => opts.onProgress(0.6 + 0.38 * p, label),
+        onProgress: (p, label) => opts.onProgress(0.6 + 0.38 * p, opts.kind === 'pdf' ? label.replace(/\bthe photo\b/i, 'the scanned page') : label),
         signal: opts.signal,
       })
       if (r.ingredients?.length || r.steps?.length) out.push(found(r, origin, 'photo'))
@@ -212,7 +214,7 @@ export async function importFile(file: Blob, opts: ImportFileOptions): Promise<F
   const label = material.label ?? KIND_LABEL[kind]
   if (material.backup) return { kind, label, found: [], notes: material.notes, backup: material.backup }
   opts.onProgress(0.62, material.recipes.length > 1 ? `Found ${material.recipes.length} recipes` : 'Finding the recipe')
-  const recipes = await findRecipes(material, { origin: name, onProgress: opts.onProgress, signal: opts.signal })
+  const recipes = await findRecipes(material, { origin: name, kind, onProgress: opts.onProgress, signal: opts.signal })
   // Recipes read from a document keep its name as their source ("Grandma's recipes"), unless they say otherwise.
   const fromName = DOCUMENT_KINDS.has(kind) ? nameFromFile(name) : null
   if (fromName && recipes.length > 1) for (const f of recipes) if (!f.recipe.sourceName && !f.recipe.sourceUrl) f.recipe.sourceName = fromName

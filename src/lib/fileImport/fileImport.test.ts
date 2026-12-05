@@ -653,3 +653,30 @@ describe('odds and ends', () => {
     expect(nameFromFile('document (3).pdf')).toBeNull()
   })
 })
+
+/* ------------------------------------------------------------------ the door */
+
+describe('openFileImport', () => {
+  it('opens the screen with its files, and adds later files to the open screen', async () => {
+    const { useNav } = await import('../../store/nav')
+    const { openFileImport, takeInboxFiles, listenInbox } = await import('./index')
+    useNav.setState({ stack: [], addOpen: true })
+    const a = file('a', 'a.txt')
+    openFileImport([a])
+    const top = useNav.getState().stack.at(-1)!.route
+    expect(top.name).toBe('fileImport')
+    expect(useNav.getState().addOpen).toBe(false)
+    const inbox = (top as { inbox: string }).inbox
+    expect(takeInboxFiles(inbox)).toEqual([a])
+
+    let heard = 0
+    const stop = listenInbox(inbox, () => heard++)
+    const b = file('b', 'b.txt')
+    openFileImport([b])
+    expect(useNav.getState().stack).toHaveLength(1)
+    expect(heard).toBe(1)
+    expect(takeInboxFiles(inbox)).toEqual([b])
+    stop()
+    useNav.setState({ stack: [] })
+  })
+})

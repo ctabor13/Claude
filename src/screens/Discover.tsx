@@ -15,6 +15,7 @@ import { toast } from '../store/toast'
 import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { openExternal } from '../lib/platform'
+import { openRecipeBrowser } from '../lib/browser'
 import { hostname, minutesLabel, plural, totalMinutes } from '../lib/format'
 import { draftToRecipe, keepImageLocally } from '../lib/importRecipe'
 import type { ParsedRecipe } from '../lib/parse'
@@ -48,6 +49,11 @@ function useSavedPages(): Map<string, string> {
 function savedIdFor(recipes: Record<string, Recipe>, key: string): string | null {
   for (const r of Object.values(recipes)) if (r.sourceUrl && canonicalUrl(r.sourceUrl) === key) return r.id
   return null
+}
+
+/** A recipe's own page: in the in-app recipe browser (scan + import there), else outside the app. */
+function openOriginal(url: string) {
+  if (!openRecipeBrowser(url)) openOutside(url)
 }
 
 function openOutside(url: string) {
@@ -680,8 +686,11 @@ const ELSEWHERE_ICONS: Record<Elsewhere['id'], ReactNode> = {
  * A "Search elsewhere" chip's tap: the site's search, outside the app for now. The one place to change when these open
  * in the in-app recipe browser instead (openRecipeBrowser(url)).
  */
+/** Web pages (Google, Pinterest, Allrecipes) open in the in-app recipe browser, with its Import button; video apps
+ *  (YouTube, TikTok) open in their own apps, and come back through Share -> Igloo Eats. */
 function openElsewhere(e: Elsewhere, q: string) {
-  openOutside(e.url(q))
+  if (e.id === 'youtube' || e.id === 'tiktok') return openOutside(e.url(q))
+  if (!openRecipeBrowser(e.url(q))) toast({ text: 'Couldn’t open that link here.', icon: 'info' })
 }
 
 function ElsewhereSection({ q }: { q: string }) {
@@ -840,7 +849,7 @@ function Preview({ result: r }: { result: DiscoverResult }) {
           </AnimatePresence>
 
           <div className="dsc-links">
-            <button type="button" className="d-link dsc-link" onClick={() => openOutside(original)}>
+            <button type="button" className="d-link dsc-link" onClick={() => openOriginal(original)}>
               <ExternalLink size={16} /> {r.kind === 'mealdb' && !r.original ? `View on ${MEALDB_NAME}` : `View original on ${hostname(original) ?? r.siteName}`}
             </button>
             {r.video && (
@@ -862,14 +871,14 @@ function Preview({ result: r }: { result: DiscoverResult }) {
         <motion.h2 className="d-bar-title" style={{ opacity: barBg }}>
           {title}
         </motion.h2>
-        <button type="button" className="icon-btn glass" aria-label="Open the original page" onClick={() => openOutside(original)}>
+        <button type="button" className="icon-btn glass" aria-label="Open the original page" onClick={() => openOriginal(original)}>
           <ExternalLink size={20} strokeWidth={2.3} />
         </button>
       </div>
 
       <motion.div className="d-cta" initial={{ y: 120 }} animate={{ y: 0 }} transition={{ ...spring.settle, delay: 0.08 }}>
         {load.s === 'error' ? (
-          <motion.button type="button" className="btn btn-primary btn-block d-cta-btn" whileTap={{ scale: 0.96 }} onClick={() => openOutside(original)}>
+          <motion.button type="button" className="btn btn-primary btn-block d-cta-btn" whileTap={{ scale: 0.96 }} onClick={() => openOriginal(original)}>
             <ExternalLink size={19} /> Open original
           </motion.button>
         ) : (
