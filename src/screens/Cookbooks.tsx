@@ -20,6 +20,7 @@ import { COLLECTION_COLORS, COLLECTION_ICONS, CollectionIcon } from '../componen
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
 import { plural, shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
+import { reduceMotionNow, useReduceMotion } from '../lib/motionPref'
 import './Cookbooks.css'
 
 // ---------------------------------------------------------------------------
@@ -711,7 +712,7 @@ export function Cookbooks() {
     if (b.collection) setMenu(b.collection)
   }, [])
 
-  return (
+  const screen = (
     <div className="tab-scroll scroll-y cb" ref={scroller} data-tab-scroll="cookbooks">
       <div className="arc-sky" aria-hidden />
       <div className={`cb-bar ${compact ? 'show' : ''}`}>
@@ -902,6 +903,49 @@ export function Cookbooks() {
       <ArrangeSheet open={arrange} onClose={() => setArrange(false)} cols={cols} members={members} />
     </div>
   )
+  if (!ARCHIVE) return screen
+  return (
+    <div className="cb-root" data-archive={ARCHIVE}>
+      <ArchiveDepth sceneKey={ARCHIVE} />
+      {screen}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// The archive's depth behind the shelf: design mockups, switched with ?archive=a..e (see screens/archive/).
+// Off by default; the scenes load only when asked for.
+// ---------------------------------------------------------------------------
+
+const ARCHIVE: string | null = (() => {
+  try {
+    const k = new URLSearchParams(window.location.search).get('archive')
+    return k && /^([a-e]|overlook|nave|drift|well|horizon)$/.test(k) ? k : null
+  } catch {
+    return null
+  }
+})()
+
+function ArchiveDepth({ sceneKey }: { sceneKey: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const still = useReduceMotion()
+  const handle = useRef<{ setStill(s: boolean): void; destroy(): void } | null>(null)
+  useEffect(() => {
+    const host = ref.current
+    if (!host?.parentElement) return
+    let gone = false
+    import('./archive/mount').then(({ mountArchive }) => {
+      if (gone) return
+      handle.current = mountArchive(host, sceneKey, { root: host.parentElement!, still: reduceMotionNow() })
+    })
+    return () => {
+      gone = true
+      handle.current?.destroy()
+      handle.current = null
+    }
+  }, [sceneKey])
+  useEffect(() => handle.current?.setStill(still), [still])
+  return <div className="arc-deep" ref={ref} aria-hidden />
 }
 
 function MenuRow({ icon, label, onClick, danger }: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) {
