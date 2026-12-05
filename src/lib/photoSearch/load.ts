@@ -5,7 +5,7 @@
 // be cropped. In a browser, fetch() works only where the server allows cross-origin reads (Wikimedia, Openverse's
 // copies, some CDNs) or through the CORS proxy from Settings; otherwise the picture is still shown (an <img> needs no
 // permission) and can be used as it is, by its address, like an imported recipe's photo on the web.
-import { fetchBlob } from '../platform'
+import { fetchImage } from '../platform'
 import { withTimeout } from '../discover/search'
 import { storeImage } from '../images'
 import { OUTPUT_MAX_SIDE, outputSize, type Box, type Size } from './crop'
@@ -76,7 +76,8 @@ export async function loadPhoto(urls: string[], opts: LoadOptions): Promise<Load
   for (const url of list) {
     try {
       const local = url.startsWith('blob:') || url.startsWith('data:')
-      const blob = await withTimeout(local ? webBlob(url) : opts.native ? fetchBlob(url) : webBlob(url), ms)
+      // Native: the ways image hosts allow (as their own page, with no page, as a desktop browser).
+      const blob = await withTimeout(local ? webBlob(url) : opts.native ? fetchImage(url) : webBlob(url), ms)
       return await fromBlob(blob, url)
     } catch {
       /* next way */
