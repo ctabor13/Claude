@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Heart, Plus, Search, StickyNote, X } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, Check, Heart, ListChecks, Plus, Search, StickyNote, X } from 'lucide-react'
 import { useDeferredValue, useMemo, useState, type CSSProperties } from 'react'
 import type { MealSlot, Recipe } from '../types'
 import { useData } from '../store/data'
@@ -9,6 +9,8 @@ import { searchRecipes } from '../lib/search'
 import { shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { useBackHandler } from '../lib/back'
+import { spring } from '../lib/motion'
+import { useHold } from './RecipeCard'
 import './RecipePickerSheet.css'
 
 export const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
@@ -43,23 +45,68 @@ export function suggestedSlot(r: Recipe): MealSlot | null {
 
 const NOTE_IDEAS = ['Leftovers', 'Eating out', 'Takeaway', 'Pizza night', 'Freezer meal', 'Fend for yourself']
 
+/** Several recipes picked at once, with where each one's photo is on screen (to fly it to its day). */
+export type PickMany = (recipeIds: string[], slot: MealSlot, photo: (recipeId: string) => Element | null) => void
+
 interface Props {
   open: boolean
   onClose: () => void
   onPick: (recipeId: string | null, slot: MealSlot, note?: string) => void
+  /** With this, recipes can be picked several at a time (hold one, or "Several"): they go one per free day. */
+  onPickMany?: PickMany
+  /** the first day several would go on, for the button ("from Tuesday") */
+  fromLabel?: string
   title?: string
   defaultSlot?: MealSlot
 }
 
-/** Full-height sheet to choose a recipe (or a free-text note) and a meal slot. */
-export function RecipePickerSheet({ open, onClose, onPick, title = 'Add a meal', defaultSlot }: Props) {
+/** Full-height sheet to choose a recipe (or a free-text note) and a meal slot; or several recipes at once. */
+export function RecipePickerSheet({ open, onClose, onPick, onPickMany, fromLabel, title = 'Add a meal', defaultSlot }: Props) {
+  // Several at once: the recipes ticked so far, in order (null: one at a time). Every opening starts with one.
+  const [many, setMany] = useState<string[] | null>(null)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setMany(null)
+  }
+  // Back steps out of picking several before it closes the sheet.
+  useBackHandler(open && many !== null, () => setMany(null))
   return (
-    <Sheet open={open} onClose={onClose} title={title} size="full" className="rp-sheet">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      size="full"
+      className="rp-sheet"
+      action={
+        onPickMany && (
+          <button
+            type="button"
+            className={`btn btn-ghost rp-many-btn ${many ? 'on' : ''}`}
+            aria-pressed={!!many}
+            onClick={() => {
+              buzz('selection')
+              setMany(many ? null : [])
+            }}
+          >
+            <ListChecks size={17} strokeWidth={2.4} /> {many ? 'One' : 'Several'}
+          </button>
+        )
+      }
+    >
       <PickerBody
         defaultSlot={defaultSlot}
+        many={onPickMany ? many : null}
+        setMany={onPickMany ? setMany : undefined}
+        fromLabel={fromLabel}
         onPick={(id, slot, note) => {
           buzz('success')
           onPick(id, slot, note)
+          onClose()
+        }}
+        onPickMany={(ids, slot, photo) => {
+          buzz('success')
+          onPickMany?.(ids, slot, photo)
           onClose()
         }}
       />
@@ -67,7 +114,14 @@ export function RecipePickerSheet({ open, onClose, onPick, title = 'Add a meal',
   )
 }
 
-function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: Props['onPick'] }) {
+function PickerBody({ defaultSlot, onPick, onPickMany, many, setMany, fromLabel }: {
+  defaultSlot?: MealSlot
+  onPick: Props['onPick']
+  onPickMany: PickMany
+  many: string[] | null
+  setMany?: (ids: string[] | null) => void
+  fromLabel?: string
+}) {
   const recipesMap = useData((s) => s.recipes)
   const [query, setQuery] = useState('')
   const q = useDeferredValue(query)
@@ -92,7 +146,28 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
     )
   }, [all, q, slot])
 
-  const pickRecipe = (r: Recipe) => onPick(r.id, touched ? slot : (suggestedSlot(r) ?? slot))
+  const pickRecipe = (r: Recipe) => {
+    if (many) {
+      buzz('selection')
+      setMany?.(many.includes(r.id) ? many.filter((x) => x !== r.id) : [...many, r.id])
+      return
+    }
+    onPick(r.id, touched ? slot : (suggestedSlot(r) ?? slot))
+  }
+  // Holding a recipe starts picking several, with that one ticked.
+  const holdRecipe = setMany
+    ? (r: Recipe) => {
+        buzz('medium')
+        setMany(many ? (many.includes(r.id) ? many : [...many, r.id]) : [r.id])
+      }
+    : undefined
+  const planMany = () => {
+    if (!many?.length) return
+    const photo = (id: string) => document.querySelector(`.rp-row[data-rid="${CSS.escape(id)}"] .rp-img`)
+    onPickMany(many, slot, photo)
+  }
+  const n = many?.length ?? 0
+  const slotWord = n === 1 ? SLOT_LABELS[slot].toLowerCase() : slot === 'lunch' ? 'lunches' : `${slot}s`
   const pickNote = (text: string) => {
     const t = text.trim()
     if (t) onPick(null, slot, t)
@@ -188,7 +263,7 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
             exit={{ opacity: 0, x: -24 }}
             transition={{ type: 'spring', stiffness: 500, damping: 40 }}
           >
-            {!q.trim() && (
+            {!q.trim() && !many && (
               <motion.button
                 type="button"
                 className="rp-row rp-row-note"
@@ -212,7 +287,7 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
             )}
 
             {results.map((r, i) => (
-              <RecipeRow key={r.id} recipe={r} index={i} onPick={() => pickRecipe(r)} />
+              <RecipeRow key={r.id} recipe={r} index={i} onPick={() => pickRecipe(r)} onHold={holdRecipe && (() => holdRecipe(r))} ticked={many ? many.includes(r.id) : null} />
             ))}
 
             {results.length === 0 && (
@@ -267,20 +342,69 @@ function PickerBody({ defaultSlot, onPick }: { defaultSlot?: MealSlot; onPick: P
           </motion.form>
         )}
       </AnimatePresence>
+
+      <AnimatePresence>
+        {many && (
+          <motion.div
+            key="many"
+            className="rp-many"
+            initial={{ y: 90, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 90, opacity: 0 }}
+            transition={spring.settle}
+          >
+            <motion.button type="button" className="btn btn-primary btn-block rp-many-go" disabled={!n} whileTap={{ scale: 0.97 }} onClick={planMany}>
+              <CalendarPlus size={18} strokeWidth={2.4} />
+              {n ? (
+                <>
+                  Plan{' '}
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.b key={n} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }} transition={spring.pop}>
+                      {n}
+                    </motion.b>
+                  </AnimatePresence>{' '}
+                  {slotWord}
+                  {fromLabel ? ` from ${fromLabel}` : ''}
+                </>
+              ) : (
+                'Tick the recipes to plan'
+              )}
+            </motion.button>
+            <p className="rp-many-note faint">One a day, on days without a {SLOT_LABELS[slot].toLowerCase()} yet</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
-function RecipeRow({ recipe: r, index, onPick }: { recipe: Recipe; index: number; onPick: () => void }) {
+function RecipeRow({ recipe: r, index, onPick, onHold, ticked }: {
+  recipe: Recipe
+  index: number
+  onPick: () => void
+  onHold?: () => void
+  /** picking several: whether this one is ticked (null: picking one at a time) */
+  ticked: boolean | null
+}) {
   const t = shortMinutes(totalMinutes(r))
   const course = r.course ? r.course.charAt(0).toUpperCase() + r.course.slice(1) : null
+  const hold = useHold(() => onHold?.(), !!onHold)
   return (
     // CSS press and entrance (compositor-only), so a long picker list mounts plain buttons
     <button
       type="button"
-      className={`rp-row ${index < 14 ? 'enter-stagger' : ''}`}
+      data-rid={r.id}
+      className={`rp-row ${index < 14 ? 'enter-stagger' : ''} ${ticked ? 'on' : ''}`}
       style={index < 14 ? ({ '--i': index * 0.7 } as CSSProperties) : undefined}
-      onClick={onPick}
+      aria-pressed={ticked ?? undefined}
+      {...hold.handlers}
+      onClick={() => {
+        if (hold.fired.current) {
+          hold.fired.current = false
+          return
+        }
+        onPick()
+      }}
     >
       <span className="rp-img">
         <RecipeImage image={r.image} color={r.imageColor} />
@@ -292,9 +416,15 @@ function RecipeRow({ recipe: r, index, onPick }: { recipe: Recipe; index: number
           {[t, course, r.cuisine].filter(Boolean).join(' · ') || r.sourceName || ' '}
         </small>
       </span>
-      <span className="rp-plus">
-        <Plus size={18} strokeWidth={2.6} />
-      </span>
+      {ticked === null ? (
+        <span className="rp-plus">
+          <Plus size={18} strokeWidth={2.6} />
+        </span>
+      ) : (
+        <span className={`rp-tick ${ticked ? 'on' : ''}`}>
+          <Check size={16} strokeWidth={3.2} />
+        </span>
+      )}
     </button>
   )
 }
