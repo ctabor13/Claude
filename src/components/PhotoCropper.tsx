@@ -75,6 +75,13 @@ interface ClipBox extends Box {
   r: number
 }
 
+/** The longest side, in device pixels, the picture's element is drawn at (see paint). */
+const RENDER_MAX = 2048
+function renderScale(base: Size): number {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+  return Math.min(1, RENDER_MAX / (Math.max(base.w, base.h) * dpr))
+}
+
 /** the crop frame's corner radius (.pc-frame in PhotoFinderSheet.css) */
 const FRAME_RADIUS = 22
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -162,7 +169,12 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
     const el = imgEl.current
     const lay = layer.current
     if (!G || !el || !lay) return
-    el.style.transform = `translate3d(${cx.get() - G.base.w / 2}px, ${cy.get() - G.base.h / 2}px, 0) scale(${z.get()})`
+    // The element is drawn at most RENDER_MAX device pixels on its longest side (a big picture as one layer can be
+    // more than a phone's graphics can hold, and show blank or cut off), and the transform makes up the difference.
+    const s = renderScale(G.base)
+    el.style.width = `${G.base.w * s}px`
+    el.style.height = `${G.base.h * s}px`
+    el.style.transform = `translate3d(${cx.get() - (G.base.w * s) / 2}px, ${cy.get() - (G.base.h * s) / 2}px, 0) scale(${z.get() / s})`
     const c = clip.current
     if (!c) {
       lay.style.clipPath = ''
@@ -215,7 +227,17 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
     const ro = new ResizeObserver(measure)
     if (root.current) ro.observe(root.current)
     if (areaEl.current) ro.observe(areaEl.current)
-    return () => ro.disconnect()
+    // Rotation, the keyboard going away, the address bar: measured again once the screen has settled.
+    const later = () => requestAnimationFrame(() => requestAnimationFrame(measure))
+    window.addEventListener('resize', later)
+    window.addEventListener('orientationchange', later)
+    window.visualViewport?.addEventListener('resize', later)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', later)
+      window.removeEventListener('orientationchange', later)
+      window.visualViewport?.removeEventListener('resize', later)
+    }
   }, [measure])
 
   const view = (): View => {
@@ -263,7 +285,10 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
     let live = true
     const p = loadPhoto(source.urls, { native: isNative, corsProxy: corsProxy() }).then(
       (photo) => {
-        if (live) setLoaded(photo)
+        if (live) {
+          setLoaded(photo)
+          requestAnimationFrame(() => requestAnimationFrame(measure))
+        }
         else photo.release()
         return photo
       },
@@ -297,6 +322,15 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
     const same = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
     if (same(prev.frame, g.frame) && same(prev.look, g.look) && prev.base.w === g.base.w && prev.base.h === g.base.h) return
     const ph = phaseRef.current
+    if (ph === 'look' || ph === 'crop') {
+      // Anything still moving (the grow, the step into the frame) was aiming at the old layout: stop it and settle on
+      // the new one, or the picture ends up sized and clipped for a screen that's gone.
+      stopAll()
+      clip.current = null
+      moving(false)
+      veil.jump(1)
+      alpha.jump(1)
+    }
     if (ph === 'look') {
       const s = lookState(g)
       cx.jump(s.cx)
@@ -310,7 +344,7 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
     }
     paint()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [g?.frame.x, g?.frame.y, g?.frame.w, g?.base.w, g?.base.h, g?.look.w, g?.zMax])
+  }, [g ? [g.stage.w, g.stage.h, g.frame.x, g.frame.y, g.frame.w, g.frame.h, g.base.w, g.base.h, g.look.x, g.look.y, g.look.w, g.look.h, g.zMax].join() : ''])
 
   /* ------------------------------------------------------------- motion */
 
@@ -694,7 +728,7 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
           alt={source.title ?? ''}
           draggable={false}
           referrerPolicy="no-referrer"
-          style={g ? { width: g.base.w, height: g.base.h } : { visibility: 'hidden' }}
+          style={g ? { width: g.base.w * renderScale(g.base), height: g.base.h * renderScale(g.base) } : { visibility: 'hidden' }}
         />
       </div>
       {frame && (

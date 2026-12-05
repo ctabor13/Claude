@@ -53,10 +53,47 @@ async function fromBlob(blob: Blob, url: string): Promise<LoadedPhoto> {
   const src = URL.createObjectURL(blob)
   try {
     const img = await decode(src)
+    const small = await shrink(img)
+    if (small) {
+      URL.revokeObjectURL(src)
+      return { src: small.src, readable: true, url, size: small.size, img: small.img, blob: small.blob, release: () => URL.revokeObjectURL(small.src) }
+    }
     return { src, readable: true, url, size: { w: img.naturalWidth, h: img.naturalHeight }, img, blob, release: () => URL.revokeObjectURL(src) }
   } catch (e) {
     URL.revokeObjectURL(src)
     throw e
+  }
+}
+
+/**
+ * The longest side a picture is worked with. Web photos can be huge (a 6000 px camera original, a 1000 x 5000 recipe
+ * pin): decoded whole they take a phone's graphics memory, and the stage can then show nothing or only part of them.
+ * The kept photo is OUTPUT_MAX_SIDE (1600) at most, so this leaves room to zoom in and crop.
+ */
+export const WORK_MAX_SIDE = 2800
+
+/** A smaller copy of a picture bigger than WORK_MAX_SIDE; null when it's already small enough (or can't be redrawn). */
+async function shrink(img: HTMLImageElement): Promise<{ src: string; img: HTMLImageElement; blob: Blob; size: Size } | null> {
+  const long = Math.max(img.naturalWidth, img.naturalHeight)
+  if (long <= WORK_MAX_SIDE) return null
+  try {
+    const k = WORK_MAX_SIDE / long
+    const w = Math.max(1, Math.round(img.naturalWidth * k))
+    const h = Math.max(1, Math.round(img.naturalHeight * k))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, w, h)
+    const blob = await toBlob(canvas, 0.92)
+    const src = URL.createObjectURL(blob)
+    const small = await decode(src)
+    return { src, img: small, blob, size: { w: small.naturalWidth, h: small.naturalHeight } }
+  } catch {
+    return null
   }
 }
 
