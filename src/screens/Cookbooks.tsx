@@ -11,6 +11,7 @@ import {
 } from 'react'
 import type { Collection, Recipe } from '../types'
 import { useData } from '../store/data'
+import { cookbookList, fileAllUnfiled } from '../lib/organize/autofile'
 import { nav, useNav } from '../store/nav'
 import { toast } from '../store/toast'
 import { OnDemand, Sheet } from '../components/Sheet'
@@ -107,9 +108,20 @@ function createCookbook(name: string, color: string, icon: string): string {
 
 /** Deletes a cookbook at once (its recipes stay) with an Undo toast that restores it and its memberships. */
 function deleteCookbook(c: Collection) {
-  const undo = useData.getState().deleteCollection(c.id)
+  // Every recipe stays in a cookbook: ones that were only in this one go to their best guess (lib/organize/autofile).
+  const before = new Map(Object.values(useData.getState().recipes).filter((r) => r.collectionIds.includes(c.id)).map((r) => [r.id, r.collectionIds]))
+  const undoDelete = useData.getState().deleteCollection(c.id)
+  const moved = fileAllUnfiled([...before.keys()])
+  const undo = () => {
+    undoDelete()
+    const { setRecipeCollections } = useData.getState()
+    for (const [id, ids] of before) setRecipeCollections(id, ids)
+  }
   buzz('warning')
-  toast({ text: `Deleted “${c.name}”. Its recipes stay.`, icon: 'trash', action: { label: 'Undo', run: undo } }, 6000)
+  toast(
+    { text: moved.length ? `Deleted “${c.name}”. Its recipes moved to ${cookbookList(moved)}` : `Deleted “${c.name}”. Its recipes stay.`, icon: 'trash', action: { label: 'Undo', run: undo } },
+    moved.length ? 8000 : 6000,
+  )
 }
 
 /**

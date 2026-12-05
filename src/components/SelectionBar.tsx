@@ -6,6 +6,7 @@ import { BookPlus, CalendarPlus, CheckCheck, FolderInput, HeartOff, ListMinus, S
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ID } from '../types'
 import { useData } from '../store/data'
+import { cookbookList, fileAllUnfiled } from '../lib/organize/autofile'
 import { useNav } from '../store/nav'
 import { LIBRARY, useSelection, type SelectionStore } from '../store/selection'
 import { toast } from '../store/toast'
@@ -184,9 +185,14 @@ export function SelectionBar({ all, scope = LIBRARY, origin = 'grid', cookbook }
   const takeOut = () => {
     if (!n || !real) return
     const undo = useData.getState().removeRecipesFromCollection(live, real.id)
+    // Every recipe stays in a cookbook: ones left in none go to their best guess (the Undo puts them all back).
+    const moved = fileAllUnfiled(live)
     buzz('warning')
     clear()
-    toast({ text: `Took ${plural(n, 'recipe')} out of ${real.name}`, icon: 'trash', action: { label: 'Undo', run: undo } }, 6000)
+    toast(
+      { text: moved.length ? `Took ${plural(n, 'recipe')} out of ${real.name} · moved to ${cookbookList(moved)}` : `Took ${plural(n, 'recipe')} out of ${real.name}`, icon: 'trash', action: { label: 'Undo', run: undo } },
+      moved.length ? 8000 : 6000,
+    )
   }
 
   const unfavourite = () => {
