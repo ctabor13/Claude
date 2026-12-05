@@ -382,13 +382,13 @@ export function Groceries() {
                     exit={{ height: 0, opacity: 0 }}
                     transition={COLLAPSE}
                   >
-                    <h2 className="gro-aisle-head">
+                    <AisleHead ids={list.map((g) => g.id)}>
                       <span className="gro-aisle-icon">
                         <Icon size={15} strokeWidth={2.4} />
                       </span>
                       {aisleLabel(aisle)}
                       <span className="gro-aisle-n">{list.length}</span>
-                    </h2>
+                    </AisleHead>
                     <div className="gro-card">
                       <AnimatePresence initial={false} presenceAffectsLayout={false}>
                         {list.map((g) => (
@@ -454,7 +454,7 @@ export function Groceries() {
             </AnimatePresence>
           </div>
 
-          {remaining > 0 && <p className="gro-hint faint">Swipe right to tick off, left to remove. Hold to select several.</p>}
+          {remaining > 0 && <p className="gro-hint faint">Swipe right to tick off, left to remove. Hold an item (or an aisle) to select several.</p>}
         </>
       )}
 
@@ -613,6 +613,36 @@ const GroceryRow = memo(function GroceryRow({
     </motion.div>
   )
 })
+
+/**
+ * An aisle's heading. Hold it to select the whole aisle; while selecting, a tap picks (or drops) the whole aisle.
+ */
+function AisleHead({ ids, children }: { ids: string[]; children: ReactNode }) {
+  const picking = useGrocerySelection((s) => s.active && s.scope === LIST)
+  const all = useGrocerySelection((s) => s.active && s.scope === LIST && ids.every((id) => s.ids.includes(id)))
+  const pickAisle = (on: boolean) => {
+    const sel = useGrocerySelection.getState()
+    const rest = sel.ids.filter((id) => !ids.includes(id))
+    useGrocerySelection.setState({ active: true, scope: LIST, ids: on ? [...rest, ...ids] : rest })
+  }
+  const hold = useHold(() => {
+    buzz('medium')
+    pickAisle(true)
+  }, true)
+  return (
+    <h2
+      className={`gro-aisle-head ${picking ? 'picking' : ''} ${all ? 'all' : ''}`}
+      {...hold.handlers}
+      onClick={() => {
+        if (hold.consume() || !picking) return
+        buzz('selection')
+        pickAisle(!all)
+      }}
+    >
+      {children}
+    </h2>
+  )
+}
 
 /**
  * The selection bar for the list: tick (or put back) the picked items in a cascade, move them to another aisle,

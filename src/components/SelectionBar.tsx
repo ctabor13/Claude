@@ -6,6 +6,7 @@ import { BookPlus, CalendarPlus, CheckCheck, FolderInput, HeartOff, ListMinus, S
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ID } from '../types'
 import { useData } from '../store/data'
+import { useNav } from '../store/nav'
 import { LIBRARY, useSelection, type SelectionStore } from '../store/selection'
 import { toast } from '../store/toast'
 import { BatchCookbookSheet, BatchPlanSheet, BatchShareSheet } from './BatchSheets'
@@ -62,6 +63,13 @@ export function SelectBar({ store, scope, noun, live, all, actions, label }: {
     }
   }, [active])
   useEffect(() => () => store.getState().clear(scope), [store, scope])
+  // Switching tabs (the rail stays on screen on a big screen) ends it too.
+  useEffect(() => {
+    if (!active) return
+    return useNav.subscribe((s, prev) => {
+      if (s.tab !== prev.tab) store.getState().clear(scope)
+    })
+  }, [active, store, scope])
 
   // Keys on a big screen.
   const latest = useRef({ all, actions })

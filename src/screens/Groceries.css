@@ -569,3 +569,20 @@
   text-align: left;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
+
+/* While selecting, an aisle heading picks its whole aisle */
+.gro-aisle-head {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.gro-aisle-head.picking {
+  cursor: pointer;
+}
+.gro-aisle-head.all {
+  color: var(--accent-ink);
+}
+.gro-aisle-head.all .gro-aisle-icon {
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--accent) 80%, transparent);
+}
