@@ -63,6 +63,11 @@ export interface Recipe {
   /** Dominant colour of the cover, used for placeholders and transitions. */
   imageColor?: string
   sourceUrl?: string | null
+  /**
+   * The recipe's own web page, when it came from somewhere else: the blog a video's caption links to, or a web
+   * address printed on a scanned page. Null when it's the same as sourceUrl or there is none.
+   */
+  originalUrl?: string | null
   /** Human name of the source: "Serious Eats", "@grandmaskitchen", "Mom". */
   sourceName?: string | null
   author?: string | null

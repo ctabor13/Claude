@@ -352,9 +352,14 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
 
   const sourcePart = (
     <>
+      {r.originalUrl && (
+        <a className="d-link" href={r.originalUrl} target="_blank" rel="noreferrer">
+          <ExternalLink size={16} /> Full recipe on {hostname(r.originalUrl)}
+        </a>
+      )}
       {r.sourceUrl && (
         <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">
-          <ExternalLink size={16} /> View original on {hostname(r.sourceUrl)}
+          <ExternalLink size={16} /> {r.originalUrl ? 'View the post on' : 'View original on'} {hostname(r.sourceUrl)}
         </a>
       )}
     </>

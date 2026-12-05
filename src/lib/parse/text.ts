@@ -11,6 +11,10 @@ import { collapseSpaces, removeEmoji, stripDecorations } from './util'
 export type { ParsedStep } from './meta'
 
 /** A recipe as read from text or HTML, before it gets ids and app defaults. */
+/** A web address without its scheme: www.something, or a domain with a path. Common top-level domains only. */
+const PRINTED_URL =
+  /(^|[\s(:])((?:www\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,6}(?:\/[^\s<>"')\]]*)?)|(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|co|ca|uk|au|nz|ie|de|fr|es|it|nl|blog|kitchen|recipes|food|cooking|info|us|io|me)\/[^\s<>"')\]]+))/gi
+
 export interface ParsedRecipe {
   title?: string
   description?: string
@@ -23,7 +27,11 @@ export interface ParsedRecipe {
   ingredients: ParsedIngredient[]
   steps: ParsedStep[]
   sourceUrl?: string
+  /** the full recipe's own web page when the source (a video, a scan) points to one: see Recipe.originalUrl */
+  originalUrl?: string
   image?: string
+  /** Other pictures of the dish, best first: tried in turn when `image` won't download. */
+  images?: string[]
   tags?: string[]
   nutrition?: Nutrition
   cuisine?: string
@@ -495,6 +503,12 @@ export function parseRecipeText(input: string): ParsedRecipe {
     if (/\.(?:jpe?g|png|webp|gif|avif)(?:\?|$)/i.test(clean)) out.image ??= clean
     else out.sourceUrl ??= clean
     return ' '
+  })
+  // Web addresses printed without https:// ("Find it at www.myblog.com/pie", "myblog.com/recipes/pie").
+  text = text.replace(PRINTED_URL, (_whole: string, lead: string, addr: string) => {
+    const clean = addr.replace(/[.,;:!?]+$/, '')
+    out.sourceUrl ??= 'https://' + clean
+    return lead + ' '
   })
 
   const caps = text.replace(/[^\p{L}]/gu, '')

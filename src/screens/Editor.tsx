@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Camera, Check, ImagePlus, Link2, LoaderCircle, Minus, Plus, Quote, Sparkles, Timer, Trash2, X } from 'lucide-react'
+import { BookOpenText, Camera, Check, ImagePlus, Link2, LoaderCircle, Minus, Plus, Quote, Sparkles, Timer, Trash2, X } from 'lucide-react'
 import {
   useDeferredValue, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode,
   type TextareaHTMLAttributes,
@@ -43,6 +43,7 @@ interface Form {
   total: string
   sourceName: string
   sourceUrl: string
+  originalUrl: string
   cuisine: string
   course: Course | null
   tags: string[]
@@ -75,6 +76,7 @@ function toForm(r: RecipeDraft, title: string): Form {
     total: numStr(total),
     sourceName: r.sourceName ?? '',
     sourceUrl: r.sourceUrl ?? '',
+    originalUrl: r.originalUrl ?? '',
     cuisine: r.cuisine ?? '',
     course: r.course ?? null,
     tags: r.tags ?? [],
@@ -232,6 +234,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
       totalMinutes: toNum(form.total),
       sourceName: form.sourceName.trim() || null,
       sourceUrl: cleanUrl(form.sourceUrl),
+      originalUrl: cleanUrl(form.originalUrl),
       cuisine: form.cuisine.trim() || null,
       course: form.course,
       tags: form.tags,
@@ -504,8 +507,23 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
                     autoCapitalize="off"
                     autoComplete="off"
                     spellCheck={false}
-                    enterKeyHint="done"
+                    enterKeyHint="next"
                     aria-label="Source link"
+                  />
+                </label>
+                <label className="field">
+                  <BookOpenText size={18} />
+                  <input
+                    value={form.originalUrl}
+                    onChange={(e) => set('originalUrl', e.target.value)}
+                    placeholder="Full recipe page, if it's elsewhere (optional)"
+                    type="url"
+                    inputMode="url"
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                    aria-label="Full recipe link"
                   />
                 </label>
               </div>

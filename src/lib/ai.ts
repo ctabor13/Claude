@@ -32,6 +32,10 @@ const RecipeSchema = z.object({
   tags: z.array(z.string()),
   cuisine: z.string().nullable(),
   author: z.string().nullable(),
+  recipeUrl: z
+    .string()
+    .nullable()
+    .describe('web address of the full or original recipe when the source shows one (a link in a caption, a URL printed on a page or card), in full with https://; null when there is none'),
 })
 
 const SYSTEM = `You turn messy recipe sources into one clean recipe: social media captions, video transcripts, blog text, chat messages, and photos of cookbook pages, recipe cards or handwritten notes.
@@ -123,6 +127,20 @@ export async function aiExtractRecipe({ apiKey, text, images = [], sourceUrl, si
     cuisine: out.cuisine ?? undefined,
     author: out.author ?? undefined,
     sourceUrl,
+    originalUrl: webAddress(out.recipeUrl) ?? undefined,
+  }
+}
+
+/** "www.blog.com/pie" or "https://blog.com/pie" as a full web address; null for anything else. */
+export function webAddress(v: string | null | undefined): string | null {
+  const t = v?.trim()
+  if (!t) return null
+  const url = /^https?:\/\//i.test(t) ? t : /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t) ? 'https://' + t : null
+  if (!url) return null
+  try {
+    return new URL(url).hostname.includes('.') ? url : null
+  } catch {
+    return null
   }
 }
 

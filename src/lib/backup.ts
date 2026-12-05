@@ -382,6 +382,7 @@ function normRecipe(v: unknown, now: number): Recipe | null {
     image: str(v.image) ?? undefined,
     imageColor: str(v.imageColor) ?? undefined,
     sourceUrl: str(v.sourceUrl) ?? undefined,
+    originalUrl: str(v.originalUrl) ?? undefined,
     sourceName: str(v.sourceName) ?? undefined,
     author: str(v.author) ?? undefined,
     servings: servings != null && servings > 0 ? servings : 4,

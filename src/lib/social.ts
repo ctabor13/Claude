@@ -368,6 +368,27 @@ export function recipeLinks(caption: string, max = 3): string[] {
     .map((f) => f.url)
 }
 
+/** The caption's link to the full recipe ("Full recipe: https://myblog.com/..."), when it says so near the link. */
+export function originalRecipeLink(caption: string): string | null {
+  const lines = caption.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    for (const m of lines[i].matchAll(/\bhttps?:\/\/[^\s<>"'`)\]]+/gi)) {
+      const url = m[0].replace(/[.,;:!?…'"”’]+$/, '')
+      let h = ''
+      try {
+        h = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+      } catch {
+        continue
+      }
+      // A home page isn't the recipe.
+      if (SOCIAL_OR_SHOP.test(h) || /^\/?$/.test(new URL(url).pathname)) continue
+      const near = [lines[i - 1] ?? '', lines[i]].join(' ').replace(/\bhttps?:\/\/\S+/gi, ' ')
+      if (/recipe|receta|rezept|ricetta|recette|full\s+(written\s+)?(post|instructions)|ingredients|printable|blog/i.test(near)) return url
+    }
+  }
+  return null
+}
+
 /**
  * Tidies a caption before it is read as a recipe: drops YouTube chapter timestamps, hashtag-only lines,
  * "follow me / subscribe / gear / music" lines and lines that are just a link.

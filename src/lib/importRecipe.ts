@@ -3,11 +3,11 @@
 import type { Ingredient, Step } from '../types'
 import type { RecipeDraft } from '../store/data'
 import { extractRecipeFromHtml, isSectionHeader, parseIngredient, parseRecipeText, type ParsedRecipe } from './parse'
-import { fetchBlob, fetchPage, fetchText, isNative } from './platform'
+import { fetchImage, fetchPage, fetchText, isNative } from './platform'
 import { storeImage } from './images'
 import { uid } from './id'
 import {
-  cleanCaption, instagramCode, isTikTokPostUrl, parseInstagramEmbed, parseInstagramMeta, parseTikTokOembed,
+  cleanCaption, instagramCode, isTikTokPostUrl, originalRecipeLink, parseInstagramEmbed, parseInstagramMeta, parseTikTokOembed,
   parseTikTokPage, parseYouTubeOembed, parseYouTubeWatch, pickSubtitle, recipeLinks, socialKind, subtitleText, youtubeId,
   type SocialKind, type SocialPost, type SubtitleLink,
 } from './social'
@@ -212,6 +212,7 @@ async function importVideo(kind: SocialKind, target: string, corsProxy: string |
           steps: linked.steps ?? [],
           image: linked.image ? absolutize(linked.image, link) : post.image,
           sourceUrl: post.url,
+          originalUrl: link,
           sourceName: post.author || sourceNameFor(post.url) || undefined,
         }
       }
@@ -274,8 +275,16 @@ async function importVideo(kind: SocialKind, target: string, corsProxy: string |
     note,
     image: parsed.image || post.image,
     sourceUrl: post.url,
+    // "Full recipe on my blog: https://...": kept with the recipe even when the caption had it all.
+    originalUrl: otherPage(parsed.originalUrl || originalRecipeLink(post.caption), post.url),
     sourceName: post.author || sourceNameFor(post.url) || undefined,
   }
+}
+
+/** A web page that isn't the post itself (nor another social post). */
+function otherPage(url: string | null | undefined, post: string): string | undefined {
+  if (!url || !/^https?:/i.test(url) || url === post) return undefined
+  return socialKind(url) ? undefined : url
 }
 
 /** Fetches what each site exposes publicly about a post. Null when the site gave nothing usable. */
@@ -377,17 +386,40 @@ function absolutize(src: string, base: string): string | undefined {
 export async function keepImageLocally(recipe: ParsedRecipe, onProgress?: ImportProgressHandler): Promise<ParsedRecipe> {
   if (!isNative || !recipe.image || !/^https?:/i.test(recipe.image)) return recipe
   progressReporter(onProgress)({ stage: 'photo' })
-  try {
-    const blob = await Promise.race([
-      fetchBlob(recipe.image),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 12_000)),
-    ])
-    const { ref, color } = await storeImage(blob)
-    pendingImageColors.set(ref, color)
-    return { ...recipe, image: ref }
-  } catch {
-    return recipe
+  const kept = await downloadFirst(photoCandidates(recipe), recipe.sourceUrl, 20_000)
+  if (!kept) return recipe
+  pendingImageColors.set(kept.ref, kept.color)
+  return { ...recipe, image: kept.ref, images: undefined }
+}
+
+/** The recipe's picture and its fallbacks, as web addresses, without repeats (at most five tries). */
+export function photoCandidates(r: Pick<ParsedRecipe, 'image' | 'images'>): string[] {
+  const out: string[] = []
+  for (const u of [r.image, ...(r.images ?? [])]) if (u && /^https?:/i.test(u) && !out.includes(u)) out.push(u)
+  return out.slice(0, 5)
+}
+
+/**
+ * Downloads the first picture that comes through (lib/platform fetchImage tries the ways hosts let it) and keeps it
+ * on the device. Null when none did within `budgetMs`.
+ */
+export async function downloadFirst(urls: string[], page: string | null | undefined, budgetMs: number): Promise<{ ref: string; color: string; url: string } | null> {
+  const end = Date.now() + budgetMs
+  for (const url of urls) {
+    const left = end - Date.now()
+    if (left < 500) break
+    try {
+      const blob = await Promise.race([
+        fetchImage(url, page),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), left)),
+      ])
+      const { ref, color } = await storeImage(blob)
+      return { ref, color, url }
+    } catch {
+      /* the next one */
+    }
   }
+  return null
 }
 
 /** Exposed for tests: structured data first, then the page's caption/description as text. */
@@ -573,8 +605,10 @@ export function draftToRecipe(d: ParsedRecipe): RecipeDraft {
     description: d.description?.trim() || undefined,
     image: d.image || null,
     imageColor: (d.image && pendingImageColors.get(d.image)) || undefined,
-    sourceUrl: d.sourceUrl || null,
-    sourceName: d.sourceName || sourceNameFor(d.sourceUrl) || null,
+    // A scan or pasted text that only names the recipe's web page: that page is where it's from.
+    sourceUrl: d.sourceUrl || d.originalUrl || null,
+    originalUrl: d.originalUrl && d.sourceUrl && d.originalUrl !== d.sourceUrl ? d.originalUrl : null,
+    sourceName: d.sourceName || sourceNameFor(d.sourceUrl || d.originalUrl) || null,
     author: d.author || null,
     servings: d.servings && d.servings > 0 ? Math.round(d.servings) : 4,
     servingsLabel: d.servingsLabel || undefined,
