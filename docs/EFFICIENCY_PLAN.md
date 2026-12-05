@@ -79,8 +79,8 @@ These are the same few tools, used the same way on every screen, so learning one
 
 - **Select on the list**: long-press an item, tap others, then Got them, Put back, Delete (Undo) or Share just those.
   **Medium, M.**
-- Tick a whole aisle at once (tap the aisle's count). **Low, S.**
-- Change an item's amount without retyping it (hold, edit). **Low, M.**
+- Tick a whole aisle at once: hold the aisle's heading to select all of it, then Got it. **Low, S.**
+- Change an item's amount without retyping it (tap its amount to edit it). **Low, M.**
 - Already good: tap or swipe to tick, Clear with Undo, Clear all with Undo, share the whole list.
 
 ### 5. Plan a week
@@ -188,3 +188,11 @@ save several shared recipes, `/` to search.
 
 Low (later): tick a whole aisle, edit an item's amount, drag cards onto cookbooks, cook-mode keys, rating logs a cook,
 Edit in the recipe top bar.
+
+## Status (end of this round)
+
+Built: everything under High and Medium, plus two of the Low items (tick a whole aisle, by holding its heading in select
+mode; Space and Enter in cook mode).
+
+Left for later: edit an item's amount, drag cards onto cookbooks, rating logs a cook, Edit in the recipe top bar, swipe a
+chat to mark it read, and the items noted above for the parallel work (friend profiles, web photos, web import).

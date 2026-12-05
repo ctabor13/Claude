@@ -59,6 +59,26 @@ src/
 `useData` (zustand). Read with selectors: `useData((s) => s.recipes[id])`. Call actions with
 `useData.getState().addRecipe(...)` or from a selector. Every action persists automatically (debounced).
 Destructive actions return an undo function; pair them with `toast({ text, icon: 'trash', action: { label: 'Undo', run: undo } })`.
+Prefer an Undo toast to a confirm dialog whenever an undo is possible. For additions to the shopping list (which merge into
+existing lines), wrap the change: `const undo = useData.getState().trackGroceries(() => addRecipesToGroceries(ids))`; the undo
+takes back only that change and keeps ticks made since.
+
+## Doing several things at once
+
+- **Select mode** (`store/selection.ts`): one store per kind (`useSelection` for recipes, `usePlanSelection`,
+  `useGrocerySelection`), each with a scope saying where the selection lives (`'library'`, `'col:<id>'`, `'plan'`, `'list'`).
+  A long-press starts it (`useHold` in `lib/useHold.ts`; call `consume()` in the click handler). `SelectBar`
+  (`components/SelectionBar.tsx`) is the shell: count, All/None, X, and the actions; it hides the tab bar on a phone
+  (`html.selecting`), ends on back/Escape and on a tab change, and on a keyboard Ctrl/Cmd+A selects all and Delete runs the
+  danger action. `SelectionBar` is the recipe bar (Cookbook or Move, Plan, List, Share, Delete or Remove).
+- **Batch sheets** (`components/BatchSheets.tsx`): add to or move between cookbooks, plan one per free day
+  (`planDays` / `planRecipes`), and `BatchShareSheet` (several recipes to friends, or as one text). Text for other apps comes
+  from `lib/shareText.ts` (recipes, a cookbook, the plan) through `shareOut()` in `lib/shareOut.ts`.
+- **Things fly to where they went** (`lib/fly.ts`): `flyToTab(elements, tab)` sends copies of recipe photos along an arc to a
+  tab (or, with a screen pushed, into the toast), which catches them with `.catch`; `flyToEach(elements, target)` sends each to
+  its own element (a day in the plan strip). Call them in the same handler as the action, before the list re-renders.
+  `recipeImages(ids, origin)` finds cards' photos by their `data-origin`. Nothing flies with reduced motion.
+- **Keys**: Escape is back everywhere (`main.tsx`), `/` searches the library.
 
 ## Feel
 
