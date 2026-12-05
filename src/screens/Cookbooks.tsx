@@ -26,6 +26,7 @@ import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
 import { plural, shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { reduceMotionNow, useReduceMotion } from '../lib/motionPref'
+import type { ArchiveHandle } from './archive/mount'
 import './Cookbooks.css'
 
 // ---------------------------------------------------------------------------
@@ -316,6 +317,22 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
   const [w, setW] = useState(0)
   const step = (w || 132) + GAP
   const scrollX = useShelfScroll(ref)
+  // The volumes float (and are pulled into view when the tab opens) unless motion is reduced or the moving
+  // archive is off. Both are CSS on each volume's float wrapper: see .arc-vol-float in Cookbooks.css.
+  const stage = useRef<HTMLDivElement>(null)
+  const reduce = useReduceMotion()
+  const moving = useMovingArchive()
+  const still = reduce || !moving
+  const active = useNav((st) => st.tab === 'cookbooks')
+  const ready = w > 0
+  useEffect(() => {
+    const el = stage.current
+    if (!el || !active || !ready || still) return
+    // restart the pull-in: as if the volumes were drawn forward out of the archive
+    el.removeAttribute('data-pull')
+    void el.offsetWidth
+    el.setAttribute('data-pull', '')
+  }, [active, ready, still])
   const focusRef = useRef(1)
   const [lifted, setLifted] = useState<string | null>(null)
   const count = books.length + 1 // + the "new volume" slot
@@ -435,9 +452,13 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
 
   const vw = w || 132
   return (
-    <div className="arc-stage" style={{ '--vol-w': `${vw}px`, '--vol-h': `${Math.round(vw * 1.42)}px`, '--vol-gap': `${GAP}px` } as CSSProperties}>
+    <div
+      ref={stage}
+      className="arc-stage"
+      data-still={still || undefined}
+      style={{ '--vol-w': `${vw}px`, '--vol-h': `${Math.round(vw * 1.42)}px`, '--vol-gap': `${GAP}px` } as CSSProperties}
+    >
       <div className="arc-spot" aria-hidden />
-      <div className="arc-ledge" aria-hidden />
       <div className="arc-shelf scroll-x" ref={ref}>
         {books.map((b, i) => (
           <Volume
@@ -460,14 +481,27 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
 })
 
 /*
-  A volume is one compositor layer: .arc-vol-flow, which the coverflow moves. Its parent .arc-vol is the
-  scroll-snap area and the view-timeline subject, and never transformed: Chromium measures snap areas
-  through transforms, so a tilted volume would snap off centre. Everything inside the layer is painted
-  into it once, including the reflection and the depth-of-field blur on .arc-vol-body, so a
-  scroll frame only re-composites a few textured quads. (A composited child would turn the reflection
-  and blur into render surfaces redrawn every frame; that is why press, lift and the entry rise are CSS
-  on the layer or transient, and the sliding sheen and rim exist only on the volume in focus.)
+  A volume levitates in front of the archive:
+    .arc-vol          the scroll-snap area and view-timeline subject, never transformed (Chromium measures snap
+                      areas through transforms, so a tilted volume would snap off centre)
+      .arc-beam       its levitation light: an emitter, a faint beam and an under-glow in the volume's colour;
+                      it takes the coverflow's transform from the same view timeline, and breathes with the float
+      .arc-vol-float  the slow float (bob, tilt, turn, breathing scale) and the pull-in when the tab opens;
+                      CSS on its own element, so it never touches the coverflow, the press or the lift
+        .arc-vol-flow the compositor layer the coverflow moves
+          .arc-vol-body  painted into that layer once, with the depth-of-field blur, so a scroll frame only
+                         re-composites a few textured quads (a composited child would turn the blur into a
+                         render surface redrawn every frame: that is why press, lift and the sheen stay on the
+                         layer or transient)
+  Each volume floats on its own period and phase (floatOf), so they never move in lockstep.
 */
+
+/** A volume's float: a period of 5 to 9 s and a phase, spread by the golden ratio so neighbours differ. */
+function floatOf(index: number, color: string): CSSProperties {
+  const period = 5 + ((index * 0.618 + 0.21) % 1) * 4
+  const phase = ((index * 0.382 + 0.57) % 1) * period
+  return { '--c': color, '--fd': `${period.toFixed(2)}s`, '--fp': `${(-phase).toFixed(2)}s` } as CSSProperties
+}
 const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX, lifted, onOpen, onMenu }: {
   book: Book
   recipes: Recipe[]
@@ -482,25 +516,29 @@ const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX
   const flow = useFlow(scrollX, index, step)
   const press = useLongPress(() => onMenu?.(book))
   return (
-    <div className="arc-vol" data-lifted={lifted || undefined}>
-      <motion.div className="arc-vol-flow" style={flow.style}>
-        <div className="arc-vol-body">
-          <button
-            type="button"
-            className="arc-vol-hit"
-            style={{ '--i': Math.min(index, 6) } as CSSProperties}
-            aria-label={`${book.name}, ${plural(recipes.length, 'recipe')}`}
-            {...(onMenu ? press.handlers : {})}
-            onClick={() => {
-              if (press.consume()) return
-              onOpen(book, index)
-            }}
-          >
-            <VolumeFace book={book} recipes={recipes} label={label} sheen={flow.sheen} sheenX={flow.sheenX} />
-            <span className="vol-lift" style={tint(book.color)} />
-          </button>
-        </div>
+    <div className="arc-vol" data-lifted={lifted || undefined} style={floatOf(index, book.color)}>
+      <motion.div className="arc-beam" style={flow.style} aria-hidden>
+        <span className="arc-beam-light" />
       </motion.div>
+      <div className="arc-vol-float">
+        <motion.div className="arc-vol-flow" style={flow.style}>
+          <div className="arc-vol-body">
+            <button
+              type="button"
+              className="arc-vol-hit"
+              aria-label={`${book.name}, ${plural(recipes.length, 'recipe')}`}
+              {...(onMenu ? press.handlers : {})}
+              onClick={() => {
+                if (press.consume()) return
+                onOpen(book, index)
+              }}
+            >
+              <VolumeFace book={book} recipes={recipes} label={label} sheen={flow.sheen} sheenX={flow.sheenX} />
+              <span className="vol-lift" style={tint(book.color)} />
+            </button>
+          </div>
+        </motion.div>
+      </div>
     </div>
   )
 })
@@ -513,17 +551,22 @@ const ShelfSlot = memo(function ShelfSlot({ index, step, scrollX, onOpen }: {
 }) {
   const flow = useFlow(scrollX, index, step)
   return (
-    <div className="arc-vol">
-      <motion.div className="arc-vol-flow" style={flow.style}>
-        <div className="arc-vol-body">
-          <button type="button" className="arc-vol-hit arc-slot" onClick={() => onOpen(null, index)} aria-label="New cookbook">
-            <span className="arc-slot-plus">
-              <Plus size={24} strokeWidth={2.2} />
-            </span>
-            <span>New volume</span>
-          </button>
-        </div>
+    <div className="arc-vol arc-vol-slot" style={floatOf(index, ALL.color)}>
+      <motion.div className="arc-beam" style={flow.style} aria-hidden>
+        <span className="arc-beam-light" />
       </motion.div>
+      <div className="arc-vol-float">
+        <motion.div className="arc-vol-flow" style={flow.style}>
+          <div className="arc-vol-body">
+            <button type="button" className="arc-vol-hit arc-slot" onClick={() => onOpen(null, index)} aria-label="New cookbook">
+              <span className="arc-slot-plus">
+                <Plus size={24} strokeWidth={2.2} />
+              </span>
+              <span>New volume</span>
+            </button>
+          </div>
+        </motion.div>
+      </div>
     </div>
   )
 })
@@ -713,6 +756,7 @@ export function Cookbooks() {
   const q = query.trim().toLowerCase()
 
   const scroller = useRef<HTMLDivElement>(null)
+  const archive = useDarkTheme() && !ARCHIVE_OFF
   const { scrollY } = useScroll({ container: scroller })
   const [compact, setCompact] = useState(false)
   useMotionValueEvent(scrollY, 'change', (v) => setCompact(v > 56))
@@ -924,48 +968,67 @@ export function Cookbooks() {
       <ArrangeSheet open={arrange} onClose={() => setArrange(false)} cols={cols} members={members} />
     </div>
   )
-  if (!ARCHIVE) return screen
   return (
-    <div className="cb-root" data-archive={ARCHIVE}>
-      <ArchiveDepth sceneKey={ARCHIVE} />
+    <div className="cb-root" data-archive={archive || undefined}>
+      {archive && <ArchiveDepth />}
       {screen}
     </div>
   )
 }
 
 // ---------------------------------------------------------------------------
-// The archive's depth behind the shelf: design mockups, switched with ?archive=a..e, b1..b4 or b3o (see screens/archive/).
-// Off by default; the scenes load only when asked for.
+// The archive behind the shelf (screens/archive/): a hall of holographic books that reshelve themselves, drawn
+// for the dark theme. It loads after the screen (its own chunk) and fades in once painted. ?archive=off leaves it
+// out, for debugging.
 // ---------------------------------------------------------------------------
 
-const ARCHIVE: string | null = (() => {
+const ARCHIVE_OFF = (() => {
   try {
-    const k = new URLSearchParams(window.location.search).get('archive')
-    return k && /^([a-e]|b[1-4]|b3o|overlook|nave|nave-(lumen|signal|levitate|jewel|organize)|drift|well|horizon)$/.test(k) ? k : null
+    return new URLSearchParams(window.location.search).get('archive') === 'off'
   } catch {
-    return null
+    return false
   }
 })()
 
-function ArchiveDepth({ sceneKey }: { sceneKey: string }) {
+/** The theme in force is dark (the setting, or the phone's when it follows the system). */
+function useDarkTheme(): boolean {
+  const theme = useData((s) => s.settings.theme)
+  const [systemDark, setSystemDark] = useState(() => typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-color-scheme: dark)').matches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const on = () => setSystemDark(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return theme === 'dark' || (theme === 'system' && systemDark)
+}
+
+/** Settings > Appearance > Moving archive (missing means on): books drift and reshelve, volumes float. */
+function useMovingArchive(): boolean {
+  return useData((s) => s.settings.movingArchive !== false)
+}
+
+function ArchiveDepth() {
   const ref = useRef<HTMLDivElement>(null)
   const still = useReduceMotion()
-  const handle = useRef<{ setStill(s: boolean): void; destroy(): void } | null>(null)
+  const calm = !useMovingArchive()
+  const handle = useRef<ArchiveHandle | null>(null)
   useEffect(() => {
     const host = ref.current
     if (!host?.parentElement) return
     let gone = false
     import('./archive/mount').then(({ mountArchive }) => {
       if (gone) return
-      handle.current = mountArchive(host, sceneKey, { root: host.parentElement!, still: reduceMotionNow() })
+      handle.current = mountArchive(host, { root: host.parentElement!, still: reduceMotionNow(), calm: useData.getState().settings.movingArchive === false })
     })
     return () => {
       gone = true
       handle.current?.destroy()
       handle.current = null
     }
-  }, [sceneKey])
-  useEffect(() => handle.current?.setStill(still), [still])
+  }, [])
+  useEffect(() => handle.current?.setMotion({ still, calm }), [still, calm])
   return <div className="arc-deep" ref={ref} aria-hidden />
 }
 

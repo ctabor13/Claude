@@ -1,5 +1,5 @@
 /*
-  The archive's depth, part 1: a tiny painter for pre-blurred depth layers.
+  The archive behind the Cookbooks shelf, part 1: a tiny painter for pre-blurred depth layers.
 
   A scene is built once per screen size: a pinhole camera projects simple world geometry (walls of books,
   ledges, cards, lamps) to "items", each with a depth. A layer takes the items in its depth slab, paints them
@@ -56,12 +56,6 @@ export interface LayerDef {
   py: number
   /** shelf scroll: the layer pans from +px to -px across the whole shelf */
   px: number
-  /** page scroll: grows to this scale (a descent), around the scene's origin */
-  zoom?: number
-  /** shelf scroll: turns from +spin to -spin degrees around the scene's origin */
-  spin?: number
-  /** ambient drift in px (a slow loop; off when motion is reduced) */
-  drift?: number
   /** painted first, under the items, blurred by baseBlur */
   base?: (ctx: CanvasRenderingContext2D, r: Rect) => void
   baseBlur?: number
@@ -78,8 +72,6 @@ export interface LayerDef {
 export interface Built {
   layers: LayerDef[]
   items: Item[]
-  /** where zoom and spin pivot (default: the volume in focus) */
-  origin?: Pt
   /** books that fly between shelves (the self-organizing archive), see organize.ts */
   organizer?: OrgSpec
 }
@@ -94,8 +86,8 @@ export const PAGE_RANGE = 900
 export const BG: RGB = [11, 10, 18]
 export const VIOLET: RGB = [157, 127, 255]
 export const LILAC: RGB = [196, 178, 255]
-export const DEEP: RGB = [106, 70, 240]
 export const CYAN: RGB = [127, 214, 255]
+export const DEEP: RGB = [106, 70, 240]
 export const ROSE: RGB = [255, 154, 214]
 export const GOLD: RGB = [242, 200, 121]
 
@@ -403,73 +395,6 @@ export function canvas(w: number, h: number): HTMLCanvasElement {
   return c
 }
 
-/** A book spine's colour: mostly violets and indigos, now and then cyan, rose or a warm gold. */
-export function spine(r: () => number): RGB {
-  const p = r()
-  const h = p < 0.62 ? 250 + r() * 38 : p < 0.76 ? 228 + r() * 18 : p < 0.84 ? 188 + r() * 16 : p < 0.93 ? 320 + r() * 20 : 34 + r() * 14
-  const warm = p >= 0.93
-  return hsl(h, 0.32 + r() * 0.3, (warm ? 0.32 : 0.24) + r() * 0.24)
-}
-
-/**
- * Shelves of books: `rows` shelves, rowH px each, 512px wide (tiles sideways). Lit shelf edges, spines with
- * bands, now and then a glowing "holographic" spine. `tint` pulls the spines toward violet (0..1).
- */
-export function bookTexture(seed: number, rows: number, opts: { rowH?: number; w?: number; holo?: number; lit?: number; tint?: number } = {}): HTMLCanvasElement {
-  const r = rand(seed)
-  const rowH = opts.rowH ?? 48
-  const W = opts.w ?? 512
-  const c = canvas(W, rows * rowH)
-  const x = c.getContext('2d')!
-  for (let row = 0; row < rows; row++) {
-    const y0 = row * rowH
-    const back = x.createLinearGradient(0, y0, 0, y0 + rowH)
-    back.addColorStop(0, 'rgb(9,7,18)')
-    back.addColorStop(1, 'rgb(22,17,42)')
-    x.fillStyle = back
-    x.fillRect(0, y0, W, rowH)
-    const floor = y0 + rowH - 5
-    let bx = r() * 4
-    while (bx < W) {
-      if (r() < 0.05) {
-        bx += 5 + r() * 16
-        continue
-      }
-      const bw = 4 + r() * 9
-      const bh = (rowH - 9) * (0.6 + r() * 0.38)
-      const col = mix(spine(r), [70, 52, 140], opts.tint ?? 0)
-      const top = floor - bh
-      const g = x.createLinearGradient(bx, 0, bx + bw, 0)
-      g.addColorStop(0, css(mix(col, BG, 0.45)))
-      g.addColorStop(0.45, css(mix(col, [255, 255, 255], 0.12)))
-      g.addColorStop(1, css(mix(col, BG, 0.55)))
-      x.fillStyle = g
-      x.fillRect(bx, top, bw - 0.8, bh)
-      if (r() < 0.55) {
-        x.fillStyle = css(mix(col, [255, 240, 220], 0.5), 0.55)
-        x.fillRect(bx, top + bh * 0.14, bw - 0.8, 1.2)
-        x.fillRect(bx, top + bh * 0.82, bw - 0.8, 1)
-      }
-      if (r() < (opts.holo ?? 0.035)) {
-        const hc = [LILAC, CYAN, ROSE][(r() * 3) | 0]
-        x.fillStyle = css(hc, 0.55)
-        x.fillRect(bx, top, bw - 0.8, bh)
-        x.fillStyle = css([255, 255, 255], 0.5)
-        x.fillRect(bx + bw * 0.35, top + 2, 1, bh - 4)
-      }
-      bx += bw
-    }
-    // the shelf board and its lit front edge
-    x.fillStyle = 'rgb(14,11,26)'
-    x.fillRect(0, floor, W, 5)
-    x.fillStyle = css(LILAC, opts.lit ?? 0.55)
-    x.fillRect(0, floor, W, 1.2)
-    x.fillStyle = css(VIOLET, (opts.lit ?? 0.55) * 0.35)
-    x.fillRect(0, floor + 1.2, W, 2)
-  }
-  return x.canvas
-}
-
 // ---------------------------------------------------------------------------
 // Cards: a recipe as a small glass card (photo, title, meta)
 // ---------------------------------------------------------------------------
@@ -672,11 +597,10 @@ export interface Pads {
 }
 
 /** Room a layer needs beyond the view so its parallax never shows an edge. */
-export function padsOf(l: LayerDef, v: View): Pads {
-  const turn = l.spin ? Math.ceil(Math.hypot(v.w, v.h) * Math.sin((Math.abs(l.spin) * Math.PI) / 180)) + 8 : 0
-  const drift = Math.ceil(l.drift ?? 0) + 2
-  const x = Math.ceil(Math.abs(l.px)) + drift + turn
-  return { l: x, r: x, t: turn + drift, b: Math.ceil(l.py * PAGE_RANGE) + drift + turn }
+export function padsOf(l: LayerDef): Pads {
+  const m = 2
+  const x = Math.ceil(Math.abs(l.px)) + m
+  return { l: x, r: x, t: m, b: Math.ceil(l.py * PAGE_RANGE) + m }
 }
 
 /**
@@ -684,7 +608,7 @@ export function padsOf(l: LayerDef, v: View): Pads {
  * every blur, so the caller can spread the work over idle time and never hold up a frame for long.
  */
 export function* paintSteps(target: HTMLCanvasElement, l: LayerDef, items: Item[], v: View): Generator<void, void, void> {
-  const p = padsOf(l, v)
+  const p = padsOf(l)
   const q = l.q ?? 1
   const W = Math.max(1, Math.round((v.w + p.l + p.r) * q))
   const H = Math.max(1, Math.round((v.h + p.t + p.b) * q))

@@ -191,6 +191,11 @@ export interface Settings {
    * 'full' plays them anyway. Missing means 'system'.
    */
   motion?: 'system' | 'full'
+  /**
+   * The archive behind the Cookbooks shelf moves on its own: books drift and reshelve themselves, the volumes
+   * float. Off keeps its depth and the scroll parallax, still. Missing means on.
+   */
+  movingArchive?: boolean
   /** Friends you added see your favourites on your profile (lib/cloud/social/showcase). Missing means on. */
   showFavorites?: boolean
   /** Friends you added see the recipes you rated, with your stars. Missing means on. */

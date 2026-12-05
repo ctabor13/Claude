@@ -1,5 +1,6 @@
 /*
-  The archive's depth, part 3: puts a scene behind the shelf and moves it with the scrolls.
+  The archive behind the Cookbooks shelf, part 3: puts the hall (hall.ts) behind the shelf and moves it with
+  the scrolls.
 
   - Built and painted once per size, in idle time (a few ms at a go, far layer first), then faded in. After
     that each layer is a still texture: nothing repaints while you scroll.
@@ -7,16 +8,24 @@
     each layer's transforms are CSS animations on two named scroll timelines, the page (--arc-page) and the
     shelf (--arc-shelf): compositor only, no script per frame. Elsewhere one passive listener per scroller
     writes the same transforms in a frame callback.
-  - Still (reduced motion): no parallax, no drift, no flying books; the depth stays.
-  - A scene may bring an organizer (organize.ts): books that fly between shelves, as sprites inside the layers.
+  - Books fly between the shelves (organize.ts), as sprites inside the layers.
+  - Two kinds of quiet: `calm` (Settings > Appearance > Moving archive off) keeps the depth and the scroll
+    parallax but nothing moves on its own: no flights, no shimmer. `still` (reduced motion) keeps only the depth.
 */
 import { padsOf, paintSteps, PAGE_RANGE, type LayerDef, type View } from './engine'
+import { archiveHall } from './hall'
 import { startOrganizer, type Organizer } from './organize'
-import { sceneByKey } from './scenes'
 import './archive.css'
 
+export interface ArchiveMotion {
+  /** reduced motion: no parallax, nothing moves */
+  still: boolean
+  /** the Moving archive setting is off: parallax, but nothing moves on its own */
+  calm: boolean
+}
+
 export interface ArchiveHandle {
-  setStill(still: boolean): void
+  setMotion(m: ArchiveMotion): void
   destroy(): void
 }
 
@@ -44,17 +53,15 @@ interface Live {
 }
 
 /**
- * Mounts scene `key` into `host` (an empty .arc-deep element). `root` holds the screen (.cb scroller, shelf);
+ * Mounts the archive into `host` (an empty .arc-deep element). `root` holds the screen (.cb scroller, shelf);
  * the backdrop measures the shelf there so the archive's vanishing point sits behind the volume in focus.
  */
-export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLElement; still: boolean; onPainted?: (ms: number) => void }): ArchiveHandle {
-  const scene = sceneByKey(key)
-  if (!scene) return { setStill() {}, destroy() {} }
+export function mountArchive(host: HTMLElement, opts: ArchiveMotion & { root: HTMLElement; onPainted?: (ms: number) => void }): ArchiveHandle {
   const root = opts.root
   let still = opts.still
-  host.dataset.scene = scene.id
-  host.dataset.mode = scene.mode ?? 'slide'
+  let calm = opts.calm
   host.toggleAttribute('data-still', still)
+  host.toggleAttribute('data-calm', calm)
   const veil = document.createElement('div')
   veil.className = 'arc-deep-veil'
   host.appendChild(veil)
@@ -85,9 +92,9 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
     if (!w || !h) return null
     measureStep()
     const top = host.getBoundingClientRect().top
-    const ledgeEl = root.querySelector('.arc-ledge')
+    // where the volumes' feet are (the bottom of a volume's box, which nothing transforms)
     const vol = root.querySelector<HTMLElement>('.arc-vol')
-    const ledge = ledgeEl ? ledgeEl.getBoundingClientRect().top - top + (scroller?.scrollTop ?? 0) : h * 0.45
+    const ledge = vol ? vol.getBoundingClientRect().bottom + 1 - top + (scroller?.scrollTop ?? 0) : h * 0.45
     const volH = vol?.offsetHeight || 230
     return { w, h, ledge, volH, vx: w / 2, vy: ledge - volH / 2, wide: w >= 800 }
   }
@@ -104,11 +111,7 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
     for (const L of layers) {
       const d = L.def
       L.el.style.translate = `0 ${(-d.py * page).toFixed(2)}px`
-      L.el.style.scale = d.zoom ? String(1 + ((d.zoom - 1) * page) / PAGE_RANGE) : ''
-      for (const m of L.act ? [L.cv, L.act] : [L.cv]) {
-        m.style.transform = `translateX(${(d.px * k).toFixed(2)}px)`
-        m.style.rotate = d.spin ? `${(d.spin * k).toFixed(3)}deg` : ''
-      }
+      for (const m of L.act ? [L.cv, L.act] : [L.cv]) m.style.transform = `translateX(${(d.px * k).toFixed(2)}px)`
     }
   }
   const onScroll = () => {
@@ -128,21 +131,18 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
     let spent = 0
     cancel = idle(() => {
       const tb = performance.now()
-      const built = scene.build(v)
+      const built = archiveHall(v)
       const buildMs = performance.now() - tb
       spent += buildMs
       let slice = 0
-      const origin = built.origin ?? [v.vx, v.vy]
       const next: Live[] = built.layers.map((def, i) => {
-        const p = padsOf(def, v)
+        const p = padsOf(def)
         const el = document.createElement('div')
         el.className = 'arc-deep-layer'
-        if (def.drift) el.setAttribute('data-drift', '')
         if (def.shimmer) el.dataset.shimmer = def.shimmer
-        const o = `${p.l + origin[0]}px ${p.t + origin[1]}px`
         el.style.cssText =
-          `left:${-p.l}px;top:${-p.t}px;width:${v.w + p.l + p.r}px;height:${v.h + p.t + p.b}px;transform-origin:${o};` +
-          `--py:${def.py};--px:${def.px}px;--zoom:${def.zoom ?? 1};--spin:${def.spin ?? 0}deg;--drift:${def.drift ?? 0}px;--i:${i}`
+          `left:${-p.l}px;top:${-p.t}px;width:${v.w + p.l + p.r}px;height:${v.h + p.t + p.b}px;` +
+          `--py:${def.py};--px:${def.px}px;--i:${i}`
         const cv = document.createElement('canvas')
         el.appendChild(cv)
         let act: HTMLDivElement | undefined
@@ -181,7 +181,7 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
         apply()
         if (built.organizer) {
           const acts = next.filter((L) => L.act).map((L) => ({ el: L.act!, ox: L.pads.l, oy: L.pads.t, z: L.def.z }))
-          organizer = startOrganizer(built.organizer, acts, host, { still })
+          organizer = startOrganizer(built.organizer, acts, host, { still: still || calm })
         }
         const show = () => next.forEach((L) => L.el.setAttribute('data-ready', ''))
         if (first) requestAnimationFrame(() => requestAnimationFrame(show))
@@ -208,11 +208,13 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
   ro.observe(host)
 
   return {
-    setStill(s) {
-      if (s === still) return
-      still = s
-      host.toggleAttribute('data-still', s)
-      organizer?.setStill(s)
+    setMotion(m) {
+      if (m.still === still && m.calm === calm) return
+      still = m.still
+      calm = m.calm
+      host.toggleAttribute('data-still', still)
+      host.toggleAttribute('data-calm', calm)
+      organizer?.setStill(still || calm)
       apply()
     },
     destroy() {

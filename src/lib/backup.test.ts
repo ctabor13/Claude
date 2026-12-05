@@ -82,6 +82,14 @@ describe('exportBackup / parseBackup', () => {
     expect(parseBackup(exportBackup(d)).settings.showFavorites).toBeUndefined()
   })
 
+  it('keeps the moving archive off when it was turned off (on is the default, not stored)', () => {
+    const d = sample()
+    d.settings = { ...d.settings, movingArchive: false }
+    expect(parseBackup(exportBackup(d)).settings.movingArchive).toBe(false)
+    d.settings = { ...d.settings, movingArchive: true }
+    expect(parseBackup(exportBackup(d)).settings.movingArchive).toBeUndefined()
+  })
+
   it('writes a labelled, pretty file and never includes the AI key', () => {
     const text = exportBackup(sample())
     const json = JSON.parse(text)

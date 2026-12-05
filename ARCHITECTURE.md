@@ -36,6 +36,7 @@ src/
   components/           shared UI (Sheet, StackScreen, RecipeCard, RecipeImage, HeartButton, Stars, TabBar, ...)
   components/social/    share sheet, comment thread, people (avatars, @handle lookup, picker), time formats
   screens/              one file (+ .css) per screen
+  screens/archive/      the archive behind the Cookbooks shelf (lazy chunk; see "The archive")
   data/                 bundled sample recipes (seed.ts) + illustrated covers (covers.ts, assets/covers/*.svg)
 ```
 
@@ -107,6 +108,23 @@ takes back only that change and keeps ticks made since.
   hand-driven ones (stack screens and sheets fade instead of sliding; gestures still follow the finger), and global CSS
   shortens CSS animations and drops their delays.
 - Touch targets at least 44px. Inputs 16px font (prevents zoom). Never show raw errors to users.
+
+## The archive (screens/archive/)
+
+Behind the Cookbooks shelf, in the dark theme: a cathedral hall of holographic books that reshelve themselves. It is
+its own chunk, imported after the screen renders, and fades in once painted (`?archive=off` leaves it out).
+- `engine.ts` projects simple 3D geometry and paints it once per screen size into a few canvas layers, each blurred by
+  depth (depth of field), in idle slices. After that the layers are still textures.
+- `hall.ts` builds the hall; `holo.ts` draws its books as light; `mount.ts` mounts it under the screen.
+- Parallax: CSS scroll-driven animations on two named timelines, the page (`--arc-page`) and the shelf (`--arc-shelf`),
+  so scrolling costs no script (a passive-listener fallback elsewhere).
+- `organize.ts` flies books between shelves: each a small sprite with its blur baked in, flown by one Web Animation
+  (transform and opacity) sampled from a 3D path; a timer picks the next flight. Paused while the tab is hidden or
+  covered.
+- The volumes in front float and stand in levitation beams (`.arc-vol-float`, `.arc-beam` in Cookbooks.css), pulled
+  forward out of the archive when the tab opens.
+- Settings > Appearance > Moving archive (`settings.movingArchive`, missing means on): off keeps the depth and the
+  parallax but nothing moves on its own. Reduced motion keeps only the depth.
 
 ## Shared CSS classes (styles/global.css, components/components.css)
 

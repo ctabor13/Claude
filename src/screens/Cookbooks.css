@@ -19,6 +19,11 @@
 }
 
 /* ---------- Tab chrome ---------- */
+/* the tab's root: the archive (screens/archive) under the scrolling screen */
+.cb-root {
+  position: absolute;
+  inset: 0;
+}
 .cb {
   isolation: isolate;
 }
@@ -124,38 +129,6 @@
   background: radial-gradient(closest-side, color-mix(in srgb, var(--a-glow) 22%, transparent), transparent);
   pointer-events: none;
 }
-.arc-ledge {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(var(--shelf-top) + var(--vol-h) + 1px);
-  height: 64px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--a-glow) 16%, transparent), transparent 85%);
-  -webkit-mask: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
-  mask: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
-}
-.arc-ledge::before {
-  /* the lit front edge of the glass shelf */
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent 2%, color-mix(in srgb, var(--a-glow) 70%, white) 30%, #fff 50%, color-mix(in srgb, var(--a-glow) 70%, white) 70%, transparent 98%);
-  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--a-glow) 80%, transparent), 0 0 34px 4px color-mix(in srgb, var(--a-glow) 35%, transparent);
-}
-.arc-ledge::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 2px;
-  height: 7px;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--a-edge) 60%, transparent), transparent);
-  opacity: 0.35;
-}
 .arc-shelf {
   position: relative;
   z-index: 1;
@@ -167,6 +140,7 @@
   overscroll-behavior-x: contain;
 }
 .arc-vol {
+  position: relative;
   flex: none;
   width: var(--vol-w);
   height: var(--vol-h);
@@ -187,12 +161,131 @@
 .arc-vol-flow:active {
   scale: 0.96;
 }
-/* Reflection and depth of field live inside the volume's layer: painted once, not redrawn per frame. */
+/* Depth of field lives inside the volume's layer: painted once, not redrawn per frame. */
 .arc-vol-body {
   width: 100%;
   height: 100%;
-  -webkit-box-reflect: below 3px linear-gradient(transparent 62%, rgba(255, 255, 255, var(--a-reflect)));
   transition: filter 240ms var(--ease-out);
+}
+
+/*
+  Levitation. Each volume floats on its float wrapper: a slow bob of a few px, a tilt and a turn under a degree,
+  a faint breathing in scale, on its own period and phase (--fd, --fp from floatOf), the volume in focus more
+  steadily (--fa). Its beam (.arc-beam-light) breathes on the same clock: fainter and smaller as the volume rises.
+  When the tab opens, data-pull on the stage draws the volumes forward out of the archive, the one in focus
+  first. Transform, scale, translate, opacity and a short filter only; paused while hidden or covered; none of
+  it when motion is reduced or the moving archive is off (data-still).
+*/
+.arc-vol-float {
+  width: 100%;
+  height: 100%;
+}
+.arc-stage:not([data-still]) .arc-vol-float {
+  animation: arc-float var(--fd, 7s) ease-in-out var(--fp, 0s) infinite alternate;
+}
+.arc-stage[data-pull]:not([data-still]) .arc-vol-float {
+  animation:
+    arc-float var(--fd, 7s) ease-in-out var(--fp, 0s) infinite alternate,
+    arc-pull 860ms var(--ease-out) var(--pd, 0ms) backwards;
+}
+.arc-vol[data-focus] {
+  --fa: 0.45;
+}
+.arc-vol[data-dof='1'] {
+  --pd: 90ms;
+}
+.arc-vol[data-dof='2'] {
+  --pd: 170ms;
+}
+.arc-vol[data-dof='3'] {
+  --pd: 240ms;
+}
+@keyframes arc-float {
+  0% {
+    transform: perspective(900px) translate3d(0, calc(var(--fa, 1) * 1px), 0) rotate(calc(var(--fa, 1) * -0.35deg)) rotateY(calc(var(--fa, 1) * -0.6deg)) scale(calc(1 - var(--fa, 1) * 0.004));
+  }
+  50% {
+    transform: perspective(900px) translate3d(0, calc(var(--fa, 1) * -4px), 0) rotate(calc(var(--fa, 1) * 0.3deg)) rotateY(calc(var(--fa, 1) * 0.5deg)) scale(calc(1 + var(--fa, 1) * 0.006));
+  }
+  100% {
+    transform: perspective(900px) translate3d(0, calc(var(--fa, 1) * -1.5px), 0) rotate(calc(var(--fa, 1) * 0.45deg)) rotateY(calc(var(--fa, 1) * -0.25deg)) scale(calc(1 + var(--fa, 1) * 0.002));
+  }
+}
+@keyframes arc-pull {
+  from {
+    translate: 0 -14px;
+    scale: 0.84;
+    opacity: 0;
+    filter: blur(3px) brightness(0.7);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    translate: 0 0;
+    scale: 1;
+    opacity: 1;
+    filter: blur(0) brightness(1);
+  }
+}
+
+/* The levitation light under each volume, in its colour: an emitter's pool of light, a faint beam rising from it,
+   and a soft glow right under the volume. Like the books held in beams in the archive behind. */
+.arc-beam {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+.arc-beam-light {
+  position: absolute;
+  left: -16%;
+  right: -16%;
+  top: calc(100% - 4px);
+  height: calc(var(--vol-h) * 0.34);
+  transform-origin: 50% 0;
+  background:
+    radial-gradient(46% 24% at 50% 3%, color-mix(in srgb, var(--c) 42%, transparent), transparent 72%),
+    radial-gradient(13% 5% at 50% 88%, color-mix(in srgb, var(--c) 55%, white), transparent 80%),
+    radial-gradient(36% 13% at 50% 88%, color-mix(in srgb, var(--c) 30%, transparent), transparent 78%);
+}
+.arc-beam-light::before {
+  /* the beam: a soft spindle of light rising from the emitter to the volume */
+  content: '';
+  position: absolute;
+  inset: 0 0 12%;
+  background:
+    radial-gradient(9% 100% at 50% 100%, color-mix(in srgb, var(--c) 40%, transparent), transparent),
+    radial-gradient(24% 92% at 50% 100%, color-mix(in srgb, var(--c) 14%, transparent), transparent);
+}
+.arc-stage:not([data-still]) .arc-beam-light {
+  animation: arc-beam var(--fd, 7s) ease-in-out var(--fp, 0s) infinite alternate;
+}
+@keyframes arc-beam {
+  0% {
+    opacity: 1;
+    scale: 1;
+  }
+  50% {
+    opacity: calc(1 - var(--fa, 1) * 0.3);
+    scale: calc(1 - var(--fa, 1) * 0.07);
+  }
+  100% {
+    opacity: calc(1 - var(--fa, 1) * 0.15);
+    scale: calc(1 - var(--fa, 1) * 0.035);
+  }
+}
+.arc-vol-slot .arc-beam-light {
+  opacity: 0.6;
+}
+:root[data-theme='light'] .arc-beam-light {
+  filter: saturate(1.3);
+  opacity: 0.75;
+}
+/* nothing floats while the tab is hidden or a screen covers it */
+.tab-pane[inert] .arc-stage :is(.arc-vol-float, .arc-beam-light),
+.root-layer[data-shifted] .arc-stage :is(.arc-vol-float, .arc-beam-light) {
+  animation-play-state: paused;
 }
 /*
   Depth of field, at rest: the nearest neighbours soften once the shelf settles (a focus pull), and the
@@ -230,10 +323,12 @@
   .arc-vol {
     view-timeline: --vol inline;
   }
-  .arc-vol-flow {
+  .arc-vol-flow,
+  .arc-beam {
     animation-name: arc-flow;
   }
   .arc-vol-flow,
+  .arc-beam,
   .arc-vol[data-focus] .vol-sheen,
   .arc-vol[data-focus] .vol::before {
     animation-duration: auto;
@@ -258,7 +353,8 @@
 }
 @supports not (animation-timeline: view()) {
   /* moved by motion values from JS: keep its layer while it lives on the shelf */
-  .arc-vol-flow {
+  .arc-vol-flow,
+  .arc-beam {
     will-change: transform, opacity;
   }
 }
@@ -322,9 +418,8 @@
   text-align: left;
   border-radius: 10px 16px 16px 10px;
   -webkit-touch-callout: none;
-  /* rise onto the shelf on first show, staggered; then lift off it when opened. Both springs match
-     motion's { stiffness: 420, damping: 30 }, sampled into linear() (plain ease where unsupported). */
-  animation: arc-rise 400ms var(--arc-spring, var(--ease-out)) calc(var(--i, 6) * 50ms) backwards;
+  /* lift when opened: a spring matching motion's { stiffness: 420, damping: 30 }, sampled into linear() (plain
+     ease where unsupported) */
   transition:
     translate 400ms var(--arc-spring, var(--ease-out)),
     scale 400ms var(--arc-spring, var(--ease-out));
@@ -332,12 +427,6 @@
 .arc-vol[data-lifted] .arc-vol-hit {
   translate: 0 -26px;
   scale: 1.06;
-}
-@keyframes arc-rise {
-  from {
-    translate: 0 40px;
-    opacity: 0;
-  }
 }
 .vol-lift {
   position: absolute;

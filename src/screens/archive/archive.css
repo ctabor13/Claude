@@ -1,11 +1,9 @@
 /*
-  The archive's depth (design mockups, ?archive=a..e): a pre-blurred, layered archive behind the shelf.
-  Layers are still canvases; only transform, translate, scale and rotate move them (see mount.ts).
+  The archive behind the Cookbooks shelf (dark theme): a pre-blurred, layered hall of holographic books.
+  Layers are still canvases; only transform and translate move them, on two scroll timelines (see mount.ts).
+  Flying books are sprites moved by Web Animations (organize.ts). data-calm (Moving archive off): no shimmer,
+  no flights. data-still (reduced motion): nothing moves at all.
 */
-.cb-root {
-  position: absolute;
-  inset: 0;
-}
 .arc-deep {
   position: absolute;
   inset: 0;
@@ -26,32 +24,22 @@
   display: block;
   width: 100%;
   height: 100%;
-  transform-origin: inherit;
 }
-/* flying books (the self-organizing archive): sprites with their blur baked in, moved by Web Animations */
+/* flying books: sprites with their blur baked in */
 .arc-deep-actors {
   position: absolute;
   inset: 0;
-  transform-origin: inherit;
 }
 .arc-deep-actor {
   position: absolute;
   background-size: 100% 100%;
   opacity: 0;
 }
-/* Film grain (dithers the glows on 8-bit panels), a darker band behind the title, and a fall to the ground
-   colour toward the index so the list reads calmly. Static: it never moves. */
+/* Film grain (dithers the glows on 8-bit panels), a band behind the title, and a fall to the ground colour
+   toward the index so the list reads calmly. Static: it never moves. */
 .arc-deep-veil {
   position: absolute;
   inset: 0;
-  background:
-    var(--grain),
-    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 64%, transparent), color-mix(in srgb, var(--bg) 30%, transparent) 110px, transparent 180px),
-    linear-gradient(to top, color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 30%, transparent) 34%, transparent 56%);
-}
-
-/* The self-organizing archive is darker already, and its books move up there: a lighter band behind the title. */
-.arc-deep[data-scene='nave-organize'] .arc-deep-veil {
   background:
     var(--grain),
     linear-gradient(to bottom, color-mix(in srgb, var(--bg) 46%, transparent), color-mix(in srgb, var(--bg) 16%, transparent) 110px, transparent 170px),
@@ -67,9 +55,9 @@
   opacity: 0.55;
 }
 
-/* Parallax on the compositor: the page scroll raises (or, in the well, zooms) each layer; the shelf scroll pans
-   (or turns) it. A layer moves --py px per px of page scroll over the first 900px, and pans from +--px to
-   ---px over eight volumes of the shelf, centred on the one it opens on (--pan-from, --pan-to from mount.ts). */
+/* Parallax on the compositor: the page scroll raises each layer --py px per px scrolled (over the first 900px);
+   the shelf pans it from +--px to ---px over eight volumes, centred on the one it opens on (--pan-from and
+   --pan-to come from mount.ts). */
 @supports (animation-timeline: scroll()) and (timeline-scope: --a) {
   .cb-root[data-archive] {
     timeline-scope: --arc-page, --arc-shelf;
@@ -96,24 +84,8 @@
     animation-timeline: --arc-shelf;
     animation-range: var(--pan-from, 0%) var(--pan-to, 100%);
   }
-  .arc-deep[data-mode='turn']:not([data-still]) .arc-deep-layer {
-    animation-name: arc-deep-zoom;
-  }
-  .arc-deep[data-mode='turn']:not([data-still]) .arc-deep-layer > :is(canvas, .arc-deep-actors) {
-    animation-name: arc-deep-turn;
-  }
-  /* a slow ambient drift on top of the scroll (Drift only) */
-  .arc-deep:not([data-still]) .arc-deep-layer[data-drift] > canvas {
-    animation-name: arc-deep-pan, arc-deep-drift;
-    animation-duration: auto, calc(31s + var(--i) * 7s);
-    animation-timing-function: linear, ease-in-out;
-    animation-iteration-count: 1, infinite;
-    animation-direction: normal, alternate;
-    animation-timeline: --arc-shelf, auto;
-    animation-range: var(--pan-from, 0%) var(--pan-to, 100%), normal;
-  }
-  /* glints (the holographic Nave): opacity only, so the shimmer costs the compositor and nothing else */
-  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer] > canvas {
+  /* glints: opacity only, so the shimmer costs the compositor and nothing else */
+  .arc-deep:not([data-still], [data-calm]) .arc-deep-layer[data-shimmer] > canvas {
     animation-name: arc-deep-pan, arc-deep-breathe;
     animation-duration: auto, calc(4.6s + var(--i) * 1.7s);
     animation-timing-function: linear, ease-in-out;
@@ -121,12 +93,6 @@
     animation-direction: normal, alternate;
     animation-timeline: --arc-shelf, auto;
     animation-range: var(--pan-from, 0%) var(--pan-to, 100%), normal;
-  }
-  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer='flicker'] > canvas {
-    animation-name: arc-deep-pan, arc-deep-flicker;
-    animation-duration: auto, calc(3.1s + var(--i) * 1.3s);
-    animation-timing-function: linear, linear;
-    animation-direction: normal, normal;
   }
 }
 @supports not ((animation-timeline: scroll()) and (timeline-scope: --a)) {
@@ -136,17 +102,11 @@
   .arc-deep-actors {
     will-change: transform;
   }
-  .arc-deep:not([data-still]) .arc-deep-layer[data-drift] > canvas {
-    animation: arc-deep-drift calc(31s + var(--i) * 7s) ease-in-out infinite alternate;
-  }
-  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer] > canvas {
+  .arc-deep:not([data-still], [data-calm]) .arc-deep-layer[data-shimmer] > canvas {
     animation: arc-deep-breathe calc(4.6s + var(--i) * 1.7s) ease-in-out infinite alternate;
   }
-  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer='flicker'] > canvas {
-    animation: arc-deep-flicker calc(3.1s + var(--i) * 1.3s) linear infinite;
-  }
 }
-/* steady glints when motion is reduced (or before the shimmer starts) */
+/* steady glints when calm or still */
 .arc-deep-layer[data-shimmer] > canvas {
   opacity: 0.6;
 }
@@ -155,59 +115,12 @@
 .root-layer[data-shifted] .arc-deep-layer > :is(canvas, .arc-deep-actors) {
   animation-play-state: paused;
 }
-@keyframes arc-deep-breathe {
-  from {
-    opacity: 0.15;
-  }
-  to {
-    opacity: 1;
-  }
-}
-/* mostly steady, with a stutter or two each cycle, like a projector catching */
-@keyframes arc-deep-flicker {
-  0%,
-  100% {
-    opacity: 0.75;
-  }
-  31% {
-    opacity: 0.85;
-  }
-  32% {
-    opacity: 0.2;
-  }
-  33% {
-    opacity: 0.9;
-  }
-  34% {
-    opacity: 0.35;
-  }
-  36% {
-    opacity: 0.95;
-  }
-  70% {
-    opacity: 0.45;
-  }
-  71% {
-    opacity: 1;
-  }
-  72% {
-    opacity: 0.5;
-  }
-}
 @keyframes arc-deep-rise {
   from {
     translate: 0 0;
   }
   to {
     translate: 0 calc(var(--py) * -900px);
-  }
-}
-@keyframes arc-deep-zoom {
-  from {
-    scale: 1;
-  }
-  to {
-    scale: var(--zoom);
   }
 }
 @keyframes arc-deep-pan {
@@ -218,24 +131,16 @@
     transform: translateX(calc(var(--px) * -1));
   }
 }
-@keyframes arc-deep-turn {
+@keyframes arc-deep-breathe {
   from {
-    rotate: var(--spin);
+    opacity: 0.15;
   }
   to {
-    rotate: calc(var(--spin) * -1);
-  }
-}
-@keyframes arc-deep-drift {
-  from {
-    translate: calc(var(--drift) * -1) calc(var(--drift) * 0.6);
-  }
-  to {
-    translate: var(--drift) calc(var(--drift) * -0.6);
+    opacity: 1;
   }
 }
 
-/* The mockups are designed for the dark theme. */
+/* The archive is drawn for the dark theme. */
 :root[data-theme='light'] .arc-deep {
   display: none;
 }
