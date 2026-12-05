@@ -706,6 +706,14 @@ export const SCENES: Scene[] = [
     build: nave,
   },
   {
+    key: 'b3o',
+    id: 'nave-organize',
+    name: 'The Self-Organizing Archive',
+    blurb:
+      'Levitation a step darker, with crisp bright edges, and alive: every few moments a holobook lifts out of its slot, glides on a curving path to another shelf and settles in with a soft flare, while others hover in their beams. Short hops, flights across the nave and little shuffles where books trade places run a few at a time at different depths, so the archive seems to quietly tidy itself.',
+    build: (v) => naveHolo(v, 'levitate', { organize: true }),
+  },
+  {
     key: 'b1',
     id: 'nave-lumen',
     name: 'Lumen',

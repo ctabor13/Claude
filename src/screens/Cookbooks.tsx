@@ -934,14 +934,14 @@ export function Cookbooks() {
 }
 
 // ---------------------------------------------------------------------------
-// The archive's depth behind the shelf: design mockups, switched with ?archive=a..e or b1..b4 (see screens/archive/).
+// The archive's depth behind the shelf: design mockups, switched with ?archive=a..e, b1..b4 or b3o (see screens/archive/).
 // Off by default; the scenes load only when asked for.
 // ---------------------------------------------------------------------------
 
 const ARCHIVE: string | null = (() => {
   try {
     const k = new URLSearchParams(window.location.search).get('archive')
-    return k && /^([a-e]|b[1-4]|overlook|nave|nave-(lumen|signal|levitate|jewel)|drift|well|horizon)$/.test(k) ? k : null
+    return k && /^([a-e]|b[1-4]|b3o|overlook|nave|nave-(lumen|signal|levitate|jewel|organize)|drift|well|horizon)$/.test(k) ? k : null
   } catch {
     return null
   }

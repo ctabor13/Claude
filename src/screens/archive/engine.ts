@@ -7,6 +7,8 @@
   After that the canvas is only a texture: scrolling moves it with transforms on the compositor.
 */
 
+import type { OrgSpec } from './organize'
+
 export type V3 = [number, number, number]
 export type RGB = [number, number, number]
 export type Pt = [number, number]
@@ -78,6 +80,8 @@ export interface Built {
   items: Item[]
   /** where zoom and spin pivot (default: the volume in focus) */
   origin?: Pt
+  /** books that fly between shelves (the self-organizing archive), see organize.ts */
+  organizer?: OrgSpec
 }
 
 /** How far the page scroll drives the parallax, in px. */
@@ -636,7 +640,7 @@ function scratch(w: number, h: number): HTMLCanvasElement {
 }
 
 /** Draws src onto dst (both in canvas px), blurred by r canvas px. */
-function blit(dst: CanvasRenderingContext2D, src: HTMLCanvasElement, r: number) {
+export function blit(dst: CanvasRenderingContext2D, src: HTMLCanvasElement, r: number) {
   dst.save()
   dst.setTransform(1, 0, 0, 1, 0, 0)
   if (r < 0.35) dst.drawImage(src, 0, 0)

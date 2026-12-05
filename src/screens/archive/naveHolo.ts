@@ -8,20 +8,27 @@ import {
   type Built, type Fog, type Item, type LayerDef, type Pt, type Rect, type RGB, type V3, type View,
 } from './engine'
 import { floatingBook, holoTexture, holoTone, jewel, jewelTexture, MAGENTA, wallGlint, type HoloStyle } from './holo'
+import type { OrgSlot, OrgSpec } from './organize'
 
 const BACK: RGB = [12, 9, 27]
+const DEEP_BACK: RGB = [7, 5, 17]
 
-export function naveHolo(v: View, style: HoloStyle): Built {
+/**
+ * opts.organize (B3o): the Levitation hall a step darker (lower haze and fills, deeper shadows between the
+ * shelves, edges as bright), with books that fly between shelves (organize.ts).
+ */
+export function naveHolo(v: View, style: HoloStyle, opts: { organize?: boolean } = {}): Built {
   const r = rand(23)
+  const org = !!opts.organize
   const signal = style === 'signal'
   // a touch wider than B on a phone, so more of the walls frame the title and the shelf
   const f = v.wide ? v.h * 0.62 : v.h * 0.41
   const pitch = 0.05
   const vpY = v.vy - v.volH * 0.18
   const P = new Proj({ x: 0, y: 4.6, z: -2, pitch, f, cx: v.vx, cy: vpY + f * Math.tan(pitch), near: 0.6 })
-  const fog: Fog = { color: [48, 32, 104], density: 0.017 }
+  const fog: Fog = org ? { color: [30, 20, 68], density: 0.019 } : { color: [48, 32, 104], density: 0.017 }
   const jewels = style === 'jewel'
-  const tex = jewels ? jewelTexture(9, 5) : holoTexture(style === 'signal' ? 13 : 5, 6, style)
+  const tex = jewels ? jewelTexture(9, 5) : holoTexture(style === 'signal' ? 13 : 5, 6, style, { dim: org ? 0.5 : 1 })
   const items: Item[] = []
   const HALF = 6.6
   const BAY = 4.4
@@ -64,9 +71,9 @@ export function naveHolo(v: View, style: HoloStyle): Built {
           // the dark glass of the wall behind the shelves
           wall(P, { tex, at: (s, t) => [x, hi - (hi - lo) * t, s], s0: z + 0.4, s1: z + BAY - 0.4, step, texPerUnit: TEX_UNIT, fog, light: 0, back: BACK, backAlpha: 0.55, phase, bias: 0.6 }, items)
         }
-        wall(P, { tex, at: (s, t) => [xp, hi - (hi - lo) * t, s], s0: z + 0.4, s1: z + BAY - 0.4, step, texPerUnit: jewels ? TEX_UNIT : 52, fog, light: jewels ? 0.9 : signal ? 1.15 : 1.1, back: jewels ? undefined : BACK, backAlpha: signal ? 0.62 : 0.38, phase, bias: 0.3 }, items)
+        wall(P, { tex, at: (s, t) => [xp, hi - (hi - lo) * t, s], s0: z + 0.4, s1: z + BAY - 0.4, step, texPerUnit: jewels ? TEX_UNIT : 52, fog, light: jewels ? 0.9 : signal ? 1.15 : 1.1, back: jewels ? undefined : org ? DEEP_BACK : BACK, backAlpha: signal ? 0.62 : org ? 0.76 : 0.38, phase, bias: 0.3 }, items)
         // mirrored in the glassy floor
-        if (lo < 1) wall(P, { tex, at: (s, t) => [xp, -(hi - (hi - lo) * t), s], s0: z + 0.4, s1: z + BAY - 0.4, step, texPerUnit: jewels ? TEX_UNIT : 52, fog, light: jewels ? 0.5 : 0.42, phase, bias: 0.4 }, items)
+        if (lo < 1) wall(P, { tex, at: (s, t) => [xp, -(hi - (hi - lo) * t), s], s0: z + 0.4, s1: z + BAY - 0.4, step, texPerUnit: jewels ? TEX_UNIT : 52, fog, light: jewels ? 0.5 : org ? 0.26 : 0.42, phase, bias: 0.4 }, items)
         if (jewels) {
           // the glass shelves: thin translucent panes reaching into the nave, a strip of light on the front edge
           for (let row = 0; row < ROWS; row++) {
@@ -110,8 +117,8 @@ export function naveHolo(v: View, style: HoloStyle): Built {
           if (it) items.push(it)
         }
         // B3: books that have lifted out of their slots, held in a beam from the rail
-        for (let n = 0; style === 'levitate' && n < 2; n++) {
-          if (r() > 0.55) continue
+        for (let n = 0; style === 'levitate' && n < (org ? 1 : 2); n++) {
+          if (r() > (org ? 0.4 : 0.55)) continue
           const row = 1 + ((r() * (ROWS - 1)) | 0)
           const ry = railY(lo, hi, row)
           const sc = 1.2 + r() * 0.5
@@ -179,7 +186,7 @@ export function naveHolo(v: View, style: HoloStyle): Built {
       items.push({
         z: orb[2] - 0.6,
         draw(ctx) {
-          glow(ctx, orb[0], orb[1], Math.max(3, k * 1.2), c, 0.7 * (1 - fg))
+          glow(ctx, orb[0], orb[1], Math.max(3, k * 1.2), c, (org ? 0.45 : 0.7) * (1 - fg))
           if (ring.length > 20) beam(ctx, ring, Math.max(0.5, k * 0.02), c, 0.45 * (1 - fg))
           glow(ctx, shine[0], shine[1], Math.max(3, k * 1.5), c, 0.2 * (1 - fg))
         },
@@ -193,15 +200,17 @@ export function naveHolo(v: View, style: HoloStyle): Built {
   }
 
   const base = (ctx: CanvasRenderingContext2D, rc: Rect) => {
+    const k = org ? 0.66 : 1
+    const dk = (c: RGB): RGB => [c[0] * k, c[1] * k, c[2] * k]
     sky(ctx, rc, [
-      [vpY - 420, [9, 7, 20]],
-      [vpY - 120, [22, 16, 50]],
-      [vpY, [62, 44, 124]],
-      [vpY + 70, [28, 20, 62]],
-      [v.h + 200, [9, 7, 18]],
+      [vpY - 420, dk([9, 7, 20])],
+      [vpY - 120, dk([22, 16, 50])],
+      [vpY, dk([62, 44, 124])],
+      [vpY + 70, dk([28, 20, 62])],
+      [v.h + 200, dk([9, 7, 18])],
     ])
-    ellipseGlow(ctx, v.vx, vpY, v.w * 0.5, v.w * 0.42, VIOLET, 0.34)
-    ellipseGlow(ctx, v.vx, vpY - 6, 70, 80, LILAC, 0.16)
+    ellipseGlow(ctx, v.vx, vpY, v.w * 0.5, v.w * 0.42, VIOLET, 0.34 * k)
+    ellipseGlow(ctx, v.vx, vpY - 6, 70, 80, LILAC, 0.16 * k)
     if (signal) ellipseGlow(ctx, v.vx, vpY + 4, v.w * 0.3, 26, CYAN, 0.08)
     // the glassy floor: a runner of light toward the far end, and light joints converging on it
     const runner = [P.pt([-1.5, 0, 0]), P.pt([1.5, 0, 0]), P.pt([1.5, 0, 400]), P.pt([-1.5, 0, 400])]
@@ -209,7 +218,7 @@ export function naveHolo(v: View, style: HoloStyle): Built {
       const pts = runner.map((p) => [p![0], p![1]] as Pt)
       const g = ctx.createLinearGradient(0, pts[0][1], 0, pts[2][1])
       g.addColorStop(0, css(VIOLET, 0.01))
-      g.addColorStop(1, css(LILAC, 0.12))
+      g.addColorStop(1, css(LILAC, org ? 0.07 : 0.12))
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
       fillPoly(ctx, pts, g)
@@ -230,11 +239,66 @@ export function naveHolo(v: View, style: HoloStyle): Built {
 
   const scan: [number, number] | undefined = signal ? [0.34, 3] : style === 'levitate' ? [0.16, 4] : undefined
   const shimmer: LayerDef['shimmer'] = signal ? 'flicker' : 'breathe'
-  const bloom: [number, number] = [jewels ? 11 : 9, signal ? 0.55 : jewels ? 0.5 : 0.65]
+  const bloom: [number, number] = [jewels ? 11 : 9, signal ? 0.55 : jewels ? 0.5 : org ? 0.42 : 0.65]
   const mid: LayerDef = { z: [20, 58], blur: jewels ? [3.4, 4.5] : [3, 4.2], q: 0.75, py: 0.12, px: 26, scan, bloom }
   const near: LayerDef = { z: [0, 20], blur: jewels ? [2.9, 3.5] : [2.2, 2.9], q: 1, py: 0.26, px: 58, scan, bloom }
+  // B3o: books that fly between the shelves
+  let organizer: OrgSpec | undefined
+  if (org) {
+    // a holobook in flight is drawn a little larger than the ones at rest (more so on a small screen)
+    const BOOK = v.wide ? { w: 0.56, h: 0.8 } : { w: 0.66, h: 0.95 }
+    // the walls come into view at this depth (the camera stands at z = -2)
+    const zVis = Math.max(5, (HALF * f) / (v.w / 2) - 2 + 0.6)
+    const inBay = (z: number) => {
+      const b = Math.floor(z / BAY) * BAY
+      return Math.min(b + BAY - 0.6, Math.max(b + 0.6, z))
+    }
+    const onScreen = (p: V3) => {
+      const q = P.pt(p)
+      return !!q && q[0] > -10 && q[0] < v.w + 10 && q[1] > 6 && q[1] < v.h * 0.8
+    }
+    const slot = (rr: () => number, z0: number, z1: number, side?: number, near?: OrgSlot, low?: boolean): OrgSlot => {
+      if (near) return { at: [near.at[0], near.at[1], inBay(near.at[2] + (0.55 + rr() * 1.1) * (rr() < 0.5 ? -1 : 1))], side: near.side }
+      const sd = side ?? (rr() < 0.5 ? -1 : 1)
+      let best: OrgSlot | null = null
+      for (let i = 0; i < 8; i++) {
+        // on a phone the upper tier shows more (above the shelf, around the title)
+        const [lo, hi] = TIERS[low || rr() < (v.wide ? 0.5 : 0.35) ? 0 : 1]
+        const row = low ? 2 + ((rr() * (ROWS - 2)) | 0) : (rr() * ROWS) | 0
+        best = { at: [sd * (HALF - 0.12), railY(lo, hi, row) + 0.36, inBay(z0 + rr() * Math.max(0.1, z1 - z0))], side: sd }
+        if (onScreen(best.at)) break
+      }
+      return best!
+    }
+    const hr = rand(71)
+    const hovers: OrgSlot[] = (v.wide ? [7, 11, 15, 20, 26] : [zVis + 1, zVis + 5, zVis + 10]).map((z, i) => {
+      const sd = i % 2 ? 1 : -1
+      const [lo, hi] = TIERS[hr() < 0.5 ? 0 : 1]
+      return { at: [sd * (HALF - 1.5 - hr() * 1.1), railY(lo, hi, (hr() * ROWS) | 0) + 0.85, z], side: sd }
+    })
+    organizer = {
+      f,
+      project: (p) => P.pt(p),
+      fog: (d) => fogAt(fog, d),
+      slot,
+      hovers,
+      half: HALF,
+      book: BOOK,
+      tones: [mix(VIOLET, LILAC, 0.3), LILAC, [176, 150, 255], mix(CYAN, LILAC, 0.4), mix(MAGENTA, LILAC, 0.45)],
+      classes: [
+        { z: [zVis, 17], blur: 2.4, ref: zVis + 2, weight: v.wide ? 0.5 : 0.66 },
+        { z: [17, 32], blur: 3.3, ref: 19, weight: v.wide ? 0.35 : 0.28 },
+        { z: [32, 55], blur: 4.4, ref: 34, weight: v.wide ? 0.15 : 0.06 },
+      ],
+      busy: v.wide ? [8, 12] : [4, 7],
+      swing: v.wide ? 2 : 3,
+      low: 1.5,
+      swoops: v.wide ? 0.12 : 0.32,
+    }
+  }
   return {
     items,
+    organizer,
     layers: [
       { z: [58, Infinity], blur: [4.2, 6.5], q: 0.5, py: 0.045, px: 10, base, baseBlur: 4, bloom: [8, 0.5] },
       mid,

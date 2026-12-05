@@ -28,8 +28,9 @@ export function holoTone(r: () => number, style: HoloStyle): RGB {
  * - lumen: clean glass light volumes with an inner glow rising from the rail, bright edges and caps, one title stroke;
  * - signal: wireframe volumes full of data striations, denser emitters and more cyan;
  * - levitate: like lumen, with empty slots where books have floated out (their outlines left behind).
+ * `dim` (0..1) lowers the fills and the light washes but keeps every edge as bright: a darker hall, crisp books.
  */
-export function holoTexture(seed: number, rows: number, style: HoloStyle, opts: { rowH?: number; w?: number } = {}): HTMLCanvasElement {
+export function holoTexture(seed: number, rows: number, style: HoloStyle, opts: { rowH?: number; w?: number; dim?: number } = {}): HTMLCanvasElement {
   const r = rand(seed)
   const rowH = opts.rowH ?? 48
   const W = opts.w ?? 512
@@ -37,12 +38,14 @@ export function holoTexture(seed: number, rows: number, style: HoloStyle, opts: 
   const x = c.getContext('2d')!
   x.globalCompositeOperation = 'lighter'
   const signal = style === 'signal'
+  // dim lowers the fills and washes; the edges stay as bright
+  const dim = opts.dim ?? 1
   for (let row = 0; row < rows; row++) {
     const y0 = row * rowH
     const floor = y0 + rowH - 4
     // light projected up from the rail
     const wash = x.createLinearGradient(0, floor, 0, y0 + 2)
-    wash.addColorStop(0, css(VIOLET, signal ? 0.16 : 0.12))
+    wash.addColorStop(0, css(VIOLET, (signal ? 0.16 : 0.12) * dim))
     wash.addColorStop(1, css(VIOLET, 0))
     x.fillStyle = wash
     x.fillRect(0, y0, W, rowH - 4)
@@ -51,7 +54,7 @@ export function holoTexture(seed: number, rows: number, style: HoloStyle, opts: 
       const bh = rowH * (0.75 + r() * 0.2)
       const spread = 9 + r() * 9
       const g = x.createLinearGradient(0, floor, 0, floor - bh)
-      g.addColorStop(0, css(LILAC, signal ? 0.26 : 0.16))
+      g.addColorStop(0, css(LILAC, (signal ? 0.26 : 0.16) * dim))
       g.addColorStop(1, css(LILAC, 0))
       x.fillStyle = g
       x.beginPath()
@@ -100,8 +103,8 @@ export function holoTexture(seed: number, rows: number, style: HoloStyle, opts: 
       } else {
         // a translucent light volume: faint inside, glow rising from the rail, bright edges and cap, a title stroke
         const g = x.createLinearGradient(0, top, 0, floor)
-        g.addColorStop(0, css(col, 0.03))
-        g.addColorStop(1, css(col, 0.17))
+        g.addColorStop(0, css(col, 0.03 * dim))
+        g.addColorStop(1, css(col, 0.17 * dim))
         x.fillStyle = g
         x.fillRect(bx, top, bw, bh)
         x.fillStyle = css(hi, 0.8)

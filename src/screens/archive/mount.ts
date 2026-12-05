@@ -7,9 +7,11 @@
     each layer's transforms are CSS animations on two named scroll timelines, the page (--arc-page) and the
     shelf (--arc-shelf): compositor only, no script per frame. Elsewhere one passive listener per scroller
     writes the same transforms in a frame callback.
-  - Still (reduced motion): no parallax and no drift; the depth stays.
+  - Still (reduced motion): no parallax, no drift, no flying books; the depth stays.
+  - A scene may bring an organizer (organize.ts): books that fly between shelves, as sprites inside the layers.
 */
 import { padsOf, paintSteps, PAGE_RANGE, type LayerDef, type View } from './engine'
+import { startOrganizer, type Organizer } from './organize'
 import { sceneByKey } from './scenes'
 import './archive.css'
 
@@ -36,6 +38,9 @@ interface Live {
   el: HTMLDivElement
   cv: HTMLCanvasElement
   def: LayerDef
+  /** where flying books live (the self-organizing archive): moves with the canvas */
+  act?: HTMLDivElement
+  pads: { l: number; t: number }
 }
 
 /**
@@ -55,6 +60,7 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
   host.appendChild(veil)
 
   let layers: Live[] = []
+  let organizer: Organizer | null = null
   let cancel: (() => void) | null = null
   let size = { w: 0, h: 0 }
   let first = true
@@ -99,8 +105,10 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
       const d = L.def
       L.el.style.translate = `0 ${(-d.py * page).toFixed(2)}px`
       L.el.style.scale = d.zoom ? String(1 + ((d.zoom - 1) * page) / PAGE_RANGE) : ''
-      L.cv.style.transform = `translateX(${(d.px * k).toFixed(2)}px)`
-      L.cv.style.rotate = d.spin ? `${(d.spin * k).toFixed(3)}deg` : ''
+      for (const m of L.act ? [L.cv, L.act] : [L.cv]) {
+        m.style.transform = `translateX(${(d.px * k).toFixed(2)}px)`
+        m.style.rotate = d.spin ? `${(d.spin * k).toFixed(3)}deg` : ''
+      }
     }
   }
   const onScroll = () => {
@@ -137,7 +145,13 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
           `--py:${def.py};--px:${def.px}px;--zoom:${def.zoom ?? 1};--spin:${def.spin ?? 0}deg;--drift:${def.drift ?? 0}px;--i:${i}`
         const cv = document.createElement('canvas')
         el.appendChild(cv)
-        return { el, cv, def }
+        let act: HTMLDivElement | undefined
+        if (built.organizer && !def.only) {
+          act = document.createElement('div')
+          act.className = 'arc-deep-actors'
+          el.appendChild(act)
+        }
+        return { el, cv, def, act, pads: { l: p.l, t: p.t } }
       })
       // paint far to near, a slice of a layer per idle period
       let i = 0
@@ -159,10 +173,16 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
           return
         }
         cancel = null
+        organizer?.stop()
+        organizer = null
         for (const o of layers) o.el.remove()
         for (const L of next) host.insertBefore(L.el, veil)
         layers = next
         apply()
+        if (built.organizer) {
+          const acts = next.filter((L) => L.act).map((L) => ({ el: L.act!, ox: L.pads.l, oy: L.pads.t, z: L.def.z }))
+          organizer = startOrganizer(built.organizer, acts, host, { still })
+        }
         const show = () => next.forEach((L) => L.el.setAttribute('data-ready', ''))
         if (first) requestAnimationFrame(() => requestAnimationFrame(show))
         else show()
@@ -192,10 +212,12 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
       if (s === still) return
       still = s
       host.toggleAttribute('data-still', s)
+      organizer?.setStill(s)
       apply()
     },
     destroy() {
       cancel?.()
+      organizer?.stop()
       clearTimeout(resizeT)
       ro.disconnect()
       if (raf) cancelAnimationFrame(raf)
