@@ -186,4 +186,8 @@ export interface Settings {
    * 'full' plays them anyway. Missing means 'system'.
    */
   motion?: 'system' | 'full'
+  /** Friends you added see your favourites on your profile (lib/cloud/social/showcase). Missing means on. */
+  showFavorites?: boolean
+  /** Friends you added see the recipes you rated, with your stars. Missing means on. */
+  showRatings?: boolean
 }

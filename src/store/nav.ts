@@ -26,6 +26,10 @@ export type Route =
   | { name: 'chat'; uid: string }
   /** a recipe someone sent me (a share), before or after saving it */
   | { name: 'shared'; id: string }
+  /** someone's profile (screens/Profile.tsx): what you've shared, their favourites and ratings; mine is a preview */
+  | { name: 'profile'; uid: string }
+  /** one recipe from someone's profile, read-only, with Save to my recipes; `origin` is the card's morph prefix */
+  | { name: 'showcase'; uid: string; id: string; origin?: string }
   /** online recipe search (lib/discover), starting from `query`; with `open`, that result's preview */
   | { name: 'discover'; query?: string; open?: DiscoverResult }
   /**
