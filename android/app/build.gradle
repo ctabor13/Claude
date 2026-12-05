@@ -61,6 +61,20 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+    // On-device text recognition (photo import without AI), through Google Play services: see below.
+    implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.1"
+}
+
+// @capacitor-mlkit/text-recognition ships the bundled ML Kit recognizers for five scripts: about 18 MB of native
+// code per CPU plus models, more than tripling the APK (and every in-app update). Swap them for the Play services
+// recognizer above: the same API (com.google.mlkit.vision.text), with the Latin model downloaded once by Google Play
+// services, like the document scanner. The app only asks for Latin; the plugin touches the other scripts' classes
+// only when asked for them.
+configurations.configureEach {
+    if (name.endsWith('RuntimeClasspath')) {
+        ['text-recognition', 'text-recognition-chinese', 'text-recognition-devanagari', 'text-recognition-japanese',
+         'text-recognition-korean'].each { exclude group: 'com.google.mlkit', module: it }
+    }
 }
 
 apply from: 'capacitor.build.gradle'

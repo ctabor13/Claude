@@ -7,6 +7,7 @@
 //  - other images (picked from the gallery, shared in, rendered from a PDF) are written to the cache first, through a
 //    small native helper, `ShareIntent.writeTempImage({ data }) -> { path }`, when the app has it. Without it they
 //    can't be read on the device (OcrNoFileError) and only AI can read them.
+import { ImageReadError } from './imageImport'
 import { isNative } from './platform'
 import { devStub } from './nativeStub'
 import type { OcrResult } from './ocrLayout'
@@ -70,7 +71,20 @@ export async function recognize(image: Blob, index: number): Promise<OcrResult> 
   const path = paths.get(image) ?? (await writeTemp(image))
   if (!path) throw new OcrNoFileError('no file')
   const { TextRecognition, Script } = await import('@capacitor-mlkit/text-recognition')
-  return TextRecognition.processImage({ path, script: Script.Latin })
+  // The recognizer comes from Google Play services: the first time, its model may still be downloading, and ML Kit
+  // answers "waiting for the module to be downloaded". Wait for it (about a minute at most), then say so clearly.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await TextRecognition.processImage({ path, script: Script.Latin })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!/download|waiting|unavailable|not (yet )?available/i.test(msg)) throw e
+      if (attempt >= 20) {
+        throw new ImageReadError('Your phone is still getting its text reader ready (first time only). Try again in a minute.', 'failed')
+      }
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+  }
 }
 
 /** A smaller JPEG (text stays sharp at 2400px), so less goes over the native bridge. */

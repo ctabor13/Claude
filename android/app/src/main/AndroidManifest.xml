@@ -99,6 +99,11 @@
 
         </activity>
 
+        <!-- Ask Google Play services to fetch the text-recognition model ahead of first use (photo import). -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
