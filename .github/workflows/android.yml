@@ -1,10 +1,11 @@
 # Builds the Android app (Capacitor) and publishes it as a downloadable APK.
 #
 # Every push to main or claude/** produces:
-#   - an Actions artifact "mise-debug-apk" (zip containing Mise.apk), and
-#   - a rolling prerelease tagged "latest-apk" whose asset Mise.apk is replaced each build:
+#   - an Actions artifact "igloo-eats-debug-apk" (zip containing IglooEats.apk), and
+#   - a rolling prerelease tagged "latest-apk" whose asset IglooEats.apk is replaced each build
+#     (plus a Mise.apk copy: builds from before the rename to Igloo Eats update from that name):
 #       https://github.com/<owner>/<repo>/releases/tag/latest-apk
-#     Open that page on the phone, tap Mise.apk, and allow installs from the browser.
+#     Open that page on the phone, tap IglooEats.apk, and allow installs from the browser.
 #
 # The APK is a debug build signed with the fixed key in android/app/mise-debug.keystore, so each
 # new build installs as an update over the previous one (your recipes stay on the phone).
@@ -68,7 +69,9 @@ jobs:
             -PmiseVersionName=1.0.${{ github.run_number }}
 
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Mise.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk IglooEats.apk
+          cp IglooEats.apk Mise.apk
 
       # The app reads this to offer in-app updates (src/lib/updates.ts): build number, size and what changed.
       - name: Write version.json
@@ -86,7 +89,7 @@ jobs:
             --arg name "1.0.${{ github.run_number }}" \
             --arg sha "$GITHUB_SHA" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --argjson size "$(stat -c %s Mise.apk)" \
+            --argjson size "$(stat -c %s IglooEats.apk)" \
             --rawfile notes notes.txt \
             '{versionCode: $code, versionName: $name, sha: $sha, date: $date, size: $size,
               notes: ($notes | split("\n") | map(select(length > 0)))}' > version.json
@@ -95,8 +98,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mise-debug-apk
-          path: Mise.apk
+          name: igloo-eats-debug-apk
+          path: IglooEats.apk
           if-no-files-found: error
 
       - name: Publish rolling release (latest-apk)
@@ -108,9 +111,9 @@ jobs:
           cat > notes.md <<NOTES
           Debug build of commit [\`${SHORT_SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) on \`${GITHUB_REF_NAME}\` (build ${GITHUB_RUN_NUMBER}, $(date -u '+%Y-%m-%d %H:%M UTC')).
 
-          **Install on Android:** open this page on your phone, tap **Mise.apk**, then allow your browser to install apps when asked. New builds install over the old one and keep your recipes.
+          **Install on Android:** open this page on your phone, tap **IglooEats.apk**, then allow your browser to install apps when asked. New builds install over the old one and keep your recipes.
 
-          Direct link: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/latest-apk/Mise.apk
+          Direct link: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/latest-apk/IglooEats.apk
           NOTES
           # Update the release in place (move the tag, swap the APK) so the download link never goes dead.
           # Only the very first build creates it.
@@ -119,14 +122,15 @@ jobs:
               gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/latest-apk" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
                 || echo "::warning::Could not move the latest-apk tag; the APK is still replaced."
               # The APK first: an app that sees the new version.json must find the new APK already there.
-              gh release upload latest-apk Mise.apk --clobber &&
+              gh release upload latest-apk IglooEats.apk --clobber &&
+                gh release upload latest-apk Mise.apk --clobber &&
                 gh release upload latest-apk version.json --clobber &&
-                gh release edit latest-apk --prerelease --title "Mise (latest build)" --notes-file notes.md
+                gh release edit latest-apk --prerelease --title "Igloo Eats (latest build)" --notes-file notes.md
             else
-              gh release create latest-apk Mise.apk version.json \
+              gh release create latest-apk IglooEats.apk Mise.apk version.json \
                 --prerelease \
                 --target "$GITHUB_SHA" \
-                --title "Mise (latest build)" \
+                --title "Igloo Eats (latest build)" \
                 --notes-file notes.md
             fi
           }

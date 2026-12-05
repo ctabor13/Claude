@@ -140,20 +140,20 @@ describe('exportBackup / parseBackup', () => {
   it('throws friendly errors', () => {
     expect(() => parseBackup('')).toThrow(/empty/)
     expect(() => parseBackup('{nope')).toThrow(/valid JSON/)
-    expect(() => parseBackup('[1,2]')).toThrow(/isn’t a Mise backup/)
+    expect(() => parseBackup('[1,2]')).toThrow(/isn’t an Igloo Eats backup/)
     expect(() => parseBackup('{"app":"paprika","recipes":[]}')).toThrow(/another app \(paprika\)/)
     expect(() => parseBackup('{"app":"mise","version":9,"recipes":[]}')).toThrow(/newer version/)
-    expect(() => parseBackup('{"hello":"world"}')).toThrow(/doesn’t look like a Mise backup/)
+    expect(() => parseBackup('{"hello":"world"}')).toThrow(/doesn’t look like an Igloo Eats backup/)
     expect(() => parseBackup('{"recipes":[{"title":""}]}')).toThrow(/no recipes/)
   })
 
-  it('allows an empty backup made by Mise', () => {
+  it('allows an empty backup made by Igloo Eats', () => {
     const d = parseBackup(exportBackup(data()))
     expect(d.recipes).toEqual({})
   })
 
   it('names files by date', () => {
-    expect(backupFileName(new Date(2026, 0, 5))).toBe('mise-backup-2026-01-05.json')
+    expect(backupFileName(new Date(2026, 0, 5))).toBe('igloo-eats-backup-2026-01-05.json')
   })
 })
 
@@ -254,5 +254,14 @@ describe('photos', () => {
     expect(b.type).toBe('text/plain')
     expect(await b.text()).toBe('hello')
     expect(await dataUrlToBlob('data:,a%20b').text()).toBe('a b')
+  })
+})
+
+describe('backups across the rename to Igloo Eats', () => {
+  it('restores backups marked with either name', () => {
+    const body = (app: string) => JSON.stringify({ app, version: 1, data: { recipes: [], collections: [], plan: [], groceries: [] } })
+    expect(() => parseBackup(body('mise'))).not.toThrow()
+    expect(() => parseBackup(body('igloo-eats'))).not.toThrow()
+    expect(() => parseBackup(body('other-app'))).toThrow(/another app/)
   })
 })

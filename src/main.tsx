@@ -77,7 +77,7 @@ registerServiceWorker()
 
 // Android app: look for a newer build on GitHub and offer it.
 initUpdates((latest) =>
-  toast({ text: `Mise ${latest.versionName} is ready`, icon: 'sparkles', action: { label: "What's new", run: openUpdateSheet } }, 9000),
+  toast({ text: `Igloo Eats ${latest.versionName} is ready`, icon: 'sparkles', action: { label: "What's new", run: openUpdateSheet } }, 9000),
 )
 
 createRoot(document.getElementById('root')!).render(

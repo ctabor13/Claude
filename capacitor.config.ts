@@ -9,7 +9,7 @@ const BRAND_BG = '#0b0a12' // --bg (dark, the default theme) from src/styles/tok
 
 const config: CapacitorConfig = {
   appId: 'app.mise.recipes',
-  appName: 'Mise',
+  appName: 'Igloo Eats',
   webDir: 'dist',
   // WebView background before the first paint (hidden behind the splash anyway).
   backgroundColor: BRAND_BG,

@@ -1,4 +1,4 @@
-// Platform bridge. The one module that knows whether Mise runs as the Android app (Capacitor),
+// Platform bridge. The one module that knows whether Igloo Eats runs as the Android app (Capacitor),
 // an installed PWA, a browser tab, or inside a sandboxed iframe (preview hosts).
 //
 // Rules: every export works or quietly no-ops everywhere, and never throws (async ones resolve
@@ -435,7 +435,7 @@ export async function fetchBlob(url: string, maxBytes = 8_000_000): Promise<Blob
 }
 
 // ---------------------------------------------------------------------------
-// Share in (Android share sheet -> Mise)
+// Share in (Android share sheet -> Igloo Eats)
 // ---------------------------------------------------------------------------
 
 export interface SharedContent {
@@ -568,7 +568,7 @@ function startShareSources() {
 }
 
 /**
- * Text and links shared into Mise from other apps: the Android share sheet in the native app
+ * Text and links shared into Igloo Eats from other apps: the Android share sheet in the native app
  * (cold and warm start), or the installed PWA's share target on the web. Shares that arrive
  * before anyone subscribes are queued; delivery is always async. Returns an unsubscribe function.
  */

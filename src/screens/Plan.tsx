@@ -400,7 +400,7 @@ export function Plan() {
               <p>
                 {offset < 0
                   ? 'Nothing was on the menu this week. Jump back to today to plan ahead.'
-                  : 'Plan a few meals and Mise will turn them into one tidy shopping list.'}
+                  : 'Plan a few meals and Igloo Eats will turn them into one tidy shopping list.'}
               </p>
               <motion.button
                 type="button"

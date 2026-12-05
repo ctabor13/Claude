@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Renders every Mise icon and splash bitmap from one SVG design.
+// Renders every Igloo Eats icon and splash bitmap from one SVG design.
 //
 //   node scripts/render-icons.mjs              # write public/ + android/app/src/main/res/
 //   node scripts/render-icons.mjs --preview=/tmp/icons.png   # also write a contact sheet

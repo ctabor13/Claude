@@ -17,7 +17,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * Receives text, links and images shared to Mise from other apps ("Share" -> "Mise" in Chrome,
+ * Receives text, links and images shared to Igloo Eats from other apps ("Share" -> "Igloo Eats" in Chrome,
  * Instagram, TikTok, Pinterest, YouTube, Photos...). The matching ACTION_SEND text/plain and image/*
  * intent-filters are declared on MainActivity in AndroidManifest.xml.
  *

@@ -507,7 +507,7 @@ function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi }: { photoBusy
       </div>
       <p className="add-tip">
         <Share2 size={15} strokeWidth={2.4} />
-        <span>Tip: share a post or page to Mise from any app and it lands right here.</span>
+        <span>Tip: share a post or page to Igloo Eats from any app and it lands right here.</span>
       </p>
     </div>
   )
@@ -600,7 +600,7 @@ function LinkPane({
                     <WandSparkles size={18} strokeWidth={2.4} /> Screenshot it, read with AI
                   </motion.button>
                 ) : (
-                  <p className="add-hint muted">Tip: with an Anthropic key in Settings, Mise can read screenshots of the video.</p>
+                  <p className="add-hint muted">Tip: with an Anthropic key in Settings, Igloo Eats can read screenshots of the video.</p>
                 )
               }
               onCancel={onCancel}

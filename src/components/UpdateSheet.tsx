@@ -9,7 +9,7 @@ function mb(bytes: number) {
   return (bytes / 1_000_000).toFixed(1)
 }
 
-/** "A new version of Mise": what changed, then download + install in place. Opened from the update toast or Settings. */
+/** "A new version of Igloo Eats": what changed, then download + install in place. Opened from the update toast or Settings. */
 export function UpdateSheet() {
   const open = useUpdate((s) => s.sheetOpen)
   const status = useUpdate((s) => s.status)
@@ -20,7 +20,7 @@ export function UpdateSheet() {
   const error = useUpdate((s) => s.error)
 
   const upToDate = status === 'current'
-  const title = upToDate ? 'You’re up to date' : status === 'checking' ? 'Checking for updates' : 'A new version of Mise'
+  const title = upToDate ? 'You’re up to date' : status === 'checking' ? 'Checking for updates' : 'A new version of Igloo Eats'
 
   return (
     <Sheet open={open} onClose={closeUpdateSheet} title={title} className="upd-sheet">
@@ -31,7 +31,7 @@ export function UpdateSheet() {
           </span>
           <div>
             <p className="kicker">{upToDate ? 'Latest version' : 'Update available'}</p>
-            <h3 className="display">{latest ? `Mise ${latest.versionName}` : 'Mise'}</h3>
+            <h3 className="display">{latest ? `Igloo Eats ${latest.versionName}` : 'Igloo Eats'}</h3>
             {installed && <p className="faint upd-have">You have {installed.name}</p>}
           </div>
         </div>
@@ -51,7 +51,7 @@ export function UpdateSheet() {
           <div className="upd-callout">
             <ShieldCheck size={20} />
             <p>
-              Android needs your OK once: on the next screen, turn on <b>Allow from this source</b> for Mise, then come
+              Android needs your OK once: on the next screen, turn on <b>Allow from this source</b> for Igloo Eats, then come
               back here and the update carries on.
             </p>
           </div>
@@ -73,7 +73,7 @@ export function UpdateSheet() {
           <div className="upd-callout">
             <Download size={20} />
             <p>
-              Tap <b>Update</b> on Android’s screen. Mise restarts on the new version with all your recipes.
+              Tap <b>Update</b> on Android’s screen. Igloo Eats restarts on the new version with all your recipes.
             </p>
           </div>
         )}
@@ -96,7 +96,7 @@ export function UpdateSheet() {
             </button>
           ) : status === 'permission' ? (
             <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.97 }} onClick={() => void allowInstalls()}>
-              <ShieldCheck size={18} /> Allow updates from Mise
+              <ShieldCheck size={18} /> Allow updates from Igloo Eats
             </motion.button>
           ) : status === 'downloading' || status === 'installing' ? (
             <button type="button" className="btn btn-primary btn-block" disabled>

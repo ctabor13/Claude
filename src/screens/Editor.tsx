@@ -935,7 +935,7 @@ function IngredientPreview({ items }: { items: Ingredient[] }) {
   return (
     <div className="ed-preview">
       <p className="ed-preview-head">
-        <Sparkles size={14} strokeWidth={2.4} /> How Mise reads it
+        <Sparkles size={14} strokeWidth={2.4} /> How Igloo Eats reads it
       </p>
       <ul className="ed-pv-list">{rows}</ul>
     </div>
@@ -962,7 +962,7 @@ function StepPreview({ steps }: { steps: Step[] }) {
   return (
     <div className="ed-preview">
       <p className="ed-preview-head">
-        <Sparkles size={14} strokeWidth={2.4} /> How Mise reads it
+        <Sparkles size={14} strokeWidth={2.4} /> How Igloo Eats reads it
       </p>
       <ol className="ed-pv-list">{rows}</ol>
     </div>

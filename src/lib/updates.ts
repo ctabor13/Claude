@@ -1,4 +1,5 @@
-// In-app updates for the Android app. Every CI build publishes Mise.apk and version.json on the rolling
+// In-app updates for the Android app. Every CI build publishes IglooEats.apk (plus a Mise.apk copy for builds from
+// before the rename, whose updater looks for that name) and version.json on the rolling
 // "latest-apk" GitHub release (.github/workflows/android.yml). The app compares version.json's versionCode with
 // its own build number, and AppUpdatePlugin.java downloads the new APK and opens Android's installer, which
 // updates the app in place (same signing key) and keeps all data.
@@ -23,7 +24,7 @@ export type UpdateStatus =
   | 'checking'
   | 'current' // up to date
   | 'available'
-  | 'permission' // Android needs "Install unknown apps" allowed for Mise
+  | 'permission' // Android needs "Install unknown apps" allowed for Igloo Eats
   | 'downloading'
   | 'installing' // the system installer is open
   | 'error'
@@ -148,7 +149,7 @@ export async function startUpdate(): Promise<void> {
     set({ received, progress: total > 0 ? Math.min(1, received / total) : 0 }),
   )
   try {
-    const { path } = await p.download({ url: RELEASE + 'Mise.apk' })
+    const { path } = await p.download({ url: RELEASE + 'IglooEats.apk' })
     set({ status: 'installing', progress: 1 })
     await p.install({ path })
   } catch (e) {
@@ -158,7 +159,7 @@ export async function startUpdate(): Promise<void> {
   }
 }
 
-/** Opens Android's "Install unknown apps" setting for Mise; the update continues when the user comes back. */
+/** Opens Android's "Install unknown apps" setting for Igloo Eats; the update continues when the user comes back. */
 export async function allowInstalls(): Promise<void> {
   if (!isNative) return
   awaitingPermission = true

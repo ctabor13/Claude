@@ -23,8 +23,8 @@ import java.net.URL;
  * installer. Every build is signed with the same key, so the installer updates the app in place and
  * keeps its data. JavaScript side: src/lib/updates.ts.
  *
- *   canInstall()          may this app ask to install packages (Android 8+: "Install unknown apps" for Mise)
- *   openInstallSettings() opens that setting for Mise
+ *   canInstall()          may this app ask to install packages (Android 8+: "Install unknown apps" for Igloo Eats)
+ *   openInstallSettings() opens that setting for Igloo Eats
  *   download({ url })     downloads to the cache, emitting "progress" { received, total }; resolves { path, size }
  *   install({ path })     opens the system installer for a downloaded APK
  */
@@ -166,7 +166,7 @@ public class AppUpdatePlugin extends Plugin {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
-            conn.setRequestProperty("User-Agent", "Mise-Updater");
+            conn.setRequestProperty("User-Agent", "IglooEats-Updater");
             conn.setRequestProperty("Accept", "application/octet-stream");
             int code = conn.getResponseCode();
             if (code >= 300 && code < 400) {

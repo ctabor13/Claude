@@ -144,7 +144,7 @@ export function SettingsScreen() {
       setPending({ ...parsed, name: file.name })
     } catch (err) {
       buzz('error')
-      toast({ text: err instanceof Error ? err.message : 'That file isn’t a Mise backup.', icon: 'info' }, 5000)
+      toast({ text: err instanceof Error ? err.message : 'That file isn’t an Igloo Eats backup.', icon: 'info' }, 5000)
     }
   }
 
@@ -312,7 +312,7 @@ export function SettingsScreen() {
           <div className="set-row set-about">
             <AppIcon />
             <div className="set-about-text">
-              <b className="display">Mise</b>
+              <b className="display">Igloo Eats</b>
               <span className="faint">Version {appVersion}</span>
             </div>
           </div>
@@ -325,7 +325,7 @@ export function SettingsScreen() {
           </div>
         </Group>
 
-        <p className="set-sign faint">Mise en place: everything in its place.</p>
+        <p className="set-sign faint">Every recipe you love, kept cool.</p>
       </div>
 
       <div className="set-bar">
@@ -349,7 +349,7 @@ export function SettingsScreen() {
               </span>
               <span className="set-file-text">
                 <b>{pending.name}</b>
-                <span className="faint">{pending.exportedAt ? `Made ${fmtWhen(pending.exportedAt)}` : 'Mise backup'}</span>
+                <span className="faint">{pending.exportedAt ? `Made ${fmtWhen(pending.exportedAt)}` : 'Igloo Eats backup'}</span>
               </span>
             </div>
             <div className="set-stats in-sheet">
@@ -507,7 +507,7 @@ function backendLabel(b: 'idb' | 'local' | 'memory' | null, usage: number | null
     case 'local':
       return `Saved on this device (browser storage)${size}`
     case 'memory':
-      return 'This browser won’t let Mise save, so changes last until you close it. Back up to keep them.'
+      return 'This browser won’t let Igloo Eats save, so changes last until you close it. Back up to keep them.'
     default:
       return 'Checking storage…'
   }
@@ -738,7 +738,7 @@ function UpdateRow() {
       : status === 'current'
         ? 'You have the latest version'
         : (status === 'available' || status === 'permission' || status === 'downloading' || status === 'installing') && latest
-          ? `Mise ${latest.versionName} is ready to install`
+          ? `Igloo Eats ${latest.versionName} is ready to install`
           : 'New versions install right here, keeping your recipes'
   return (
     <ActionRow

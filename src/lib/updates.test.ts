@@ -118,7 +118,7 @@ describe('installing', () => {
     const stop = useUpdate.subscribe((s) => s.status === 'downloading' && seen.push(s.progress))
     await startUpdate()
     stop()
-    expect(h.download).toHaveBeenCalledWith({ url: 'https://github.com/ctabor13/Claude/releases/download/latest-apk/Mise.apk' })
+    expect(h.download).toHaveBeenCalledWith({ url: 'https://github.com/ctabor13/Claude/releases/download/latest-apk/IglooEats.apk' })
     expect(seen).toContain(0.5)
     expect(h.install).toHaveBeenCalledWith({ path: '/cache/updates/Mise-update.apk' })
     expect(useUpdate.getState().status).toBe('installing')

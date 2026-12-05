@@ -47,7 +47,7 @@ export function dataOf(s: Data): Data {
 
 export function backupFileName(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0')
-  return `mise-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`
+  return `igloo-eats-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`
 }
 
 /**
@@ -90,19 +90,20 @@ export function parseBackupFile(text: string): ParsedBackup {
   try {
     root = JSON.parse(text.replace(/^﻿/, ''))
   } catch {
-    throw new Error('That file isn’t a Mise backup: it isn’t valid JSON.')
+    throw new Error('That file isn’t an Igloo Eats backup: it isn’t valid JSON.')
   }
-  if (!isObj(root)) throw new Error('That file isn’t a Mise backup.')
-  if (typeof root.app === 'string' && root.app.toLowerCase() !== 'mise') {
-    throw new Error(`That backup was made by another app (${root.app.slice(0, 40)}), not Mise.`)
+  if (!isObj(root)) throw new Error('That file isn’t an Igloo Eats backup.')
+  // Backups still say "mise" (the app's name before Igloo Eats) so older builds can restore them.
+  if (typeof root.app === 'string' && !['mise', 'igloo-eats'].includes(root.app.toLowerCase())) {
+    throw new Error(`That backup was made by another app (${root.app.slice(0, 40)}), not Igloo Eats.`)
   }
   const version = num(root.version)
   if (version != null && version > BACKUP_VERSION) {
-    throw new Error('That backup was made by a newer version of Mise. Update the app, then try again.')
+    throw new Error('That backup was made by a newer version of Igloo Eats. Update the app, then try again.')
   }
   const src = isObj(root.data) ? root.data : root
   if (!('recipes' in src) || !(Array.isArray(src.recipes) || isObj(src.recipes))) {
-    throw new Error('That file doesn’t look like a Mise backup. Pick a .json file made with “Back up recipes”.')
+    throw new Error('That file doesn’t look like an Igloo Eats backup. Pick a .json file made with “Back up recipes”.')
   }
 
   const now = Date.now()
@@ -141,7 +142,7 @@ export function parseBackupFile(text: string): ParsedBackup {
     groceries.push(g)
   })
 
-  const fromMise = root.app === 'mise' || src.version === 1
+  const fromMise = root.app === 'mise' || root.app === 'igloo-eats' || src.version === 1
   if (!fromMise && !Object.keys(recipes).length && !Object.keys(collections).length) {
     throw new Error('There are no recipes in that file.')
   }

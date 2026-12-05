@@ -1,8 +1,13 @@
-# Mise: architecture and conventions
+# Igloo Eats: architecture and conventions
 
-Mise is a mobile-first recipe app: a React 19 + Vite + TypeScript single-page app that ships three ways:
+Igloo Eats is a mobile-first recipe app: a React 19 + Vite + TypeScript single-page app that ships three ways:
 a PWA (installable on Android from the browser), an Android APK (Capacitor wrapper, built by GitHub Actions),
 and a preview build that runs inside a sandboxed iframe. It works fully offline; all data lives on the device.
+
+The app was first called Mise. Its internal ids keep that name, because changing them would orphan data or
+break updates: the Android package id `app.mise.recipes` (a new id would install as a different app), the
+on-device storage keys (`mise` IndexedDB store, `mise:` localStorage prefix), the backup format's `"app": "mise"`
+(both `mise` and `igloo-eats` restore), and a `Mise.apk` copy on each release for builds from before the rename.
 
 ## Layout
 

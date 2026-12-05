@@ -1,4 +1,4 @@
-// Core data model for Mise. Every module (parser, store, UI) speaks these types.
+// Core data model for Igloo Eats. Every module (parser, store, UI) speaks these types.
 
 export type ID = string
 

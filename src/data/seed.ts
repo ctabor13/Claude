@@ -1,4 +1,4 @@
-// Sample library that ships with Mise: 16 tested recipes and the collections they live in.
+// Sample library that ships with Igloo Eats: 16 tested recipes and the collections they live in.
 // Each recipe's `key` doubles as its cover illustration key (src/assets/covers/<key>.svg).
 
 export interface SeedRecipe {
@@ -56,7 +56,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Shakshuka',
     description:
       'Eggs gently poached in a smoky, cumin-spiced tomato and pepper sauce, finished with feta and herbs. Bring the skillet to the table with plenty of bread for dragging through the yolks.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 10,
     cookMinutes: 30,
@@ -103,7 +103,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Crispy Smashed Potatoes',
     description:
       'Baby potatoes boiled until creamy, smashed flat and roasted in garlic-rosemary butter until the ragged edges shatter. Served with a quick lemon aioli for dunking.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 10,
     cookMinutes: 55,
@@ -191,7 +191,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Lemon Garlic Butter Salmon',
     description:
       'Crisp-skinned salmon basted in foaming garlic butter and finished with a bright lemon pan sauce, with asparagus cooked right alongside. A 25-minute dinner that tastes like a night out.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 10,
     cookMinutes: 15,
@@ -274,7 +274,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Creamy Tuscan Chicken',
     description:
       'Golden seared chicken breasts in a silky Parmesan cream sauce with sun-dried tomatoes, garlic and wilted spinach. One skillet, 35 minutes, and a sauce you will want bread for.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 10,
     cookMinutes: 25,
@@ -318,7 +318,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Berry Overnight Oats',
     description:
       'Creamy no-cook oats with Greek yogurt and chia, ready and waiting in the fridge. Pile on banana, berries, granola and a swirl of peanut butter in the morning.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 2,
     prepMinutes: 5,
     cookMinutes: 0,
@@ -360,7 +360,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Birria-Style Beef Tacos',
     description:
       'Chuck roast braised for hours in a brick-red chile broth, shredded, tucked into tortillas with melty cheese and crisped in the rendered fat. Dunk every bite in the rich consommé.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 6,
     prepMinutes: 30,
     cookMinutes: 225,
@@ -418,7 +418,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Miso-Glazed Eggplant',
     description:
       'Roasted eggplant halves with meltingly soft flesh under a sweet-salty miso glaze, broiled until bubbling and caramelized. Nasu dengaku made easy at home.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 10,
     cookMinutes: 30,
@@ -459,7 +459,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Spaghetti Carbonara',
     description:
       'The real Roman way: crisp guanciale, Pecorino Romano, egg yolks and lots of black pepper, tossed off the heat into a glossy sauce with no cream at all.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 10,
     cookMinutes: 15,
@@ -586,7 +586,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Greek Chicken Sheet Pan',
     description:
       'Lemon-oregano chicken thighs roasted on one pan with crisp potato wedges, red onion, blistered tomatoes and olives, finished with feta. Dinner and minimal washing up.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 20,
     cookMinutes: 45,
@@ -632,7 +632,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Tomato Basil Soup & Grilled Cheese',
     description:
       'Velvety roasted-tasting tomato soup with a swirl of cream and fresh basil, served with golden, cheese-pulling sourdough grilled cheese for dunking.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 15,
     cookMinutes: 50,
@@ -683,7 +683,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Honey Matcha Latte',
     description:
       'Grassy, vivid ceremonial matcha whisked until frothy and topped with steamed, honey-sweetened milk. Calmer than coffee and just as good iced.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 1,
     prepMinutes: 5,
     cookMinutes: 0,
@@ -715,7 +715,7 @@ export const seedRecipes: SeedRecipe[] = [
     title: 'Fluffy Buttermilk Pancakes',
     description:
       'Tall, tender diner-style pancakes with crisp golden edges, stacked high with butter, warm maple syrup and fresh berries. The Saturday-morning classic.',
-    sourceName: 'Mise Kitchen',
+    sourceName: 'Igloo Kitchen',
     servings: 4,
     prepMinutes: 15,
     cookMinutes: 20,

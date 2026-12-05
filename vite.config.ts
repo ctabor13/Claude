@@ -17,8 +17,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Mise',
-        short_name: 'Mise',
+        name: 'Igloo Eats',
+        short_name: 'Igloo Eats',
         description:
           'Your recipe box: save recipes from any link or post, plan the week, build the shopping list and cook step by step.',
         lang: 'en',

@@ -125,3 +125,16 @@ describe('renaming a recipe', () => {
     expect(st().groceries[0].sources[0]).toMatchObject({ recipeId: r, title: 'Carrot soup' })
   })
 })
+
+describe('after the rename to Igloo Eats', () => {
+  it('relabels the sample recipes saved by Mise', async () => {
+    const { save } = await import('../lib/persist')
+    const sample = { id: 'r1', title: 'Shakshuka', sourceName: 'Mise Kitchen', ingredients: [], steps: [], tags: [], collectionIds: [], favorite: false, timesCooked: 0, servings: 4, createdAt: 1, updatedAt: 1 }
+    const mine = { ...sample, id: 'r2', title: 'My soup', sourceName: 'grandma' }
+    await save('data', { version: 1, recipes: { r1: sample, r2: mine }, collections: {}, plan: [], groceries: [], settings: defaultSettings })
+    useData.setState({ ready: false })
+    await st().hydrate()
+    expect(st().recipes.r1.sourceName).toBe('Igloo Kitchen')
+    expect(st().recipes.r2.sourceName).toBe('grandma')
+  })
+})

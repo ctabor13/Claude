@@ -116,7 +116,7 @@ export const useData = create<Store>()((set, get) => {
         data = buildSeed(defaultSettings)
         saveData(data)
       }
-      set({ ...data, settings: { ...defaultSettings, ...data.settings }, ready: true })
+      set({ ...renameSampleSource(data), settings: { ...defaultSettings, ...data.settings }, ready: true })
     },
 
     addRecipe(draft) {
@@ -414,3 +414,13 @@ function countName(name: string, unit: string | null | undefined, quantity: numb
 }
 
 export const recipeList = (s: Data) => Object.values(s.recipes)
+
+/** The app was called Mise: its sample recipes said "Mise Kitchen". Relabel them once. */
+function renameSampleSource(data: Data): Data {
+  if (!Object.values(data.recipes).some((r) => r.sourceName === 'Mise Kitchen')) return data
+  const recipes: Record<ID, Recipe> = {}
+  for (const r of Object.values(data.recipes)) recipes[r.id] = r.sourceName === 'Mise Kitchen' ? { ...r, sourceName: 'Igloo Kitchen' } : r
+  const next = { ...data, recipes }
+  saveData(next)
+  return next
+}

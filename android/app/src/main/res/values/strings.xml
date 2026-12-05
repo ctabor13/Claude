@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Mise</string>
-    <string name="title_activity_main">Mise</string>
+    <string name="app_name">Igloo Eats</string>
+    <string name="title_activity_main">Igloo Eats</string>
     <string name="package_name">app.mise.recipes</string>
     <string name="custom_url_scheme">app.mise.recipes</string>
 </resources>
