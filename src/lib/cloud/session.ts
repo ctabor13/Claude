@@ -66,14 +66,27 @@ async function onUser(user: User | null): Promise<void> {
   useAuth.setState({ status: 'signedIn', user: cu, profileReady: prev?.uid === user.uid && useAuth.getState().profileReady })
   saveUserHint(cu)
   void startEngine(user.uid)
-  try {
-    const p = await ensureProfile(firebase().db, { uid: user.uid, displayName: user.displayName || pendingName, photoURL: user.photoURL })
+  void loadProfile(user)
+}
+
+/**
+ * Reads (or creates) the profile, retrying: right after sign-in Firestore can still be sending the previous
+ * credentials for a moment (the rules then refuse), and at launch the phone may be offline.
+ */
+async function loadProfile(user: User): Promise<void> {
+  for (const wait of [0, 400, 1500, 4000, 10_000, 30_000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait))
     if (useAuth.getState().user?.uid !== user.uid) return
-    const next = { ...toCloudUser(user, p.handle), displayName: user.displayName || p.displayName || pendingName }
-    useAuth.setState({ user: next, profileReady: true })
-    saveUserHint(next)
-  } catch {
-    // Offline at launch: the cached handle stays, and the profile is checked again next time.
+    try {
+      const p = await ensureProfile(firebase().db, { uid: user.uid, displayName: user.displayName || pendingName, photoURL: user.photoURL })
+      if (useAuth.getState().user?.uid !== user.uid) return
+      const next = { ...toCloudUser(user, p.handle), displayName: user.displayName || p.displayName || pendingName }
+      useAuth.setState({ user: next, profileReady: true })
+      saveUserHint(next)
+      return
+    } catch {
+      /* try again shortly; the cached handle stays meanwhile */
+    }
   }
 }
 

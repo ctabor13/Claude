@@ -44,6 +44,12 @@ const config: CapacitorConfig = {
       // Do not patch window.fetch globally; platform.fetchText() calls CapacitorHttp explicitly.
       enabled: false,
     },
+    FirebaseAuthentication: {
+      // Google refuses OAuth inside WebViews: the plugin signs in natively and only hands back the Google ID token;
+      // the Firebase JS SDK (src/lib/cloud/session.ts) signs in with it. Email + password never touch the plugin.
+      skipNativeAuth: true,
+      providers: ['google.com'],
+    },
   },
 }
 

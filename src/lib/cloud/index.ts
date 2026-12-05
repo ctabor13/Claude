@@ -8,9 +8,12 @@
 // `firebase().db` plus the helpers in ./profiles, all of which load with it.
 import { onIdle } from '../motion'
 import { useData } from '../../store/data'
+import { nav, useNav } from '../../store/nav'
+import { toast } from '../../store/toast'
 import { loadSession, useAuth } from './auth'
 import { cloudEnabled } from './config'
 import { readUserHint } from './hint'
+import { useSync } from './syncStatus'
 
 export { useAuth, type AuthStatus, type CloudUser } from './auth'
 export { useSync } from './syncStatus'
@@ -25,6 +28,7 @@ export function initCloud(): void {
     useAuth.setState({ status: 'disabled' })
     return
   }
+  nudgeWhenSyncNeedsAnswer()
   const hint = readUserHint()
   if (!hint) {
     // Nobody signed in on this device: Firebase loads only when someone opens the sign-in sheet.
@@ -47,6 +51,21 @@ export function initCloud(): void {
       resume()
     })
   }
+}
+
+/**
+ * The first-sync question is asked in Settings. If it comes up anywhere else (a session resumed at launch on a
+ * device that hasn't joined the account yet), a toast points there.
+ */
+function nudgeWhenSyncNeedsAnswer() {
+  useSync.subscribe((s, prev) => {
+    if (s.phase !== 'choose' || prev.phase === 'choose') return
+    if (useNav.getState().stack.some((x) => x.route.name === 'settings')) return
+    toast(
+      { text: 'Choose how this phone’s recipes sync', icon: 'info', action: { label: 'Choose', run: () => nav.push({ name: 'settings' }) } },
+      8000,
+    )
+  })
 }
 
 /** Loads Firebase (Auth, Firestore, profiles) for features built on accounts. Rejects when accounts are off. */

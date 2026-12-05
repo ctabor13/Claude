@@ -1,13 +1,13 @@
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, CalendarDays, Check, ChefHat, ChevronRight, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock, Monitor, Moon, Palette, RefreshCw, Replace, RotateCcw, Ruler, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
+  ArrowLeft, AtSign, CalendarDays, Check, ChefHat, ChevronRight, Cloud, CloudAlert, CloudCheck, CloudOff, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock, LogOut, Monitor, Moon, Palette, RefreshCw, Replace, RotateCcw, Ruler, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import type { Settings } from '../types'
 import { useData, type Data } from '../store/data'
 import { nav } from '../store/nav'
 import { toast } from '../store/toast'
-import { Sheet } from '../components/Sheet'
+import { OnDemand, Sheet } from '../components/Sheet'
 import {
   backupFileName, collectImages, dataOf, exportBackup, imageRefs, internImages, mergeData, parseBackupFile, type ParsedBackup,
 } from '../lib/backup'
@@ -17,6 +17,8 @@ import { isNative, share } from '../lib/platform'
 import { buzz, setHapticsEnabled } from '../lib/haptics'
 import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
+import { friendlyMessage, handleAsked, markHandleAsked, useAuth, useSync } from '../lib/cloud'
+import { Avatar, HandleSheet, JoinSheet, SignInSheet } from '../components/AccountSheets'
 import './Settings.css'
 
 const APP_VERSION = '0.1'
@@ -36,6 +38,9 @@ const TINT = {
   reset: 'var(--gold)',
   wipe: 'var(--danger)',
   update: 'var(--violet)',
+  account: 'var(--violet)',
+  signout: '#7fd6ff',
+  off: 'var(--ink-3)',
 }
 
 const spring = { type: 'spring', stiffness: 420, damping: 36 } as const
@@ -55,7 +60,7 @@ export function SettingsScreen() {
   const [usage, setUsage] = useState<number | null>(null)
   const [busy, setBusy] = useState<null | 'backup' | 'restore'>(null)
   const [pending, setPending] = useState<(ParsedBackup & { name: string }) | null>(null)
-  const [confirm, setConfirm] = useState<null | 'reset' | 'wipe'>(null)
+  const [confirm, setConfirm] = useState<null | 'reset' | 'wipe' | 'signout'>(null)
   const [manual, setManual] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -81,6 +86,49 @@ export function SettingsScreen() {
   const barBg = useTransform(scrollY, [30, 70], [0, 1])
 
   const set = (patch: Partial<Settings>) => setSettings(patch)
+
+  // ---- Account ----
+  const authStatus = useAuth((s) => s.status)
+  const user = useAuth((s) => s.user)
+  const profileReady = useAuth((s) => s.profileReady)
+  const syncPhase = useSync((s) => s.phase)
+  const syncPending = useSync((s) => s.pending)
+  const signedIn = authStatus === 'signedIn'
+  const [sheet, setSheet] = useState<null | 'signin' | 'handle' | 'join'>(null)
+  const [joinLater, setJoinLater] = useState(false)
+  const closeSheet = () => setSheet(null)
+  // Right after signing in: pick a @handle (once per account on this device), then, if this phone has its own
+  // recipes, the question of how they join the account. One sheet at a time, each once the last has gone.
+  const wantHandle = signedIn && profileReady && !!user && !user.handle && !handleAsked(user.uid)
+  // The handle comes first; if the profile can't be read (offline), the sync question doesn't wait for it forever.
+  const [profileWaited, setProfileWaited] = useState(false)
+  useEffect(() => {
+    if (syncPhase !== 'choose' || profileReady) return
+    const t = setTimeout(() => setProfileWaited(true), 4000)
+    return () => clearTimeout(t)
+  }, [syncPhase, profileReady])
+  const wantJoin = syncPhase === 'choose' && !joinLater && (profileReady || profileWaited)
+  useEffect(() => {
+    if (sheet) return
+    const next = wantHandle ? 'handle' : wantJoin ? 'join' : null
+    if (!next) return
+    const t = setTimeout(() => {
+      if (next === 'handle' && user) markHandleAsked(user.uid)
+      setSheet(next)
+    }, 420)
+    return () => clearTimeout(t)
+  }, [sheet, wantHandle, wantJoin, user])
+
+  const signOut = async () => {
+    try {
+      await useAuth.getState().signOut()
+      buzz('success')
+      toast({ text: 'Signed out. Your recipes are still on this phone.', icon: 'check' }, 4000)
+    } catch (err) {
+      buzz('error')
+      toast({ text: friendlyMessage(err) ?? 'Couldn’t sign out. Try again.', icon: 'info' })
+    }
+  }
 
   // ---- Backup ----
   const backup = async () => {
@@ -189,7 +237,27 @@ export function SettingsScreen() {
           </motion.h1>
         </header>
 
-        <Group title="Appearance" index={0}>
+        <AccountGroup
+          onSignIn={() => {
+            buzz('light')
+            setSheet('signin')
+          }}
+          onHandle={() => {
+            buzz('light')
+            setSheet('handle')
+          }}
+          onJoin={() => {
+            buzz('light')
+            setJoinLater(false)
+            setSheet('join')
+          }}
+          onSignOut={() => {
+            buzz('light')
+            setConfirm('signout')
+          }}
+        />
+
+        <Group title="Appearance" index={1}>
           <div className="set-row stack">
             <RowHead tint={TINT.theme} icon={<Palette size={18} />} title="Theme" />
             <Seg
@@ -205,7 +273,7 @@ export function SettingsScreen() {
           </div>
         </Group>
 
-        <Group title="Cooking" index={1}>
+        <Group title="Cooking" index={2}>
           <div className="set-row stack">
             <RowHead tint={TINT.units} icon={<Ruler size={18} />} title="Default units" sub="How ingredient amounts are shown" />
             <Seg
@@ -253,14 +321,14 @@ export function SettingsScreen() {
           </div>
         </Group>
 
-        <Group title="Import" index={2}>
+        <Group title="Import" index={3}>
           <AiKeyField value={settings.aiKey ?? ''} onChange={(v) => set({ aiKey: v.trim() || undefined })} />
           {!isNative && (
             <ProxyField value={settings.corsProxy ?? ''} onChange={(v) => set({ corsProxy: v.trim() || undefined })} />
           )}
         </Group>
 
-        <Group title="Your data" index={3}>
+        <Group title="Your data" index={4}>
           <div className="set-row stack set-storage">
             <div className="set-stats">
               <Stat n={recipeCount} label={recipeCount === 1 ? 'recipe' : 'recipes'} />
@@ -308,7 +376,7 @@ export function SettingsScreen() {
         </Group>
         <input ref={fileInput} type="file" accept=".json,application/json,text/plain" hidden onChange={(e) => void onFile(e)} />
 
-        <Group title="About" index={4}>
+        <Group title="About" index={5}>
           <div className="set-row set-about">
             <AppIcon />
             <div className="set-about-text">
@@ -320,7 +388,12 @@ export function SettingsScreen() {
           <div className="set-row stack set-about-copy">
             <p>Your recipe box: save recipes from any link, plan the week, build the shopping list and cook step by step.</p>
             <p className="set-private">
-              <Lock size={15} /> Everything stays on this device. No account, no tracking.
+              <Lock size={15} />{' '}
+              {signedIn
+                ? 'Your recipes sync through your own account and stay on this device too. No tracking.'
+                : authStatus === 'disabled'
+                  ? 'Everything stays on this device. No account, no tracking.'
+                  : 'Everything stays on this device unless you sign in to sync. No tracking.'}
             </p>
           </div>
         </Group>
@@ -387,7 +460,7 @@ export function SettingsScreen() {
         open={confirm === 'reset'}
         onClose={() => setConfirm(null)}
         title="Reset to sample recipes?"
-        body="Your recipes, cookbooks, meal plan and shopping list are swapped for the starter set. Your settings stay as they are."
+        body={`Your recipes, cookbooks, meal plan and shopping list are swapped for the starter set${signedIn ? ', on every device signed in to your account' : ''}. Your settings stay as they are.`}
         confirmLabel="Reset"
         icon={<RotateCcw size={18} />}
         onConfirm={() => {
@@ -400,7 +473,7 @@ export function SettingsScreen() {
         open={confirm === 'wipe'}
         onClose={() => setConfirm(null)}
         title="Delete everything?"
-        body={`This removes ${plural(recipeCount, 'recipe')}, ${plural(cookbookCount, 'cookbook')}, your meal plan and your shopping list from this device. Settings stay.`}
+        body={`This removes ${plural(recipeCount, 'recipe')}, ${plural(cookbookCount, 'cookbook')}, your meal plan and your shopping list from this device${signedIn ? ' and from your account, so from every device signed in to it' : ''}. Settings stay.`}
         confirmLabel="Delete everything"
         danger
         icon={<Trash2 size={18} />}
@@ -417,6 +490,38 @@ export function SettingsScreen() {
       <Sheet open={!!manual} onClose={() => setManual(null)} title="Copy your backup" size="full">
         <ManualBackup json={manual ?? ''} />
       </Sheet>
+
+      <ConfirmSheet
+        open={confirm === 'signout'}
+        onClose={() => setConfirm(null)}
+        title="Sign out?"
+        body={
+          syncPending > 0
+            ? `Your recipes stay on this phone, but ${plural(syncPending, 'change')} ${syncPending === 1 ? 'hasn’t' : 'haven’t'} reached your account yet and will only be here.`
+            : 'Your recipes stay on this phone. They stop syncing until you sign in again.'
+        }
+        confirmLabel="Sign out"
+        icon={<LogOut size={18} />}
+        onConfirm={() => {
+          setConfirm(null)
+          void signOut()
+        }}
+      />
+      <OnDemand open={sheet === 'signin'}>
+        <SignInSheet open={sheet === 'signin'} onClose={closeSheet} />
+      </OnDemand>
+      <OnDemand open={sheet === 'handle'}>
+        <HandleSheet open={sheet === 'handle'} onClose={closeSheet} />
+      </OnDemand>
+      <OnDemand open={sheet === 'join'}>
+        <JoinSheet
+          open={sheet === 'join'}
+          onClose={() => {
+            if (useSync.getState().phase === 'choose') setJoinLater(true)
+            closeSheet()
+          }}
+        />
+      </OnDemand>
     </>
   )
 }
@@ -530,6 +635,143 @@ function fmtWhen(ms: number) {
 // ---------------------------------------------------------------------------
 // Building blocks
 // ---------------------------------------------------------------------------
+
+/** Account: sign in, or who you are and how sync is doing. */
+function AccountGroup({ onSignIn, onHandle, onJoin, onSignOut }: { onSignIn: () => void; onHandle: () => void; onJoin: () => void; onSignOut: () => void }) {
+  const status = useAuth((s) => s.status)
+  const user = useAuth((s) => s.user)
+  const phase = useSync((s) => s.phase)
+
+  if (status === 'disabled') {
+    return (
+      <Group title="Account" index={0}>
+        <div className="set-row">
+          <RowHead tint={TINT.off} icon={<CloudOff size={18} />} title="Accounts aren’t set up in this build yet" sub="Everything stays on this device for now." />
+        </div>
+      </Group>
+    )
+  }
+
+  if (status === 'signedOut' || !user) {
+    return (
+      <Group title="Account" index={0}>
+        <button type="button" className="set-row set-tap set-signin" onClick={onSignIn}>
+          <RowHead tint={TINT.account} icon={<Cloud size={18} />} title="Sign in to sync your recipes" sub="Keep recipes, cookbooks, plans and lists on all your devices" />
+          <ChevronRight size={18} className="set-chev" />
+        </button>
+      </Group>
+    )
+  }
+
+  const name = user.displayName || user.email?.split('@')[0] || 'You'
+  return (
+    <Group title="Account" index={0}>
+      <div className="set-row set-me">
+        <Avatar name={user.displayName || user.email} photo={user.photoURL} size={52} />
+        <span className="set-me-text">
+          <b>{name}</b>
+          {user.handle ? (
+            <button type="button" className="set-me-handle" onClick={onHandle} aria-label={`Your handle, @${user.handle}. Change it`}>
+              @{user.handle}
+            </button>
+          ) : status === 'signedIn' ? (
+            <button type="button" className="set-me-pick" onClick={onHandle}>
+              <AtSign size={14} /> Choose a handle
+            </button>
+          ) : null}
+          {user.email && user.email !== name && <span className="set-me-email">{user.email}</span>}
+        </span>
+      </div>
+      <SyncRow />
+      {phase === 'choose' && (
+        <ActionRow tint={TINT.account} icon={<GitMerge size={18} />} title="Finish setting up sync" sub="Choose how this phone’s recipes join your account" onClick={onJoin} />
+      )}
+      <ActionRow tint={TINT.signout} icon={<LogOut size={18} />} title="Sign out" sub="Your recipes stay on this phone" onClick={onSignOut} />
+    </Group>
+  )
+}
+
+/** Synced / syncing / offline (will sync) / couldn’t sync (tap to retry). */
+function SyncRow() {
+  const auth = useAuth((s) => s.status)
+  const phase = useSync((s) => s.phase)
+  const status = useSync((s) => s.status)
+  const pending = useSync((s) => s.pending)
+  const error = useSync((s) => s.error)
+  const retry = useSync((s) => s.retry)
+
+  let tint = 'var(--basil)'
+  let icon: ReactNode = <CloudCheck size={18} />
+  let title = 'Synced'
+  let sub = 'Everything is up to date on all your devices'
+  let spin = false
+  if (auth === 'loading' || phase === 'idle' || phase === 'joining') {
+    tint = TINT.account
+    icon = <RefreshCw size={18} />
+    spin = true
+    title = 'Connecting…'
+    sub = auth === 'loading' ? 'Picking up where you left off' : 'Looking at what’s in your account'
+  } else if (phase === 'choose') {
+    tint = 'var(--gold)'
+    icon = <Cloud size={18} />
+    title = 'Waiting for you'
+    sub = 'Sync starts once you choose how this phone’s recipes join your account'
+  } else if (status === 'syncing') {
+    tint = TINT.account
+    icon = <RefreshCw size={18} />
+    spin = true
+    title = 'Syncing…'
+    sub = pending ? `${plural(pending, 'change')} on the way` : 'Checking for changes'
+  } else if (status === 'offline') {
+    tint = 'var(--gold)'
+    icon = <CloudOff size={18} />
+    title = 'Offline'
+    sub = pending
+      ? `${plural(pending, 'change')} saved here. ${pending === 1 ? 'It syncs' : 'They sync'} when you’re back online.`
+      : 'Changes are saved here and sync when you’re back online'
+  } else if (status === 'error') {
+    tint = 'var(--danger)'
+    icon = <CloudAlert size={18} />
+    title = 'Couldn’t sync'
+    sub = `${error ?? 'Something went wrong.'} Tap to try again.`
+  }
+
+  const head = (
+    <span className="set-row-head">
+      <Tile tint={tint}>
+        {spin ? (
+          <motion.span style={{ display: 'grid' }} animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1.1, ease: 'linear' }}>
+            {icon}
+          </motion.span>
+        ) : (
+          <motion.span key={title} style={{ display: 'grid' }} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 640, damping: 22 }}>
+            {icon}
+          </motion.span>
+        )}
+      </Tile>
+      <span className="set-row-text" aria-live="polite">
+        <b>{title}</b>
+        <span>{sub}</span>
+      </span>
+    </span>
+  )
+  if (status === 'error' && phase !== 'choose') {
+    return (
+      <button
+        type="button"
+        className="set-row set-tap"
+        onClick={() => {
+          buzz('light')
+          retry()
+        }}
+      >
+        {head}
+        <RefreshCw size={17} className="set-chev" />
+      </button>
+    )
+  }
+  return <div className="set-row">{head}</div>
+}
 
 function Group({ title, index, children }: { title: string; index: number; children: ReactNode }) {
   return (

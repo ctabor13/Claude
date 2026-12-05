@@ -1,0 +1,319 @@
+/* Account: sign-in sheet, @handle prompt, first-sync question, avatar. Prefix: .acct- */
+.acct-pane {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+.acct-lead {
+  margin: 0 2px 4px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.acct-strong {
+  color: var(--ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* Continue with Google: Google's own button colours (dark / light), shaped like ours. */
+.acct-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  background: #131314;
+  color: #e3e3e3;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #8e918f, inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px -8px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme='light'] .acct-google {
+  background: #fff;
+  color: #1f1f1f;
+  box-shadow: inset 0 0 0 1px #747775, var(--shadow-1);
+}
+.acct-google[disabled] {
+  opacity: 0.6;
+}
+
+.acct-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.acct-or::before,
+.acct-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.acct-form {
+  display: grid;
+  gap: 10px;
+}
+.acct-collapse {
+  overflow: hidden;
+}
+.acct-field {
+  height: 52px;
+}
+.acct-field input {
+  min-width: 0;
+  font-size: 16px;
+}
+.acct-eye {
+  width: 40px;
+  height: 40px;
+  margin-right: -10px;
+  color: var(--ink-3);
+  background: none;
+}
+.acct-submit {
+  margin-top: 4px;
+}
+
+.acct-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 24%, transparent);
+}
+.acct-error svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.acct-link {
+  font-weight: 700;
+  color: var(--accent-ink);
+  padding: 6px 2px;
+  border-radius: 8px;
+}
+.acct-link:active {
+  opacity: 0.6;
+}
+.acct-forgot {
+  justify-self: center;
+  font-size: 14px;
+  min-height: 40px;
+}
+.acct-switch {
+  margin: -2px 0 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.acct-fine {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 4px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.acct-fine svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--basil);
+}
+.acct-fine.center {
+  justify-content: center;
+  text-align: center;
+  margin-top: -2px;
+}
+
+/* Reset link sent */
+.acct-sent {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 10px 8px 8px;
+  text-align: center;
+}
+.acct-sent b {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+}
+.acct-sent p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.acct-sent-icon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  color: var(--basil);
+  background: var(--basil-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--basil) 30%, transparent), 0 10px 30px -12px color-mix(in srgb, var(--basil) 70%, transparent);
+}
+
+/* @handle */
+.acct-handle input {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.acct-handle.bad {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+.acct-handle.good:not(:focus-within) {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--basil) 70%, transparent);
+}
+.acct-handle-state {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  color: var(--basil);
+}
+.acct-hint {
+  margin: -4px 4px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.acct-hint.bad {
+  color: var(--danger);
+}
+.acct-hint.good {
+  color: var(--basil);
+}
+
+/* First sync */
+.acct-join-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.acct-join-stat {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.acct-join-stat b {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.acct-join-stat > span:last-child {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.acct-join-icon {
+  display: grid;
+  color: var(--accent-ink);
+}
+.acct-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  text-align: left;
+  background: var(--glass-sheen), var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.acct-choice.primary {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 10%, transparent)),
+    var(--surface-2);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--violet-glow) 40%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent),
+    0 10px 30px -14px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.acct-choice[disabled] {
+  opacity: 0.55;
+}
+.acct-choice-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: none;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.acct-choice.primary .acct-choice-icon {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.acct-choice.danger .acct-choice-icon {
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
+  color: var(--gold-ink);
+}
+.acct-choice-text {
+  display: grid;
+  gap: 3px;
+}
+.acct-choice-text b {
+  font-size: 16px;
+  font-weight: 750;
+}
+.acct-choice-text span {
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* Avatar */
+.acct-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--violet-glow) 55%, transparent), transparent 60%),
+    var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: 0 8px 22px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.acct-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.acct-initials {
+  font-family: var(--font-display);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}

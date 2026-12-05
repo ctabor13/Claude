@@ -15,6 +15,7 @@ import './lib/aiImport'
 import { aiImportAvailable, firstUrl, pendingImageColors } from './lib/importRecipe'
 import { storeImage } from './lib/images'
 import { toast } from './store/toast'
+import { initCloud } from './lib/cloud'
 import { isWalmartShare, receiveWalmartShare } from './lib/walmart'
 
 initKeyboardWatch()
@@ -77,6 +78,9 @@ void useData
   .finally(() => hideSplash())
 
 registerServiceWorker()
+
+// Accounts + cloud sync (optional). Loads nothing unless Firebase is configured and someone has signed in.
+initCloud()
 
 // Android app: look for a newer build on GitHub and offer it.
 initUpdates((latest) =>

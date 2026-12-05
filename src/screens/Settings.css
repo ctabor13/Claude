@@ -508,3 +508,52 @@
   white-space: pre;
   overflow: auto;
 }
+
+/* Account */
+.set-signin .set-row-text b {
+  color: var(--ink);
+}
+.set-me {
+  gap: 14px;
+  padding: 14px;
+}
+.set-me-text {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  min-width: 0;
+}
+.set-me-text b {
+  max-width: 100%;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.set-me-handle,
+.set-me-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.set-me-handle:active,
+.set-me-pick:active {
+  opacity: 0.6;
+}
+.set-me-email {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
