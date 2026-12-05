@@ -130,6 +130,7 @@ export function mountArchive(host: HTMLElement, key: string, opts: { root: HTMLE
         const el = document.createElement('div')
         el.className = 'arc-deep-layer'
         if (def.drift) el.setAttribute('data-drift', '')
+        if (def.shimmer) el.dataset.shimmer = def.shimmer
         const o = `${p.l + origin[0]}px ${p.t + origin[1]}px`
         el.style.cssText =
           `left:${-p.l}px;top:${-p.t}px;width:${v.w + p.l + p.r}px;height:${v.h + p.t + p.b}px;transform-origin:${o};` +

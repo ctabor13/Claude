@@ -3,9 +3,10 @@
   Each builds world geometry for a View and splits it into three or four pre-blurred depth layers.
 */
 import {
-  beam, BG, bookTexture, card3, cardLook, CYAN, css, DEEP, fillPoly, fogAt, GOLD, glow, LILAC, mix, Proj, rand, ROSE, VIOLET, wall,
+  beam, BG, bookTexture, card3, cardLook, CYAN, css, DEEP, ellipseGlow, fillPoly, fogAt, GOLD, glow, LILAC, mix, Proj, rand, ROSE, sky, VIOLET, wall,
   type Built, type Fog, type Item, type Pt, type Rect, type RGB, type V3, type View,
 } from './engine'
+import { naveHolo } from './naveHolo'
 
 export interface Scene {
   /** the switch letter: ?archive=a */
@@ -17,27 +18,6 @@ export interface Scene {
   /** layers turn and zoom (the well) rather than slide */
   mode?: 'slide' | 'turn'
   build(v: View): Built
-}
-
-const sky = (ctx: CanvasRenderingContext2D, r: Rect, stops: [number, RGB][]) => {
-  const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h)
-  for (const [at, c] of stops) g.addColorStop(Math.max(0, Math.min(1, (at - r.y) / r.h)), css(c))
-  ctx.fillStyle = g
-  ctx.fillRect(r.x, r.y, r.w, r.h)
-}
-
-const ellipseGlow = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, c: RGB, a: number) => {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(rx, ry)
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-  g.addColorStop(0, css(c, a))
-  g.addColorStop(0.4, css(c, a * 0.4))
-  g.addColorStop(1, css(c, 0))
-  ctx.globalCompositeOperation = 'lighter'
-  ctx.fillStyle = g
-  ctx.fillRect(-1, -1, 2, 2)
-  ctx.restore()
 }
 
 // ---------------------------------------------------------------------------
@@ -724,6 +704,38 @@ export const SCENES: Scene[] = [
     blurb:
       'A cathedral of cookbooks: two storeys of books, glowing pillars and pointed arches march toward a violet light right behind your shelf, all mirrored in a polished floor. Lanterns hang down the middle, and the near arches slide faster than the far ones as you scroll or swipe.',
     build: nave,
+  },
+  {
+    key: 'b1',
+    id: 'nave-lumen',
+    name: 'Lumen',
+    blurb:
+      'The same cathedral hall, but every book is a slim volume of violet light standing on a thin rail, with bright edges, a glowing title stroke and a soft glow rising from emitters below. It is the cleanest of the four: glassy and quiet, with a few books slowly brightening and dimming as if the archive were breathing.',
+    build: (v) => naveHolo(v, 'lumen'),
+  },
+  {
+    key: 'b2',
+    id: 'nave-signal',
+    name: 'Signal',
+    blurb:
+      'The hall becomes a data archive: books drawn as wireframes full of fine data lines, emitters fanning beams up every shelf, scanlines across the projection and a little more cyan in the violet. Bands of light flicker along the shelves now and then, so it feels the most digital and alive of the four.',
+    build: (v) => naveHolo(v, 'signal'),
+  },
+  {
+    key: 'b3',
+    id: 'nave-levitate',
+    name: 'Levitation',
+    blurb:
+      'Light volumes like Lumen with faint scanlines, but here and there a book has lifted out of its slot and hangs in front of the shelf, held in a beam from the rail below. The floating books glow softly up and down, which gives the hall the most depth and a sense of the archive reaching out to you.',
+    build: (v) => naveHolo(v, 'levitate'),
+  },
+  {
+    key: 'b4',
+    id: 'nave-jewel',
+    name: 'Jewel Glass',
+    blurb:
+      'The cathedral is lined with futuristic glass shelves, thin edge-lit panes with a strip of light along the front, holding glowing recipe volumes and cards in amber, rose, teal, lime and violet. Each one casts a soft coloured bloom on the glass beneath it, and the colours fade back into the violet haze with distance, like jewels in an endless archive.',
+    build: (v) => naveHolo(v, 'jewel'),
   },
   {
     key: 'c',

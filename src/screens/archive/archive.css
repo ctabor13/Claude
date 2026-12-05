@@ -35,7 +35,7 @@
   inset: 0;
   background:
     var(--grain),
-    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 55%, transparent), transparent 150px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 64%, transparent), color-mix(in srgb, var(--bg) 30%, transparent) 110px, transparent 180px),
     linear-gradient(to top, color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 30%, transparent) 34%, transparent 56%);
 }
 
@@ -93,6 +93,22 @@
     animation-timeline: --arc-shelf, auto;
     animation-range: var(--pan-from, 0%) var(--pan-to, 100%), normal;
   }
+  /* glints (the holographic Nave): opacity only, so the shimmer costs the compositor and nothing else */
+  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer] > canvas {
+    animation-name: arc-deep-pan, arc-deep-breathe;
+    animation-duration: auto, calc(4.6s + var(--i) * 1.7s);
+    animation-timing-function: linear, ease-in-out;
+    animation-iteration-count: 1, infinite;
+    animation-direction: normal, alternate;
+    animation-timeline: --arc-shelf, auto;
+    animation-range: var(--pan-from, 0%) var(--pan-to, 100%), normal;
+  }
+  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer='flicker'] > canvas {
+    animation-name: arc-deep-pan, arc-deep-flicker;
+    animation-duration: auto, calc(3.1s + var(--i) * 1.3s);
+    animation-timing-function: linear, linear;
+    animation-direction: normal, normal;
+  }
 }
 @supports not ((animation-timeline: scroll()) and (timeline-scope: --a)) {
   /* moved by script (mount.ts): keep the layers on the compositor */
@@ -102,6 +118,60 @@
   }
   .arc-deep:not([data-still]) .arc-deep-layer[data-drift] > canvas {
     animation: arc-deep-drift calc(31s + var(--i) * 7s) ease-in-out infinite alternate;
+  }
+  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer] > canvas {
+    animation: arc-deep-breathe calc(4.6s + var(--i) * 1.7s) ease-in-out infinite alternate;
+  }
+  .arc-deep:not([data-still]) .arc-deep-layer[data-shimmer='flicker'] > canvas {
+    animation: arc-deep-flicker calc(3.1s + var(--i) * 1.3s) linear infinite;
+  }
+}
+/* steady glints when motion is reduced (or before the shimmer starts) */
+.arc-deep-layer[data-shimmer] > canvas {
+  opacity: 0.6;
+}
+/* nothing loops while the tab is hidden or a screen covers it */
+.tab-pane[inert] .arc-deep-layer > canvas,
+.root-layer[data-shifted] .arc-deep-layer > canvas {
+  animation-play-state: paused;
+}
+@keyframes arc-deep-breathe {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* mostly steady, with a stutter or two each cycle, like a projector catching */
+@keyframes arc-deep-flicker {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  31% {
+    opacity: 0.85;
+  }
+  32% {
+    opacity: 0.2;
+  }
+  33% {
+    opacity: 0.9;
+  }
+  34% {
+    opacity: 0.35;
+  }
+  36% {
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.45;
+  }
+  71% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 0.5;
   }
 }
 @keyframes arc-deep-rise {

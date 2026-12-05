@@ -30,6 +30,8 @@ export interface View {
 export interface Item {
   z: number
   draw(ctx: CanvasRenderingContext2D): void
+  /** 'glint': painted only into a layer that shimmers (LayerDef.only), never into the plain depth layers */
+  tag?: 'glint'
 }
 
 export interface Rect {
@@ -61,6 +63,14 @@ export interface LayerDef {
   /** painted first, under the items, blurred by baseBlur */
   base?: (ctx: CanvasRenderingContext2D, r: Rect) => void
   baseBlur?: number
+  /** holds only the items with this tag (a glint layer, laid over the depth layer with the same parallax) */
+  only?: 'glint'
+  /** how a glint layer shimmers: opacity only, on the compositor; steady when motion is reduced */
+  shimmer?: 'breathe' | 'flicker'
+  /** scanlines cut into the finished layer: [strength 0..1, period in CSS px] */
+  scan?: [number, number]
+  /** light that blooms: each bucket is added again, blurred by [radius in CSS px] at [strength] */
+  bloom?: [number, number]
 }
 
 export interface Built {
@@ -226,6 +236,29 @@ export function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
   ctx.restore()
 }
 
+/** A vertical gradient over the rect, with stops at view y positions. */
+export const sky = (ctx: CanvasRenderingContext2D, r: Rect, stops: [number, RGB][]) => {
+  const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h)
+  for (const [at, c] of stops) g.addColorStop(Math.max(0, Math.min(1, (at - r.y) / r.h)), css(c))
+  ctx.fillStyle = g
+  ctx.fillRect(r.x, r.y, r.w, r.h)
+}
+
+/** A soft elliptical glow, added onto what is under it. */
+export const ellipseGlow = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, c: RGB, a: number) => {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(rx, ry)
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  g.addColorStop(0, css(c, a))
+  g.addColorStop(0.4, css(c, a * 0.4))
+  g.addColorStop(1, css(c, 0))
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.fillStyle = g
+  ctx.fillRect(-1, -1, 2, 2)
+  ctx.restore()
+}
+
 /** A lit line: a wide faint halo under a thin bright core. */
 export function beam(ctx: CanvasRenderingContext2D, pts: Pt[], width: number, c: RGB, a: number) {
   if (a < 0.004 || pts.length < 2) return
@@ -276,6 +309,12 @@ export interface WallSpec {
   alpha?: number
   /** z bias added to the strips' depth (keeps a wall behind things on it) */
   bias?: number
+  /** a hologram: the texture adds light (gain), dimmed by fog rather than painted over with it */
+  light?: number
+  /** a panel behind the light (dark glass), fogged; backAlpha makes it see-through */
+  back?: RGB
+  backAlpha?: number
+  tag?: 'glint'
 }
 
 /** A textured wall (books on shelves), cut into strips, fogged by depth. Pushes one item per strip. */
@@ -315,18 +354,31 @@ export function wall(P: Proj, s: WallSpec, out: Item[]) {
       const over = fg + shade * (1 - fg)
       const overC = mix(BG, s.fog.color, over > 0 ? fg / over : 0)
       const alpha = s.alpha ?? 1
+      const light = s.light
+      const back = s.back ? css(mix(s.back, s.fog.color, fg), alpha * (s.backAlpha ?? 1)) : null
       out.push({
         z: z + (s.bias ?? 0),
+        tag: s.tag,
         draw(ctx) {
           ctx.save()
-          ctx.globalAlpha = alpha
           // a quick clip to the true quad keeps strips from overlapping where perspective bends them
           path(ctx, [a, b, c, d])
           ctx.clip()
-          texStrip(ctx, s.tex, su, sl, a, b, d)
-          if (over > 0.01) {
-            ctx.fillStyle = css(overC, over)
-            ctx.fill()
+          if (light !== undefined) {
+            if (back) {
+              ctx.fillStyle = back
+              ctx.fill()
+            }
+            ctx.globalCompositeOperation = 'lighter'
+            ctx.globalAlpha = Math.min(1, alpha * light * (1 - fg))
+            texStrip(ctx, s.tex, su, sl, a, b, d)
+          } else {
+            ctx.globalAlpha = alpha
+            texStrip(ctx, s.tex, su, sl, a, b, d)
+            if (over > 0.01) {
+              ctx.fillStyle = css(overC, over)
+              ctx.fill()
+            }
           }
           ctx.restore()
         },
@@ -652,7 +704,7 @@ export function* paintSteps(target: HTMLCanvasElement, l: LayerDef, items: Item[
     yield
   }
   const [z0, z1] = l.z
-  const mine = items.filter((i) => i.z >= z0 && i.z < z1)
+  const mine = items.filter((i) => i.z >= z0 && i.z < z1 && (l.only ? i.tag === l.only : !i.tag))
   if (!mine.length) return
   let far = z0
   for (const i of mine) if (i.z > far) far = i.z
@@ -673,5 +725,23 @@ export function* paintSteps(target: HTMLCanvasElement, l: LayerDef, items: Item[
     const t = n === 1 ? 0.5 : b / (n - 1)
     blit(ctx, scratch(W, H), (l.blur[0] + (l.blur[1] - l.blur[0]) * t) * q)
     yield
+    if (l.bloom) {
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = l.bloom[1]
+      blit(ctx, scratch(W, H), l.bloom[0] * q)
+      ctx.restore()
+      yield
+    }
+  }
+  if (l.scan) {
+    // fine horizontal lines taken out of the light, after the blur, so they read as a projection
+    const per = Math.max(2, l.scan[1] * q)
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillStyle = `rgba(0,0,0,${l.scan[0]})`
+    for (let y = 0; y < H; y += per) ctx.fillRect(0, Math.round(y), W, Math.max(1, Math.round(per / 3)))
+    ctx.restore()
   }
 }
