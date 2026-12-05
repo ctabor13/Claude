@@ -265,9 +265,24 @@
   gap: 8px;
   font-size: 13px;
 }
-.so-comment-head b {
+.so-comment-head b,
+.so-comment-name {
   font-weight: 750;
   color: var(--ink);
+}
+/* the author's avatar and name open their profile */
+.so-comment-who {
+  display: grid;
+  border-radius: 50%;
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.so-comment-who:active,
+.so-comment-name:active {
+  transform: scale(0.92);
+}
+.so-comment-name {
+  font-size: inherit;
+  transition: transform var(--t-fast) var(--ease-out);
 }
 .so-comment-head .faint {
   font-size: 12px;

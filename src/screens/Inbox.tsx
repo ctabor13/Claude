@@ -9,7 +9,7 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import {
-  chatList, displayName, isUnread, openChat, shareList, shortName, social, unreadTotal, useSocial, type Chat, type Share,
+  chatList, displayName, isUnread, openChat, openProfile, shareList, shortName, social, unreadTotal, useSocial, type Chat, type Share,
 } from '../lib/cloud/social'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { HandleSheet, Spinner } from '../components/AccountSheets'
@@ -19,6 +19,7 @@ import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
 import { AddFriendSheet, FriendsList } from '../components/social/Friends'
 import { savedCopyOf, saveShareNow } from '../components/social/actions'
+import { preloadProfile } from './ProfileEntry'
 import './Inbox.css'
 
 type Tab = 'messages' | 'shared' | 'friends'
@@ -72,6 +73,11 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
       setSeenAt(now)
     }
   }, [tab, user])
+
+  // Friends' profiles are a tap away from here.
+  useEffect(() => {
+    if (signedIn) preloadProfile()
+  }, [signedIn])
 
   const ORDER: Tab[] = ['messages', 'shared', 'friends']
   const [dir, setDir] = useState(1)
@@ -385,7 +391,15 @@ function ShareCard({ share, isNew, enter, i }: { share: Share; isNew: boolean; e
           {isNew && <span className="inb-new">New</span>}
         </span>
         <span className="inb-share-text">
-          <span className="inb-share-from">
+          {/* the sender opens their profile (the rest of the card opens the recipe) */}
+          <span
+            className="inb-share-from"
+            onClick={(e) => {
+              e.stopPropagation()
+              buzz('light')
+              openProfile(share.from)
+            }}
+          >
             <PersonAvatar uid={share.from} size={20} />
             {shortName(p, '…')} · {ago(share.createdAt)}
           </span>
