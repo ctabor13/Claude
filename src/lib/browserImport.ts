@@ -116,7 +116,7 @@ function finish(draft: ParsedRecipe, s: ProgressSnapshot, my: number) {
   // The overlay says 'finished' after its flourish; if it never does (a page that broke it), carry on anyway.
   finishTimer = setTimeout(() => {
     if (my === job) void present()
-  }, 2600)
+  }, 4600)
 }
 
 async function present() {

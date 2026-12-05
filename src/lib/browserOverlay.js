@@ -8,8 +8,11 @@
  * - A floating "Import recipe" pill. When the page carries a schema.org Recipe (JSON-LD or microdata) it glows and
  *   says "Recipe found · Import"; on video posts "Video recipe · Import"; elsewhere it is quieter; on search pages
  *   it stays out of the way.
- * - Tapping it scans: the page dims, a violet beam sweeps it over a faint grid, and the page as the user sees it
- *   (document HTML minus scripts and styles, plus its text) goes to the app through window.IglooBridge.
+ * - Tapping it scans: the page dims and a violet beam makes one pass down to the panel, leaving a grid behind it.
+ *   Each line of text lights up as the beam reaches it, the title, photo, ingredients and steps lock in under labelled
+ *   boxes, and sparks fly from them into the panel. "Got it" waits for the pass, so the scan is always seen whole.
+ *   Meanwhile the page as the user sees it (document HTML minus scripts and styles, plus its text) goes to the app
+ *   through window.IglooBridge.
  * - The app answers through window.__iglooImport.receive(msg): { type: 'progress', value, label, items },
  *   { type: 'done', title, items }, { type: 'fail', title, message, ai }, { type: 'reset' }.
  *   To the app: { type: 'scan' | 'ai' | 'cancel' | 'dismiss' | 'finished' }, each with this browser's token.
@@ -18,7 +21,7 @@
  */
 (function () {
   'use strict'
-  var VERSION = 3
+  var VERSION = 4
   var TOKEN = '__IGLOO_TOKEN__'
   var prior = window.__iglooImport
   if (prior && prior.v === VERSION) {
@@ -40,6 +43,13 @@
   } catch (e) {
     /* ignore */
   }
+
+  /* The scan: one beam pass down to the top of the panel, eased, after a short lead-in while the dim fades up. "Got it" waits
+     for the pass to reach the bottom, so the scan is always seen whole, however fast the app reads the page. */
+  var PASS = 1500
+  var LEAD = 140
+  var EASE = [0.45, 0.05, 0.6, 0.9]
+  var EASE_CSS = 'cubic-bezier(' + EASE.join(',') + ')'
 
   /* ------------------------------------------------------------------ bridge */
 
@@ -151,21 +161,44 @@
     '.pill.quiet.compact{padding:0 6px}',
     '.pill.hide{opacity:0;transform:translateX(-50%) translateY(110px) scale(.9);pointer-events:none;animation:none}',
 
-    /* scan layer */
+    /* scan layer: the page dims; one beam pass reveals a grid behind it while each line it reads lights up */
     '.scan{position:absolute;inset:0;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .35s ease,visibility 0s linear .35s}',
     '.scanning .scan,.done .scan{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .3s ease}',
-    '.dim{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 100%,rgba(70,40,170,.30),transparent 70%),rgba(10,7,26,.36)}',
+    '.dim{position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 100%,rgba(70,40,170,.34),transparent 70%),rgba(10,7,26,.44)}',
     '.grid{position:absolute;inset:0;opacity:.5;background-image:linear-gradient(rgba(196,178,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(196,178,255,.07) 1px,transparent 1px);background-size:26px 26px;',
     '-webkit-mask:radial-gradient(110% 80% at 50% 50%,#000 30%,transparent 80%);mask:radial-gradient(110% 80% at 50% 50%,#000 30%,transparent 80%)}',
-    '.sweep{position:absolute;left:0;right:0;top:0;height:34vh;transform:translateY(-34vh);will-change:transform}',
-    '.scanning .sweep{animation:sweep 2.1s cubic-bezier(.45,.05,.4,1) infinite}',
-    '.done .sweep{animation:sweep-out .75s cubic-bezier(.5,0,.2,1) forwards}',
-    '@keyframes sweep{0%{transform:translateY(-34vh)}100%{transform:translateY(100vh)}}',
-    '@keyframes sweep-out{from{transform:translateY(-34vh)}to{transform:translateY(100vh)}}',
-    '.trail{position:absolute;inset:0;background-image:linear-gradient(rgba(196,178,255,.30) 1px,transparent 1px),linear-gradient(90deg,rgba(196,178,255,.30) 1px,transparent 1px),linear-gradient(to bottom,rgba(157,127,255,0),rgba(157,127,255,.24));',
-    'background-size:26px 26px,26px 26px,100% 100%;-webkit-mask:linear-gradient(to bottom,transparent,#000 92%);mask:linear-gradient(to bottom,transparent,#000 92%)}',
-    '.beam{position:absolute;left:-5%;right:-5%;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#c4b2ff 12%,#fff 50%,#c4b2ff 88%,transparent);',
-    'box-shadow:0 0 14px 3px rgba(157,127,255,.95),0 0 46px 12px rgba(127,214,255,.30),0 0 90px 30px rgba(157,127,255,.18)}',
+    /* the scanned part: the outer box slides down while the inner one slides up as much, so the grid stays put */
+    '.reveal{position:absolute;inset:0;overflow:hidden;transform:translateY(-100%);will-change:transform}',
+    '.reveal-in{position:absolute;inset:0;transform:translateY(100%);will-change:transform;',
+    'background-image:linear-gradient(rgba(196,178,255,.17) 1px,transparent 1px),linear-gradient(90deg,rgba(196,178,255,.17) 1px,transparent 1px),linear-gradient(rgba(157,127,255,.09),rgba(127,214,255,.05));background-size:26px 26px,26px 26px,100% 100%}',
+    '.scanning .reveal,.done .reveal{animation:reveal ' + PASS + 'ms ' + EASE_CSS + ' ' + LEAD + 'ms both}',
+    '.scanning .reveal-in,.done .reveal-in{animation:reveal-in ' + PASS + 'ms ' + EASE_CSS + ' ' + LEAD + 'ms both}',
+    '@keyframes reveal{from{transform:translateY(-100%)}to{transform:none}}',
+    '@keyframes reveal-in{from{transform:translateY(100%)}to{transform:none}}',
+    /* what the beam reads: each line of text, and boxes around the title, photo, ingredients and steps */
+    '.marks,.fly{position:absolute;inset:0;pointer-events:none}',
+    '.line{position:absolute;border-radius:4px;opacity:0;transform-origin:0 50%;background:linear-gradient(90deg,rgba(196,178,255,.42),rgba(157,127,255,.30) 60%,rgba(127,214,255,.26));box-shadow:0 0 12px -3px rgba(157,127,255,.85)}',
+    '.mark{position:absolute;border-radius:12px;opacity:0;background:rgba(157,127,255,.08);box-shadow:inset 0 0 0 2px rgba(214,202,255,.95),0 0 0 1px rgba(157,127,255,.35),0 0 26px -2px rgba(157,127,255,.85);transition:box-shadow .3s ease,background .3s ease}',
+    '.mark b{position:absolute;left:-2px;top:-25px;height:21px;padding:0 9px;border-radius:7px;font-size:10.5px;font-weight:800;letter-spacing:.14em;line-height:21px;text-transform:uppercase;white-space:nowrap;color:#160c36;',
+    'background:linear-gradient(180deg,#d9ccff,#b39cff);box-shadow:0 0 14px rgba(157,127,255,.95),0 4px 10px -4px rgba(10,6,30,.6)}',
+    '.mark.in b{top:6px;left:6px}',
+    '.done .mark{background:rgba(157,127,255,.16);box-shadow:inset 0 0 0 2px #fff,0 0 0 1px rgba(196,178,255,.6),0 0 34px 2px rgba(157,127,255,.95)}',
+    '.bit{position:absolute;left:0;top:0;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;opacity:0;background:#fff;box-shadow:0 0 8px 2px rgba(196,178,255,.95),0 0 18px 5px rgba(157,127,255,.6)}',
+    /* the beam: a bright line with a glow trailing above it, a glint running along it, sparks rising off it */
+    '.sweep{position:absolute;left:0;right:0;top:0;height:100%;transform:translateY(-100%);will-change:transform;transition:opacity .35s ease}',
+    '.scanning .sweep,.done .sweep{animation:pass ' + PASS + 'ms ' + EASE_CSS + ' ' + LEAD + 'ms infinite both}',
+    '.done .sweep{opacity:0}',
+    '@keyframes pass{from{transform:translateY(-100%)}to{transform:none}}',
+    '.beam-fade{position:absolute;inset:0;opacity:0}',
+    '.scanning .beam-fade,.done .beam-fade{animation:beam-fade ' + PASS + 'ms linear ' + LEAD + 'ms infinite both}',
+    '@keyframes beam-fade{0%{opacity:0}4%{opacity:1}93%{opacity:1}100%{opacity:0}}',
+    '.trail{position:absolute;left:0;right:0;bottom:0;height:30%;background:linear-gradient(to bottom,rgba(157,127,255,0),rgba(157,127,255,.13) 55%,rgba(196,178,255,.40));',
+    '-webkit-mask:repeating-linear-gradient(to bottom,#000 0 2px,rgba(0,0,0,.55) 2px 4px);mask:repeating-linear-gradient(to bottom,#000 0 2px,rgba(0,0,0,.55) 2px 4px)}',
+    '.beam{position:absolute;left:-4%;right:-4%;bottom:-2px;height:4px;border-radius:4px;background:linear-gradient(90deg,transparent,#c4b2ff 8%,#fff 28%,#fff 72%,#c4b2ff 92%,transparent);',
+    'box-shadow:0 0 8px 1px #fff,0 0 20px 6px rgba(157,127,255,.95),0 0 56px 18px rgba(127,214,255,.36),0 0 110px 40px rgba(157,127,255,.22)}',
+    '.glint{position:absolute;left:0;bottom:-22px;width:200%;height:48px;transform:translateX(-50%);background:radial-gradient(70px 24px at 50% 50%,rgba(255,255,255,.95),rgba(196,178,255,.55) 35%,transparent 70%)}',
+    '.scanning .glint{animation:glint 1.3s ease-in-out infinite alternate}',
+    '@keyframes glint{from{transform:translateX(-50%)}to{transform:none}}',
     '.sparks i{position:absolute;bottom:-3px;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px rgba(196,178,255,.9);opacity:0;animation:spark 1.05s ease-out infinite}',
     '.sparks i:nth-child(1){left:12%;animation-delay:.1s}.sparks i:nth-child(2){left:31%;animation-delay:.55s}.sparks i:nth-child(3){left:47%;animation-delay:.3s}',
     '.sparks i:nth-child(4){left:63%;animation-delay:.8s}.sparks i:nth-child(5){left:79%;animation-delay:.2s}.sparks i:nth-child(6){left:91%;animation-delay:.65s}',
@@ -177,7 +210,7 @@
     '.corners i:nth-child(4){bottom:14px;right:14px;border-bottom-width:3px;border-right-width:3px;border-bottom-right-radius:12px}',
     '@keyframes corner{from{opacity:.45;transform:scale(1)}to{opacity:1;transform:scale(.96)}}',
     '.flash{position:absolute;inset:0;opacity:0;background:radial-gradient(90% 60% at 50% 100%,rgba(196,178,255,.55),rgba(127,214,255,.18) 45%,transparent 75%)}',
-    '.done .flash{animation:flash .9s ease-out .35s both}',
+    '.done .flash{animation:flash .9s ease-out .1s both}',
     '@keyframes flash{0%{opacity:0}30%{opacity:1}100%{opacity:0}}',
 
     /* panel */
@@ -240,7 +273,7 @@
     '@keyframes title-in{from{opacity:0;transform:translateY(6px)}}',
 
     '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:1ms!important}',
-    '.scanning .sweep,.done .sweep{animation:none;transform:none;height:100%}.trail{opacity:.35}.beam,.sparks{display:none}}',
+    '.sweep,.glint{display:none}.reveal,.reveal-in{animation:none!important;transform:none!important}}',
     '@media (min-width:600px){.panel{left:50%;right:auto;width:460px;margin-left:-230px}}',
   ].join('\n')
 
@@ -285,13 +318,19 @@
   pill.type = 'button'
 
   var sparks = h('div', 'sparks', [h('i'), h('i'), h('i'), h('i'), h('i'), h('i')])
+  var marks = h('div', 'marks')
+  var reveal = h('div', 'reveal', [h('div', 'reveal-in')])
+  var sweep = h('div', 'sweep', [h('div', 'beam-fade', [h('div', 'trail'), h('div', 'beam', [h('div', 'glint')]), sparks])])
   var scan = h('div', 'scan', [
     h('div', 'dim'),
     h('div', 'grid'),
-    h('div', 'sweep', [h('div', 'trail'), h('div', 'beam'), sparks]),
+    reveal,
+    marks,
+    sweep,
     h('div', 'corners', [h('i'), h('i'), h('i'), h('i')]),
     h('div', 'flash'),
   ])
+  var fly = h('div', 'fly')
 
   var badge = h('span', 'badge')
   var title = h('div', 'title')
@@ -320,7 +359,7 @@
   panel.setAttribute('role', 'status')
   panel.setAttribute('aria-live', 'polite')
 
-  var ui = h('div', 'ui', [scan, panel, pill])
+  var ui = h('div', 'ui', [scan, panel, fly, pill])
   root.appendChild(ui)
 
   var SLOTS = [
@@ -464,21 +503,319 @@
     { passive: true },
   )
 
+  /* ------------------------------------------------------------ the reading */
+
+  /** A 1-D cubic Bézier with end points 0 and 1, at parameter u. */
+  function bez(a, b, u) {
+    var v = 1 - u
+    return 3 * v * v * u * a + 3 * v * u * u * b + u * u * u
+  }
+
+  /** The u at which bez(a, b, u) = target (both of EASE's curves rise monotonically). */
+  function solve(a, b, target) {
+    var lo = 0
+    var hi = 1
+    for (var i = 0; i < 22; i++) {
+      var mid = (lo + hi) / 2
+      if (bez(a, b, mid) < target) lo = mid
+      else hi = mid
+    }
+    return (lo + hi) / 2
+  }
+
+  /** When (0..1 of the pass) the beam reaches `depth` (0..1 down the screen). */
+  function timeAt(depth) {
+    return bez(EASE[0], EASE[2], solve(EASE[1], EASE[3], Math.max(0, Math.min(1, depth))))
+  }
+
+  /** How far down the screen (0..1) the beam is at `time` (0..1 of the pass). */
+  function depthAt(time) {
+    return bez(EASE[1], EASE[3], solve(EASE[0], EASE[2], Math.max(0, Math.min(1, time))))
+  }
+
+  var TITLE_SEL = '.wprm-recipe-name,.tasty-recipes-title,.mv-create-title,h1'
+  var ING_SEL =
+    '[itemprop="recipeIngredient"],[itemprop="ingredients"],.wprm-recipe-ingredient,.tasty-recipes-ingredients li,.mv-create-ingredients li,' +
+    '.recipe-ingredients li,.ingredients li,li.ingredient,li[class*="ingredient"]'
+  var STEP_SEL =
+    '[itemprop="recipeInstructions"] li,.wprm-recipe-instruction,.tasty-recipes-instructions li,.mv-create-instructions li,' +
+    '.recipe-instructions li,.instructions li,.directions li,li.instruction,li[class*="instruction"],li[class*="direction"]'
+  var TEXT_SEL = 'h1,h2,h3,h4,p,li,dt,dd,figcaption,blockquote,td,th'
+  var SKIP_SEL = 'nav,footer,aside,[role="navigation"],[role="contentinfo"],[aria-hidden="true"]'
+  var MAX_LINES = 46
+
+  function onScreen(el, W, H) {
+    var r = el.getBoundingClientRect()
+    if (r.width < 6 || r.height < 6 || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) return null
+    return r
+  }
+
+  /** What is on screen of the first 40 matches, as one box, or null. */
+  function onScreenAll(sel, W, H) {
+    var list = document.querySelectorAll(sel)
+    var box = null
+    for (var i = 0, n = 0; i < list.length && n < 40; i++) {
+      var r = onScreen(list[i], W, H)
+      if (!r) continue
+      n++
+      box = box
+        ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top), right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) }
+        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    }
+    return box
+  }
+
+  function biggestPhoto(W, H) {
+    var best = null
+    var bestArea = 0
+    var imgs = document.images
+    for (var i = 0; i < imgs.length && i < 400; i++) {
+      var r = onScreen(imgs[i], W, H)
+      if (!r || r.width < W * 0.4 || r.height < 90) continue
+      var area = (Math.min(r.right, W) - Math.max(r.left, 0)) * (Math.min(r.bottom, H) - Math.max(r.top, 0))
+      if (area > bestArea) {
+        bestArea = area
+        best = r
+      }
+    }
+    return best
+  }
+
+  /** One rectangle per line of text: fragments of a line (links, bold words) merge into it. */
+  function addLine(lines, r, W, H) {
+    if (r.width < 10 || r.height < 8 || r.height > 64 || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) return
+    for (var i = lines.length - 1; i >= 0 && i >= lines.length - 12; i--) {
+      var l = lines[i]
+      if (Math.abs(l.top - r.top) < 5 && Math.abs(l.bottom - r.bottom) < 5 && r.left <= l.right + 16 && r.right >= l.left - 16) {
+        l.left = Math.min(l.left, r.left)
+        l.right = Math.max(l.right, r.right)
+        return
+      }
+    }
+    lines.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+  }
+
+  /** What the beam passes over, above the panel: the recipe's parts and the lines of text. */
+  function survey(W, H) {
+    var parts = []
+    var title = null
+    var heads = document.querySelectorAll(TITLE_SEL)
+    for (var t = 0; t < heads.length && t < 30 && !title; t++) title = onScreen(heads[t], W, H)
+    if (title) parts.push({ id: 'title', name: 'Title', r: title })
+    var photo = biggestPhoto(W, H)
+    if (photo) parts.push({ id: 'photo', name: 'Photo', r: photo })
+    var ing = onScreenAll(ING_SEL, W, H)
+    if (ing) parts.push({ id: 'ingredients', name: 'Ingredients', r: ing })
+    var steps = onScreenAll(STEP_SEL, W, H)
+    if (steps) parts.push({ id: 'steps', name: 'Steps', r: steps })
+
+    var lines = []
+    var seen = typeof Set === 'function' ? new Set() : null
+    var els = document.querySelectorAll(TEXT_SEL)
+    var range = document.createRange()
+    for (var i = 0; i < els.length && i < 1500 && lines.length < MAX_LINES * 3; i++) {
+      var el = els[i]
+      if (!onScreen(el, W, H) || (el.closest && el.closest(SKIP_SEL))) continue
+      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      var node
+      while ((node = walker.nextNode()) && lines.length < MAX_LINES * 3) {
+        if (seen) {
+          if (seen.has(node)) continue
+          seen.add(node)
+        }
+        if (!/\S/.test(node.nodeValue || '')) continue
+        range.selectNodeContents(node)
+        var rects = range.getClientRects()
+        for (var k = 0; k < rects.length; k++) addLine(lines, rects[k], W, H)
+      }
+    }
+    lines.sort(function (a, b) {
+      return a.top - b.top
+    })
+    if (lines.length > MAX_LINES) {
+      var step = lines.length / MAX_LINES
+      var kept = []
+      for (var j = 0; j < MAX_LINES; j++) kept.push(lines[Math.floor(j * step)])
+      lines = kept
+    }
+    return { parts: parts, lines: lines }
+  }
+
+  function clearMarks() {
+    while (marks.firstChild) marks.removeChild(marks.firstChild)
+    while (fly.firstChild) fly.removeChild(fly.firstChild)
+  }
+
+  function place(el, left, top, width, height) {
+    el.style.left = left.toFixed(1) + 'px'
+    el.style.top = top.toFixed(1) + 'px'
+    el.style.width = Math.max(0, width).toFixed(1) + 'px'
+    el.style.height = Math.max(0, height).toFixed(1) + 'px'
+  }
+
+  /** The middle of `el` in the overlay, from layout (so the panel's entrance transform doesn't move it). */
+  function spot(el) {
+    var x = el.offsetWidth / 2
+    var y = el.offsetHeight / 2
+    for (var n = el; n && n !== ui; n = n.offsetParent) {
+      x += n.offsetLeft
+      y += n.offsetTop
+    }
+    return { x: x, y: y }
+  }
+
+  /** A few sparks lift off a part the beam has read and fly into its slot in the panel. */
+  function launchBits(id, box, floor, at) {
+    var slot = slotEls[id]
+    if (!slot) return
+    var to = spot(slot.tick)
+    var low = Math.min(box.bottom, floor - 10)
+    if (low <= box.top) return
+    for (var i = 0; i < 5; i++) {
+      var x0 = box.left + (box.right - box.left) * (0.12 + 0.76 * Math.random())
+      var y0 = box.top + (low - box.top) * (0.15 + 0.7 * Math.random())
+      var xm = (x0 + to.x) / 2 + (Math.random() - 0.5) * 90
+      var ym = Math.min(y0, to.y) - 24 - Math.random() * 40
+      var bit = h('i', 'bit')
+      fly.appendChild(bit)
+      bit.animate(
+        [
+          { transform: 'translate(' + x0 + 'px,' + y0 + 'px) scale(.3)', opacity: 0 },
+          { transform: 'translate(' + x0 + 'px,' + (y0 - 12) + 'px) scale(1)', opacity: 1, offset: 0.14 },
+          { transform: 'translate(' + xm + 'px,' + ym + 'px) scale(.9)', opacity: 1, offset: 0.55 },
+          { transform: 'translate(' + to.x + 'px,' + to.y + 'px) scale(.35)', opacity: 0 },
+        ],
+        { duration: 820, delay: at + i * 70, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'both' },
+      )
+    }
+  }
+
+  /**
+   * Lays out what the beam will read, each piece timed to light up as the beam reaches it. Every effect is a
+   * compositor animation set up front, so it keeps going while the page is copied (which can stall the page).
+   */
+  function plotMarks() {
+    clearMarks()
+    var W = ui.clientWidth || window.innerWidth
+    var H = ui.clientHeight || window.innerHeight
+    var floor = Math.min(H, panel.offsetTop > 40 ? panel.offsetTop : H)
+    // The beam stops just under the panel's top edge: below that it would only be seen through the glass.
+    var track = Math.min(H, floor + 18)
+    sweep.style.height = track + 'px'
+    reveal.style.bottom = 'auto'
+    reveal.style.height = track + 'px'
+    if (typeof marks.animate !== 'function') return
+    var found
+    try {
+      found = survey(W, floor)
+    } catch (e) {
+      return
+    }
+    function when(y) {
+      var depth = Math.max(0, Math.min(1, y / track))
+      return LEAD + (reduceMotion ? depth * 700 : timeAt(depth) * PASS)
+    }
+    try {
+      for (var i = 0; i < found.lines.length; i++) {
+        var l = found.lines[i]
+        var left = Math.max(4, l.left - 4)
+        var line = h('div', 'line')
+        place(line, left, l.top, Math.min(W - 4, l.right + 4) - left, l.bottom - l.top)
+        marks.appendChild(line)
+        line.animate(
+          reduceMotion
+            ? [{ opacity: 0 }, { opacity: 0.55 }]
+            : [
+                { opacity: 0, transform: 'scaleX(0)' },
+                { opacity: 1, transform: 'scaleX(1)', offset: 0.5 },
+                { opacity: 0.55, transform: 'scaleX(1)' },
+              ],
+          { duration: reduceMotion ? 220 : 520, delay: when((l.top + l.bottom) / 2), easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' },
+        )
+      }
+      for (var p = 0; p < found.parts.length; p++) {
+        var part = found.parts[p]
+        var box = {
+          left: Math.max(6, part.r.left - 6),
+          top: Math.max(6, part.r.top - 6),
+          right: Math.min(W - 6, part.r.right + 6),
+          bottom: Math.min(H - 6, part.r.bottom + 6),
+        }
+        if (box.bottom - box.top < 18 || box.right - box.left < 18) continue
+        var mark = h('div', 'mark' + (box.top < 32 ? ' in' : ''), [h('b', null, [part.name])])
+        place(mark, box.left, box.top, box.right - box.left, box.bottom - box.top)
+        marks.appendChild(mark)
+        var at = when(box.top + Math.min(36, (box.bottom - box.top) / 2))
+        mark.animate(
+          reduceMotion
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [
+                { opacity: 0, transform: 'scale(1.05)' },
+                { opacity: 1, transform: 'scale(.985)', offset: 0.6 },
+                { opacity: 1, transform: 'none' },
+              ],
+          { duration: reduceMotion ? 220 : 480, delay: at, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' },
+        )
+        if (!reduceMotion) launchBits(part.id, box, floor, at + 260)
+      }
+    } catch (e) {
+      clearMarks()
+    }
+  }
+
   /* ------------------------------------------------------------------ scan */
 
   var state = 'idle' // idle | scanning | done | fail
   var watchdog = 0
   var finishTimer = 0
+  /** the beam's first pass: when it starts moving, and when it reaches the bottom */
+  var passStart = 0
+  var passEnd = 0
+  /** the app's latest progress, shown no further along than the beam */
+  var latest = { value: 0, label: '' }
+  var paceTimer = 0
+  /** a 'done' that came before the pass reached the bottom */
+  var held = null
+  var holdTimer = 0
 
   function setState(next) {
     state = next
     ui.className = 'ui ' + next
+    if (next !== 'scanning') {
+      clearInterval(paceTimer)
+      clearTimeout(holdTimer)
+      held = null
+    }
+    if (next === 'idle') clearMarks()
+    if (next === 'fail') {
+      while (fly.firstChild) fly.removeChild(fly.firstChild)
+      // once the scan layer has faded out
+      setTimeout(function () {
+        if (state === 'fail') clearMarks()
+      }, 450)
+    }
     if (next === 'idle') {
       kind = ''
       check()
     } else {
       pill.className = 'pill hide'
     }
+  }
+
+  /** The bar follows the app, but while the beam's first pass is under way, never runs ahead of it. */
+  function showProgress() {
+    var v = latest.value
+    var label = latest.label
+    var now = Date.now()
+    if (now < passEnd) {
+      var t = (now - passStart) / Math.max(1, passEnd - passStart)
+      var cap = 0.04 + 0.94 * (reduceMotion ? Math.max(0, t) : depthAt(t))
+      if (v > cap) {
+        v = cap
+        if (label === 'Got it') label = 'Checking it over'
+      }
+    }
+    setProgress(v, label)
   }
 
   function resetItems() {
@@ -528,14 +865,21 @@
     setIcon(badge, ai ? 'sparkles' : 'scan', 22, 2.3)
     text(title, ai ? 'Reading it with AI' : 'Reading this recipe')
     text(sub, hostName())
-    // A little progress straight away: the scan has begun even before the app answers.
     fill.style.transition = 'none'
     setProgress(0, ai ? 'Reading it with AI' : 'Reading the page')
     void fill.offsetWidth
     fill.style.transition = ''
-    setTimeout(function () {
-      if (state === 'scanning') setProgress(0.04)
-    }, 60)
+    // The beam, the lines it reads and the bar all run on one clock from here.
+    plotMarks()
+    passStart = Date.now() + LEAD
+    passEnd = passStart + (reduceMotion ? 700 : PASS - 40)
+    // A little progress straight away: the scan has begun even before the app answers.
+    latest = { value: 0.04, label: ai ? 'Reading it with AI' : 'Reading the page' }
+    clearInterval(paceTimer)
+    paceTimer = setInterval(function () {
+      if (state !== 'scanning' || Date.now() > passEnd + 150) clearInterval(paceTimer)
+      if (state === 'scanning') showProgress()
+    }, 90)
     armWatchdog()
   }
 
@@ -636,6 +980,9 @@
 
   function done(m) {
     clearTimeout(watchdog)
+    clearInterval(paceTimer)
+    clearTimeout(holdTimer)
+    held = null
     setProgress(1, 'Got it')
     setItems(m && m.items)
     setState('done')
@@ -684,10 +1031,21 @@
     if (!m || typeof m !== 'object') return
     if (m.type === 'progress' && state === 'scanning') {
       armWatchdog()
-      setProgress(m.value, m.label)
+      latest = { value: Number(m.value) || 0, label: m.label || latest.label }
+      showProgress()
       setItems(m.items)
     } else if (m.type === 'done' && state === 'scanning') {
-      done(m)
+      // The app read it before the beam reached the bottom: finish the pass first.
+      var wait = passEnd - Date.now()
+      if (wait <= 0) return done(m)
+      clearTimeout(watchdog)
+      setItems(m.items)
+      latest = { value: 1, label: 'Got it' }
+      held = m
+      clearTimeout(holdTimer)
+      holdTimer = setTimeout(function () {
+        if (state === 'scanning' && held) done(held)
+      }, wait)
     } else if (m.type === 'fail' && (state === 'scanning' || state === 'fail')) {
       fail(m)
     } else if (m.type === 'reset') {
