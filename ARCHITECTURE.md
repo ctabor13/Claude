@@ -33,6 +33,7 @@ src/
   lib/dates.ts          local "YYYY-MM-DD" keys, week helpers, Intl formatting
   lib/format.ts         minutesLabel, shortMinutes, totalMinutes, hostname, plural
   lib/search.ts         searchRecipes, sortRecipes
+  lib/organize/         Organize for me: cookbook suggestions, every recipe kept in a cookbook (see "Organize for me")
   components/           shared UI (Sheet, StackScreen, RecipeCard, RecipeImage, HeartButton, Stars, TabBar, ...)
   components/social/    share sheet, comment thread, people (avatars, @handle lookup, picker), time formats
   screens/              one file (+ .css) per screen
@@ -80,6 +81,54 @@ takes back only that change and keeps ticks made since.
   its own element (a day in the plan strip). Call them in the same handler as the action, before the list re-renders.
   `recipeImages(ids, origin)` finds cards' photos by their `data-origin`. Nothing flies with reduced motion.
 - **Keys**: Escape is back everywhere (`main.tsx`), `/` searches the library.
+
+## Organize for me (lib/organize/, components/Organize*.tsx)
+
+Every recipe lives in a cookbook. "Organize for me" suggests cookbooks for many recipes at once and files them in
+one change; recipes that arrive later are filed into their best guess as they come.
+
+```
+lib/organize/text.ts, signals.ts  main  normal form; what a recipe is (course, time, proteins, meatless, sweet, cuisine)
+lib/organize/concepts.ts          main  the synonym map: a cookbook name -> concepts that score a recipe 0..1 or VETO
+lib/organize/learn.ts             main  learning from what's filed: TF-IDF vectors, cookbook profiles, nearest neighbours
+lib/organize/score.ts             main  fitsFor (name + learned, combined), bestGuess for one recipe
+lib/organize/store.ts             main  useOrganize (review open, scope, the Change picker, landAt), unfiledIds
+lib/organize/autofile.ts          main  guessFor (pre-select), fileIfUnfiled / autoFile / fileNew / fileAllUnfiled
+components/OrganizeDoors.tsx      main  OrganizeHost (App), OrganizeBanner, OrganizeButton, TickCount
+lib/organize/offline.ts           lazy  suggestions for many recipes: sure picks, best guesses, new cookbooks
+lib/organize/run.ts, claude.ts    lazy  Claude in batches of 60 (structured output, effort low), merged with the device's
+lib/organize/finish.ts            lazy  the photos fly into their cookbooks' Index rows or volumes
+components/OrganizeSheet.tsx      lazy  the review: a full-height sheet, or a panel docked on the right when wide
+lib/organize/fixtures.ts                realistic recipes and shelves for the tests (and the browser seed)
+```
+
+- *Doors:* "Organize for me" beside Index / Arrange on the Cookbooks tab; the banner "23 recipes aren't in a cookbook
+  yet. Sort them for me" on the Cookbooks tab, the Recipes tab and All recipes, while any recipe is in none (a recipe
+  whose cookbooks are all gone counts as in none); "Sort into cookbooks for me" at the top of the select-mode cookbook
+  sheet. `openOrganize({ ids?, from })`.
+- *Scoring:* a name is read into concepts (`readName`). Within a kind (two cuisines) the best counts, across kinds
+  ("Healthy weeknight") the weakest; a VETO (chicken in "Vegetarian") rules a cookbook out. A name with no known concept
+  is matched word for word, and when its words appear in no recipe it is opaque: only what's filed in it can teach.
+  Learned evidence counts for less where the name is understood and says little for the recipe. `SURE` = 0.5
+  pre-selects as sure; below that the best fit is a best guess (marked); recipes no cookbook fits, or of a kind the
+  shelf has no cookbook for ("Drinks"), are offered a new cookbook named after the dish (at most 3 per review).
+  Accuracy is measured in `accuracy.test.ts`.
+- *Claude:* with the user's key, `claude-opus-5-5` at low effort gets compact summaries (title, a short description,
+  tags, cuisine, course, minutes, the first 8 ingredients, the cookbooks it's in) and the cookbooks with up to five
+  titles each; it returns up to two cookbooks per recipe with a confidence, and up to three new cookbooks. Everything
+  is validated against the real ids; recipes it misses, failed batches and a refused key fall back to the device.
+- *The review:* by default every recipe in no cookbook; "Also suggest for recipes already in cookbooks" adds the rest
+  (they only ever gain cookbooks, and only sure ones). Groups by first suggestion with All / None, chips to toggle,
+  "+" for any other cookbook, new cookbooks with a Create switch, a "Best guesses" filter. Every recipe must leave with
+  a cookbook: otherwise the button says how many still need one and offers "Put them in my best guesses".
+- *Filing:* `useData.fileRecipes(plan, create)` creates the new cookbooks and adds every recipe in one commit (bumping
+  `updatedAt` so sync carries it); its one undo restores every changed recipe's cookbooks and removes the new
+  cookbooks unless something else went in since. The photos fly to the shelf (`finish.ts`, `data-organize-target`),
+  the counts tick up as they land (`TickCount`, `landAt`), and a toast offers Undo. Reduced motion: no flight, no tick.
+- *Arrivals:* the Import review and the editor pre-select `guessFor` the recipe (marked "Best guess"); a save with no
+  cookbook, a link sent to the phone, a friend's share or showcase recipe saved, Discover's Save and bulk file imports
+  are filed with `autoFile` / `fileNew` / `fileAllUnfiled` ("Filed in Weeknight", Change opens the cookbook picker
+  with Open recipe). The cookbook picker itself files a recipe back into its best guess if closed with none ticked.
 
 ## Feel
 

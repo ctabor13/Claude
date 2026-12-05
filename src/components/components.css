@@ -187,6 +187,8 @@
   padding-right: 8px;
 }
 .toast-action {
+  flex: none;
+  white-space: nowrap;
   height: 38px;
   padding: 0 15px;
   border-radius: var(--r-pill);
@@ -997,6 +999,26 @@
 .cb-pick-name {
   flex: 1;
   font-weight: 700;
+}
+/* "Sort into cookbooks for me" above the list (BatchCookbookSheet) */
+.cb-pick-sort {
+  width: 100%;
+  margin-bottom: 8px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.cb-pick-sort .cb-pick-name {
+  display: grid;
+  gap: 1px;
+}
+.cb-pick-sort small {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.cb-pick-sort-icon {
+  background:
+    radial-gradient(80% 60% at 28% 14%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(165deg, #b49dff 0%, #8562fb 52%, #5b37e2 100%);
 }
 .cb-pick-check {
   display: grid;

@@ -18,6 +18,7 @@ import { openExternal } from '../lib/platform'
 import { openRecipeBrowser } from '../lib/browser'
 import { hostname, minutesLabel, plural, totalMinutes } from '../lib/format'
 import { draftToRecipe, keepImageLocally } from '../lib/importRecipe'
+import { fileNew } from '../lib/organize/autofile'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import { sendToPhone, sendToPhoneAvailable } from '../lib/cloud/links'
 import type { ParsedRecipe } from '../lib/parse'
@@ -800,7 +801,7 @@ function Preview({ result: r }: { result: DiscoverResult }) {
     }
     const id = useData.getState().addRecipe(draftToRecipe(kept))
     buzz('success')
-    toast({ text: 'Saved to your recipes', icon: 'check', action: { label: 'Open', run: () => nav.openRecipe(id) } })
+    fileNew(id, { filed: (cookbook) => `Saved to ${cookbook}`, plain: 'Saved to your recipes', action: { label: 'Open', run: () => nav.openRecipe(id) } })
   }
 
   return (

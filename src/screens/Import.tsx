@@ -35,6 +35,7 @@ import { sendToPhone, sendToPhoneAvailable, useLinks, whenSignedIn } from '../li
 import { COLLECTION_COLORS } from '../components/CollectionIcon'
 import { RecipeImage } from '../components/RecipeImage'
 import type { ImportProps } from './ImportEntry'
+import { autoFile, guessFor } from '../lib/organize/autofile'
 import './Import.css'
 
 type ErrorKind = ImportErrorKind | 'ai'
@@ -761,7 +762,10 @@ function Review({
   const [already] = useState(() =>
     draft.sourceUrl ? Object.values(useData.getState().recipes).find((r) => r.sourceUrl === draft.sourceUrl) : undefined,
   )
-  const [picked, setPicked] = useState<string[]>([])
+  // Every recipe lives in a cookbook: the best guess for this one is picked to start with, so Add just confirms it.
+  const [guess] = useState(() => guessFor(draftToRecipe(draft))?.id ?? null)
+  const [picked, setPicked] = useState<string[]>(() => (guess ? [guess] : []))
+  const guessed = !!guess && picked.length === 1 && picked[0] === guess
   const [added, setAdded] = useState(false)
   const handedOff = useRef(false)
 
@@ -805,6 +809,8 @@ function Review({
     const where = valid.length === 1 ? collections[valid[0]]?.name : null
     setTimeout(() => {
       nav.pop()
+      // Every cookbook unpicked: it goes into its best guess all the same, with a toast to change it.
+      if (!valid.length && autoFile(id, { lead: 'Added to your recipes', ms: 5000 })) return
       toast(
         { text: where ? `Added to ${where}` : 'Added to your recipes', icon: 'check', action: { label: 'Open', run: () => nav.openRecipe(id) } },
         5000,
@@ -941,7 +947,13 @@ function Review({
           <section className="imp-section imp-cookbooks imp-in" style={inStyle(Math.min(nextI(), 27))}>
             <div className="imp-section-head">
               <h2 className="display">Add to a cookbook</h2>
-              {picked.length ? <span className="faint">{plural(picked.length, 'cookbook')}</span> : <span className="faint">Optional</span>}
+              {guessed ? (
+                <span className="imp-guess">Best guess</span>
+              ) : picked.length ? (
+                <span className="faint">{plural(picked.length, 'cookbook')}</span>
+              ) : (
+                <span className="faint">We’ll pick one</span>
+              )}
             </div>
             <div className="imp-chips">
               {cols.map((c) => {

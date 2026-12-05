@@ -6,9 +6,23 @@ import { Sheet } from './Sheet'
 import { useData } from '../store/data'
 import { CollectionIcon, COLLECTION_COLORS } from './CollectionIcon'
 import { buzz } from '../lib/haptics'
+import { autoFile } from '../lib/organize/autofile'
 
-/** Toggle which cookbooks a recipe belongs to; create one inline. */
-export function CookbookPickerSheet({ open, onClose, recipe }: { open: boolean; onClose: () => void; recipe: Recipe }) {
+/**
+ * Toggle which cookbooks a recipe belongs to; create one inline. Every recipe lives in a cookbook: closed with all of
+ * them unticked, it goes back into its best guess (with a toast to change it).
+ */
+export function CookbookPickerSheet({ open, onClose: close, recipe, onOpenRecipe }: {
+  open: boolean
+  onClose: () => void
+  recipe: Recipe
+  /** shows "Open" in the title bar (the picker opened from a toast, away from the recipe) */
+  onOpenRecipe?: () => void
+}) {
+  const onClose = () => {
+    close()
+    autoFile(recipe.id)
+  }
   const collections = useData((s) => s.collections)
   const setRecipeCollections = useData((s) => s.setRecipeCollections)
   const addCollection = useData((s) => s.addCollection)
@@ -31,7 +45,18 @@ export function CookbookPickerSheet({ open, onClose, recipe }: { open: boolean; 
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Save to cookbook">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Save to cookbook"
+      action={
+        onOpenRecipe ? (
+          <button type="button" className="btn btn-ghost" style={{ minHeight: 40, padding: '0 8px', color: 'var(--accent-ink)' }} onClick={onOpenRecipe}>
+            Open recipe
+          </button>
+        ) : undefined
+      }
+    >
       <div className="cb-pick">
         {list.map((c) => {
           const on = recipe.collectionIds.includes(c.id)

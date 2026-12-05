@@ -18,6 +18,7 @@ import { noteSuffix, plural } from '../lib/format'
 import { deleteImage, storeImage } from '../lib/images'
 import { findTimers, formatIngredient, type ParsedRecipe } from '../lib/parse'
 import { draftToRecipe, ingredientsToText, stepsToText, textToIngredients, textToSteps } from '../lib/importRecipe'
+import { autoFile, guessFor } from '../lib/organize/autofile'
 import './Editor.css'
 
 const spring = { type: 'spring', stiffness: 460, damping: 36 } as const
@@ -191,6 +192,22 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
   const parsedIngs = useMemo(() => textToIngredients(ingText, base.ingredients ?? []), [ingText, base.ingredients])
   const parsedSteps = useMemo(() => textToSteps(stepText, base.steps ?? []), [stepText, base.steps])
 
+  // Every recipe lives in a cookbook. Until the cook picks one, the best guess for what they've written is shown
+  // picked (it follows the title and ingredients as they type), so saving just confirms it.
+  const [cbTouched, setCbTouched] = useState(false)
+  const guessTitle = useDeferredValue(form.title)
+  const guessTags = useDeferredValue(form.tags)
+  const guessable = !cbTouched && form.collectionIds.filter((c) => collections[c]).length === 0
+  const guess = useMemo(
+    () =>
+      guessable && (guessTitle.trim() || parsedIngs.length)
+        ? guessFor({ title: guessTitle, tags: guessTags, cuisine: form.cuisine || null, course: form.course, totalMinutes: toNum(form.total) ?? (toNum(form.prep) ?? 0) + (toNum(form.cook) ?? 0), ingredients: parsedIngs, steps: parsedSteps, description: form.description })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [guessable, guessTitle, guessTags, form.cuisine, form.course, form.total, form.prep, form.cook, parsedIngs, parsedSteps, collections],
+  )
+  const shownIds = guess ? [guess.id] : form.collectionIds
+
   const allRecipes = useMemo(() => Object.values(recipes), [recipes])
   const tagSuggestions = useMemo(() => rank(allRecipes.flatMap((r) => r.tags)), [allRecipes])
   const cuisineSuggestions = useMemo(() => rank(allRecipes.map((r) => r.cuisine ?? '').filter(Boolean)), [allRecipes])
@@ -242,7 +259,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
       tags: form.tags,
       ingredients,
       steps,
-      collectionIds: form.collectionIds.filter((c) => collections[c]),
+      collectionIds: shownIds.filter((c) => collections[c]),
       notes: form.notes.trim() ? form.notes : undefined,
     } satisfies Partial<Recipe>
 
@@ -255,10 +272,13 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
       if (old && old !== form.image && !allRecipes.some((r) => r.id !== id && r.image === old)) void deleteImage(old)
       updateRecipe(id, patch)
       toast({ text: 'Saved', icon: 'check' }, 1800)
+      // every cookbook cleared: it goes into its best guess, with a toast to change that
+      if (!patch.collectionIds.length) autoFile(id, { lead: 'Saved' })
       useNav.getState().pop()
     } else {
       const rid = addRecipe({ ...base, ...patch })
       toast({ text: 'Saved', icon: 'check' }, 1800)
+      if (!patch.collectionIds.length) autoFile(rid, { lead: 'Saved' })
       useNav.getState().replaceTop({ name: 'recipe', id: rid })
     }
   }
@@ -281,7 +301,8 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
 
   const toggleCollection = (cid: string) => {
     buzz('selection')
-    set('collectionIds', form.collectionIds.includes(cid) ? form.collectionIds.filter((c) => c !== cid) : [...form.collectionIds, cid])
+    setCbTouched(true)
+    set('collectionIds', shownIds.includes(cid) ? shownIds.filter((c) => c !== cid) : [...shownIds, cid])
   }
 
   return (
@@ -575,10 +596,11 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
           <section className="ed-section ed-pad">
             <div className="ed-section-head">
               <h2 className="display">Cookbooks</h2>
+              {guess && <span className="ed-count ed-guess">Best guess</span>}
             </div>
             <div className="ed-chips">
               {cols.map((c) => {
-                const on = form.collectionIds.includes(c.id)
+                const on = shownIds.includes(c.id)
                 return (
                   <motion.button
                     key={c.id}
@@ -604,7 +626,10 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
               })}
               <NewCookbook
                 count={cols.length}
-                onCreate={(cid) => set('collectionIds', [...form.collectionIds, cid])}
+                onCreate={(cid) => {
+                  setCbTouched(true)
+                  set('collectionIds', [...shownIds, cid])
+                }}
               />
             </div>
           </section>

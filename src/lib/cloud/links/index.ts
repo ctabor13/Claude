@@ -21,6 +21,7 @@ import { ImportError, draftToRecipe, importFromUrl } from '../../importRecipe'
 import { useData } from '../../../store/data'
 import { nav, useNav } from '../../../store/nav'
 import { toast } from '../../../store/toast'
+import { fileNew } from '../../organize/autofile'
 import { expired, newLinkId, nextToImport, queuedFor, type LinkStatus, type QueuedLink } from './model'
 
 export * from './model'
@@ -243,7 +244,12 @@ class Session {
       if (this.stopped) return
       const id = useData.getState().addRecipe(draftToRecipe(parsed))
       const title = useData.getState().recipes[id]?.title || parsed.title || null
-      toast({ text: `Added “${title ?? 'a recipe'}” from the web`, icon: 'check', action: { label: 'Open', run: () => nav.openRecipe(id) } }, 5000)
+      // Every recipe lives in a cookbook: this one goes into its best guess (Change in the toast).
+      fileNew(id, {
+        filed: (cookbook) => `Added “${title ?? 'a recipe'}” to ${cookbook}`,
+        plain: `Added “${title ?? 'a recipe'}” from the web`,
+        action: { label: 'Open', run: () => nav.openRecipe(id) },
+      })
       // The recipe goes up before the link says it's done, so the web version finds it when it looks.
       await pushed()
       await c.api.patchLink(c.db, this.uid, l.id, { status: 'done', recipeId: id, title, error: null })

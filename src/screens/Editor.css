@@ -211,6 +211,10 @@
   font-size: 13px;
   font-weight: 700;
 }
+/* the cookbook picked for you until you pick one */
+.ed-guess {
+  color: var(--gold-ink);
+}
 .ed-hint {
   margin: 0 2px 12px;
   font-size: 13px;

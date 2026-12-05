@@ -29,6 +29,7 @@ import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
 import { HelpHost } from './components/HelpDoors'
+import { OrganizeHost } from './components/OrganizeDoors'
 import { setHapticsEnabled } from './lib/haptics'
 import { setStatusBar } from './lib/platform'
 import { layerShift, onIdle } from './lib/motion'
@@ -50,6 +51,8 @@ const UPDATE_SHEET = <UpdateSheet />
 const TOASTER = <Toaster />
 // Cooking help (watch it made, techniques, ask): nothing until first used, then a lazy layer above the screens
 const HELP = <HelpHost />
+// Organize for me: the review sheet (lazy, from its first use) and the cookbook picker a "Filed in" toast opens
+const ORGANIZE = <OrganizeHost />
 
 export default function App() {
   const ready = useData((s) => s.ready)
@@ -126,6 +129,7 @@ export default function App() {
         {UPDATE_SHEET}
         {TOASTER}
         {HELP}
+        {ORGANIZE}
       </div>
     </MotionConfig>
   )

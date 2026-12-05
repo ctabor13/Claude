@@ -4,6 +4,7 @@ import { nav } from '../../store/nav'
 import { toast } from '../../store/toast'
 import { buzz } from '../../lib/haptics'
 import { friendlyMessage } from '../../lib/cloud'
+import { fileNew } from '../../lib/organize/autofile'
 import { shortName, social, type Friend, type Profile, type Share } from '../../lib/cloud/social'
 
 /** The id of my copy of this share, if I saved it. */
@@ -18,10 +19,12 @@ export async function saveShareNow(share: Share, opts: { opening?: boolean } = {
   try {
     const id = await social.saveShare(share)
     buzz('success')
-    toast(
-      { text: `Saved “${share.title}” to your recipes`, icon: 'check', action: opts.opening ? undefined : { label: 'View', run: () => nav.openRecipe(id) } },
-      4500,
-    )
+    // Into its best-guess cookbook, like every recipe (Change in the toast).
+    fileNew(id, {
+      filed: (cookbook) => `Saved “${share.title}” to ${cookbook}`,
+      plain: `Saved “${share.title}” to your recipes`,
+      action: opts.opening ? undefined : { label: 'View', run: () => nav.openRecipe(id) },
+    })
     return id
   } catch (err) {
     buzz('error')

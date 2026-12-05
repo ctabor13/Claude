@@ -764,6 +764,12 @@
   font-size: 21px;
   line-height: 1.15;
 }
+/* the cookbook picked for you: the best guess, worth a glance */
+.imp-section-head .imp-guess {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-ink);
+}
 .imp-section-head .faint {
   font-size: 13px;
   font-weight: 600;

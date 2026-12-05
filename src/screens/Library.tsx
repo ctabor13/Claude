@@ -16,6 +16,7 @@ import { spring } from '../lib/motion'
 import { useAuth } from '../lib/cloud'
 import { useUnreadTotal } from '../lib/cloud/social'
 import { SearchOnlineRow } from './DiscoverEntry'
+import { OrganizeBanner } from '../components/OrganizeDoors'
 import './Library.css'
 
 type Filter = { kind: 'all' } | { kind: 'fav' } | { kind: 'quick' } | { kind: 'collection'; id: string } | { kind: 'tag'; tag: string }
@@ -219,6 +220,8 @@ export function Library() {
           </section>
         )}
       </div>
+
+      {browsing && <OrganizeBanner from="library" />}
 
       <section>
         <div className="section-title">

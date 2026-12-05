@@ -19,6 +19,7 @@ import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
 import { AddFriendSheet, FriendsList } from '../components/social/Friends'
 import { savedCopyOf, saveShareNow } from '../components/social/actions'
+import { cookbookList, fileAllUnfiled } from '../lib/organize/autofile'
 import { preloadProfile } from './ProfileEntry'
 import './Inbox.css'
 
@@ -348,21 +349,23 @@ function SharedWithYou({ seenAt }: { seenAt: number }) {
     if (saving !== null || !unsaved.length) return
     buzz('medium')
     const todo = [...unsaved]
-    let ok = 0
+    const ids: string[] = []
     for (let i = 0; i < todo.length; i++) {
       setSaving(i)
       try {
-        await social.saveShare(todo[i])
-        ok++
+        ids.push(await social.saveShare(todo[i]))
       } catch {
         /* counted below */
       }
     }
     setSaving(null)
+    const ok = ids.length
+    // Each goes into its best-guess cookbook, like every recipe.
+    const books = fileAllUnfiled(ids)
     buzz(ok ? 'success' : 'error')
     toast(
       ok
-        ? { text: `Saved ${ok} ${ok === 1 ? 'recipe' : 'recipes'} to your box`, icon: 'check' }
+        ? { text: `Saved ${ok} ${ok === 1 ? 'recipe' : 'recipes'}${books.length ? ` to ${cookbookList(books)}` : ' to your box'}`, icon: 'check' }
         : { text: 'Couldn’t save them. Try again.', icon: 'info' },
       4500,
     )

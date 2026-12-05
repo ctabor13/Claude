@@ -3,6 +3,7 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { useData } from '../../store/data'
 import { toast } from '../../store/toast'
+import { cookbookList, fileAllUnfiled } from '../organize/autofile'
 import { draftToRecipe, pendingImageColors } from '../importRecipe'
 import { presentImportedRecipe } from '../importHandoff'
 import { storeImage } from '../images'
@@ -196,11 +197,13 @@ export function createQueue(): Queue {
         if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0))
       }
       markUsed(list.map((f) => f.key))
+      // Each goes into its best-guess cookbook, like every recipe.
+      const books = fileAllUnfiled(ids)
       buzz('success')
       if (ids.length) {
         toast(
           {
-            text: ids.length === 1 ? 'Added 1 recipe' : `Added ${ids.length} recipes`,
+            text: `${ids.length === 1 ? 'Added 1 recipe' : `Added ${ids.length} recipes`}${books.length ? ` to ${cookbookList(books)}` : ''}`,
             icon: 'check',
             action: {
               label: 'Undo',

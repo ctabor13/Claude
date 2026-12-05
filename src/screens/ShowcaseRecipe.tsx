@@ -14,6 +14,7 @@ import { useReduceMotion } from '../lib/motionPref'
 import { useWide } from '../lib/useWide'
 import { hostname } from '../lib/format'
 import { friendlyMessage } from '../lib/cloud'
+import { fileNew } from '../lib/organize/autofile'
 import { copyOf, displayName, getShowcaseEntry, openProfile, saveFromShowcase, shortName, useProfiles, type ShowcaseEntry } from '../lib/cloud/social'
 import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
@@ -112,7 +113,7 @@ function Preview({ owner, entry, origin }: { owner: string; entry: ShowcaseEntry
     try {
       const nid = await saveFromShowcase(owner, entry, { name: p?.displayName ?? null, handle: p?.handle ?? null })
       buzz('success')
-      toast({ text: `Saved “${entry.title}” to your recipes`, icon: 'check', action: { label: 'View', run: () => nav.openRecipe(nid) } }, 4500)
+      fileNew(nid, { filed: (cookbook) => `Saved “${entry.title}” to ${cookbook}`, plain: `Saved “${entry.title}” to your recipes`, action: { label: 'View', run: () => nav.openRecipe(nid) } })
     } catch (err) {
       buzz('error')
       toast({ text: friendlyMessage(err) ?? 'Couldn’t save it. Try again.', icon: 'info' })

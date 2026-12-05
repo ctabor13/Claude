@@ -2,7 +2,7 @@
 // cookbook (or move them from one to another), plan them one per day from a chosen day, or share them with friends or
 // other apps. Same look as the single-recipe CookbookPickerSheet, AddToPlanSheet and SendSheet.
 import { AnimatePresence, motion } from 'motion/react'
-import { Plus, Send, Share2 } from 'lucide-react'
+import { Plus, Send, Share2, WandSparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ID, MealSlot, Recipe } from '../types'
 import { Sheet } from './Sheet'
@@ -22,6 +22,7 @@ import { recipesText } from '../lib/shareText'
 import { shareOut } from '../lib/shareOut'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import { LIMITS, listNames, openChat, shortName, social, useSocial } from '../lib/cloud/social'
+import { openOrganize, preloadOrganize } from '../lib/organize/store'
 import './social/social.css'
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
@@ -29,7 +30,8 @@ const meals = (n: number, slot: MealSlot) => plural(n, slot, slot === 'lunch' ? 
 
 /**
  * Puts every selected recipe in the cookbook you tap (or a new one). With `move`, they leave that cookbook as they go
- * (one Undo puts everything back). `origin` finds their photos on screen, which fly to where they went.
+ * (one Undo puts everything back). `origin` finds their photos on screen, which fly to where they went. Or "Sort into
+ * cookbooks for me": the organizer suggests a cookbook for each (OrganizeSheet).
  */
 export function BatchCookbookSheet({ open, onClose, ids, onDone, origin, move }: {
   open: boolean
@@ -75,6 +77,28 @@ export function BatchCookbookSheet({ open, onClose, ids, onDone, origin, move }:
   return (
     <Sheet open={open} onClose={onClose} title={move ? `Move ${plural(ids.length, 'recipe')} to` : `Add ${plural(ids.length, 'recipe')} to a cookbook`}>
       {move && <p className="faint plan-sub" style={{ marginTop: 0 }}>They leave {move.name}.</p>}
+      {!move && (
+        <motion.button
+          type="button"
+          className="cb-pick-row cb-pick-sort"
+          whileTap={{ scale: 0.98 }}
+          onPointerDown={() => void preloadOrganize()}
+          onClick={() => {
+            buzz('light')
+            onClose()
+            onDone()
+            openOrganize({ ids, from: 'selection' })
+          }}
+        >
+          <span className="cb-pick-icon cb-pick-sort-icon">
+            <WandSparkles size={18} />
+          </span>
+          <span className="cb-pick-name">
+            Sort into cookbooks for me
+            <small className="faint">{ids.length === 1 ? 'Suggests the best cookbook for it' : `Suggests the best cookbooks for each of the ${ids.length}`}</small>
+          </span>
+        </motion.button>
+      )}
       <div className="cb-pick">
         {shown.map((c) => (
           <motion.button key={c.id} type="button" className="cb-pick-row" onClick={() => put(c.id, c.name)} whileTap={{ scale: 0.98 }}>

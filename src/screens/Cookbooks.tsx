@@ -26,6 +26,7 @@ import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
 import { plural, shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { reduceMotionNow, useReduceMotion } from '../lib/motionPref'
+import { OrganizeBanner, OrganizeButton, TickCount } from '../components/OrganizeDoors'
 import type { ArchiveHandle } from './archive/mount'
 import './Cookbooks.css'
 
@@ -235,7 +236,9 @@ function VolumeFace({ book, recipes, label, sheen, sheenX }: {
       <div className="vol-meta">
         <span className="vol-no">{label}</span>
         <b className="vol-name">{book.name}</b>
-        <span className="vol-count">{plural(recipes.length, 'recipe')}</span>
+        <span className="vol-count">
+          <TickCount value={recipes.length} /> {recipes.length === 1 ? 'recipe' : 'recipes'}
+        </span>
       </div>
       {sheen === 'scroll' ? (
         <span className="vol-sheen" />
@@ -522,7 +525,7 @@ const Volume = memo(function Volume({ book, recipes, label, index, step, scrollX
       </motion.div>
       <div className="arc-vol-float">
         <motion.div className="arc-vol-flow" style={flow.style}>
-          <div className="arc-vol-body">
+          <div className="arc-vol-body" data-organize-target={book.id}>
             <button
               type="button"
               className="arc-vol-hit"
@@ -606,7 +609,7 @@ function IndexRow({ book, count, label, index, onMenu, ref }: {
           nav.push({ name: 'collection', id: book.id })
         }}
       >
-        <span className="arc-chip">
+        <span className="arc-chip" data-organize-target={book.id}>
           <BookIcon book={book} size={18} strokeWidth={2.2} />
         </span>
         <span className="arc-row-text">
@@ -614,7 +617,9 @@ function IndexRow({ book, count, label, index, onMenu, ref }: {
           <b>{book.name}</b>
         </span>
         <span className="arc-row-count">
-          <b>{count}</b>
+          <b>
+            <TickCount value={count} />
+          </b>
           <small>{count === 1 ? 'recipe' : 'recipes'}</small>
         </span>
       </motion.button>
@@ -797,20 +802,25 @@ export function Cookbooks() {
 
       <ShelfSection books={books} members={members} labels={labels} onMenu={menuFor} onNew={openNew} onEdit={openEdit} revealId={reveal} />
 
+      <OrganizeBanner from="cookbooks" />
+
       <div className="section-title arc-index-title">
         <h2>Index</h2>
-        {cols.length > 1 && (
-          <button
-            type="button"
-            className="link cb-arrange"
-            onClick={() => {
-              buzz('light')
-              setArrange(true)
-            }}
-          >
-            <ArrowUpDown size={15} strokeWidth={2.6} /> Arrange
-          </button>
-        )}
+        <span className="orgb-tools">
+          {total > 0 && <OrganizeButton />}
+          {cols.length > 1 && (
+            <button
+              type="button"
+              className="link cb-arrange"
+              onClick={() => {
+                buzz('light')
+                setArrange(true)
+              }}
+            >
+              <ArrowUpDown size={15} strokeWidth={2.6} /> Arrange
+            </button>
+          )}
+        </span>
       </div>
 
       <div className="screen-pad arc-find-wrap">
@@ -1437,6 +1447,7 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
         </header>
 
         <div className="cbs-body">
+          {isAll && <OrganizeBanner from="library" />}
           {recipes.length > 6 && (
             <label className="field cbs-search">
               <Search size={18} strokeWidth={2.4} />
