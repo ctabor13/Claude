@@ -560,20 +560,38 @@
   inset: 0;
   display: grid;
   grid-template-columns: var(--dw-side) minmax(0, 1fr);
-  background: var(--bg);
 }
-/* the photo panel: dark glass with the atmosphere glowing through */
+/* the photo panel: dark glass with the atmosphere glowing through. Painted by a pseudo-element so it can fade
+   in and out with the screen's backdrop while the photo flies (the screen itself is transparent for the morph). */
 .dw-side {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  isolation: isolate;
+  z-index: 1;
+}
+.dw-side::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background:
     var(--grain),
     radial-gradient(120% 50% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
     linear-gradient(180deg, color-mix(in srgb, var(--surface) 70%, transparent), color-mix(in srgb, var(--bg) 92%, transparent));
   box-shadow: inset -1px 0 0 var(--glass-border);
-  z-index: 1;
+  animation: d-fade-in 420ms var(--ease-out) both;
+  pointer-events: none;
+}
+.stack-screen[data-leaving] .dw-side::before,
+.stack-screen[data-leaving] .dw-side::after {
+  opacity: 0;
+  transition: opacity 140ms;
+}
+.stack-screen[data-leaving] .dw-photo {
+  box-shadow: none;
+  transition: box-shadow 140ms;
 }
 .dw-side::after {
   content: '';
@@ -634,7 +652,6 @@
   min-height: 0;
   padding: calc(var(--safe-top) + 78px) var(--dw-pad) calc(var(--safe-bottom) + 40px);
   overscroll-behavior: contain;
-  background: var(--atmosphere, none);
 }
 .dw-cols {
   display: grid;

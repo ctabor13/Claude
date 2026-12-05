@@ -356,88 +356,91 @@ export function Groceries() {
             {allDone && <AllDone key="all-done" onClear={clearChecked} />}
           </AnimatePresence>
 
-          <AnimatePresence initial={false} presenceAffectsLayout={false}>
-            {groups.map(([aisle, list]) => {
-              const Icon = AISLE_ICONS[aisle] ?? ShoppingBasket
-              return (
+          {/* aisle after aisle on a phone; side by side in columns on a wide screen */}
+          <div className="gro-aisles">
+            <AnimatePresence initial={false} presenceAffectsLayout={false}>
+              {groups.map(([aisle, list]) => {
+                const Icon = AISLE_ICONS[aisle] ?? ShoppingBasket
+                return (
+                  <motion.section
+                    key={aisle}
+                    className="gro-aisle"
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={COLLAPSE}
+                  >
+                    <h2 className="gro-aisle-head">
+                      <span className="gro-aisle-icon">
+                        <Icon size={15} strokeWidth={2.4} />
+                      </span>
+                      {aisleLabel(aisle)}
+                      <span className="gro-aisle-n">{list.length}</span>
+                    </h2>
+                    <div className="gro-card">
+                      <AnimatePresence initial={false} presenceAffectsLayout={false}>
+                        {list.map((g) => (
+                          <GroceryRow key={g.id} item={g} fresh={fresh.has(g.id)} onToggle={toggle} onDelete={remove} />
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  </motion.section>
+                )
+              })}
+            </AnimatePresence>
+
+            <AnimatePresence initial={false} presenceAffectsLayout={false}>
+              {done.length > 0 && (
                 <motion.section
-                  key={aisle}
-                  className="gro-aisle"
+                  key="checked"
+                  className="gro-done"
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
                   transition={COLLAPSE}
                 >
-                  <h2 className="gro-aisle-head">
-                    <span className="gro-aisle-icon">
-                      <Icon size={15} strokeWidth={2.4} />
-                    </span>
-                    {aisleLabel(aisle)}
-                    <span className="gro-aisle-n">{list.length}</span>
-                  </h2>
-                  <div className="gro-card">
-                    <AnimatePresence initial={false} presenceAffectsLayout={false}>
-                      {list.map((g) => (
-                        <GroceryRow key={g.id} item={g} fresh={fresh.has(g.id)} onToggle={toggle} onDelete={remove} />
-                      ))}
-                    </AnimatePresence>
-                  </div>
-                </motion.section>
-              )
-            })}
-          </AnimatePresence>
-
-          <AnimatePresence initial={false} presenceAffectsLayout={false}>
-            {done.length > 0 && (
-              <motion.section
-                key="checked"
-                className="gro-done"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={COLLAPSE}
-              >
-                <div className="gro-done-head">
-                  <button
-                    type="button"
-                    className="gro-done-toggle"
-                    aria-expanded={showChecked}
-                    onClick={() => {
-                      buzz('selection')
-                      setShowChecked((v) => !v)
-                    }}
-                  >
-                    <motion.span className="gro-chev" animate={{ rotate: showChecked ? 0 : -90 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
-                      <ChevronDown size={18} strokeWidth={2.6} />
-                    </motion.span>
-                    Checked
-                    <span className="gro-aisle-n">{done.length}</span>
-                  </button>
-                  <button type="button" className="gro-done-clear" onClick={clearChecked}>
-                    Clear
-                  </button>
-                </div>
-                <AnimatePresence initial={false} presenceAffectsLayout={false}>
-                  {showChecked && (
-                    <motion.div
-                      key="body"
-                      className="gro-card gro-card-done"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={COLLAPSE}
+                  <div className="gro-done-head">
+                    <button
+                      type="button"
+                      className="gro-done-toggle"
+                      aria-expanded={showChecked}
+                      onClick={() => {
+                        buzz('selection')
+                        setShowChecked((v) => !v)
+                      }}
                     >
-                      <AnimatePresence initial={false} presenceAffectsLayout={false}>
-                        {done.map((g) => (
-                          <GroceryRow key={g.id} item={g} fresh={false} onToggle={toggle} onDelete={remove} />
-                        ))}
-                      </AnimatePresence>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.section>
-            )}
-          </AnimatePresence>
+                      <motion.span className="gro-chev" animate={{ rotate: showChecked ? 0 : -90 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
+                        <ChevronDown size={18} strokeWidth={2.6} />
+                      </motion.span>
+                      Checked
+                      <span className="gro-aisle-n">{done.length}</span>
+                    </button>
+                    <button type="button" className="gro-done-clear" onClick={clearChecked}>
+                      Clear
+                    </button>
+                  </div>
+                  <AnimatePresence initial={false} presenceAffectsLayout={false}>
+                    {showChecked && (
+                      <motion.div
+                        key="body"
+                        className="gro-card gro-card-done"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={COLLAPSE}
+                      >
+                        <AnimatePresence initial={false} presenceAffectsLayout={false}>
+                          {done.map((g) => (
+                            <GroceryRow key={g.id} item={g} fresh={false} onToggle={toggle} onDelete={remove} />
+                          ))}
+                        </AnimatePresence>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.section>
+              )}
+            </AnimatePresence>
+          </div>
 
           {remaining > 0 && <p className="gro-hint faint">Swipe right to tick off, left to remove.</p>}
         </>

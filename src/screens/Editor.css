@@ -565,3 +565,36 @@
   color: var(--danger);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 28%, transparent);
 }
+
+/* ------------------------------------------------------------------------------------------------------------
+   Wide screens: a two-column form, centred. The photo, title and details on the left; ingredients, method and
+   the rest on the right, so the long fields get the height and nothing stretches across the whole screen.
+   ------------------------------------------------------------------------------------------------------------ */
+@media (min-width: 900px) {
+  .ed-bar {
+    padding-inline: max(16px, calc((100% - 1240px) / 2));
+  }
+  .ed-form {
+    max-width: 1240px;
+    margin-inline: auto;
+    columns: 2;
+    column-gap: clamp(28px, 3vw, 56px);
+    padding-inline: 8px;
+  }
+  .ed-form > * {
+    break-inside: avoid;
+  }
+  .ed-ing-section {
+    break-before: column;
+    margin-top: 14px;
+  }
+  .ed-cover-wrap {
+    width: min(70%, 300px);
+  }
+  .ed-title {
+    font-size: clamp(30px, 2.4vw, 40px);
+  }
+  .ed-scroll {
+    padding-bottom: calc(var(--safe-bottom) + 30vh);
+  }
+}

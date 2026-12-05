@@ -130,7 +130,6 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
     if (res === 'copied') toast({ text: 'Recipe copied to clipboard', icon: 'check' })
   }
 
-
   const heroImg = (
     <motion.div
       layoutId={layoutId}
@@ -150,213 +149,213 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
 
   const headPart = (
     <>
-        <header className="d-head">
-          {(r.sourceName || r.sourceUrl) && (
-            <p className="kicker d-source">
-              {r.sourceName || hostname(r.sourceUrl)}
-              {r.cuisine ? <span className="faint"> · {r.cuisine}</span> : null}
-            </p>
+      <header className="d-head">
+        {(r.sourceName || r.sourceUrl) && (
+          <p className="kicker d-source">
+            {r.sourceName || hostname(r.sourceUrl)}
+            {r.cuisine ? <span className="faint"> · {r.cuisine}</span> : null}
+          </p>
+        )}
+        <h1 className="display d-title">{r.title}</h1>
+        <div className="d-rating">
+          <Stars value={r.rating} onChange={(v) => setRating(r.id, v)} size={20} />
+          {r.timesCooked > 0 && (
+            <span className="faint d-cooked">
+              <ChefHat size={14} /> Cooked {r.timesCooked}×
+            </span>
           )}
-          <h1 className="display d-title">{r.title}</h1>
-          <div className="d-rating">
-            <Stars value={r.rating} onChange={(v) => setRating(r.id, v)} size={20} />
-            {r.timesCooked > 0 && (
-              <span className="faint d-cooked">
-                <ChefHat size={14} /> Cooked {r.timesCooked}×
-              </span>
-            )}
-          </div>
-          {r.description && <p className="d-desc muted">{r.description}</p>}
-        </header>
+        </div>
+        {r.description && <p className="d-desc muted">{r.description}</p>}
+      </header>
     </>
   )
 
   const statsPart = (
     <>
-        {(total || r.prepMinutes || r.cookMinutes || r.nutrition?.calories) ? (
-          <div className="d-stats">
-            {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
-            {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
-            {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
-            {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories)} kcal`} /> : null}
-          </div>
-        ) : null}
+      {(total || r.prepMinutes || r.cookMinutes || r.nutrition?.calories) ? (
+        <div className="d-stats">
+          {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
+          {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
+          {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
+          {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories)} kcal`} /> : null}
+        </div>
+      ) : null}
     </>
   )
 
   const actionsPart = (
     <>
-        <div className="d-actions">
-          <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
-          <Action icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
-          <Action
-            icon={<BookMarked size={21} />}
-            label={cookbookNames.length ? 'Saved' : 'Save'}
-            active={cookbookNames.length > 0}
-            onClick={() => setSheet('cookbooks')}
-          />
-          <Action icon={<Share2 size={21} />} label="Share" onClick={() => (accounts ? setSheet('share') : void doShare())} />
-        </div>
+      <div className="d-actions">
+        <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
+        <Action icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
+        <Action
+          icon={<BookMarked size={21} />}
+          label={cookbookNames.length ? 'Saved' : 'Save'}
+          active={cookbookNames.length > 0}
+          onClick={() => setSheet('cookbooks')}
+        />
+        <Action icon={<Share2 size={21} />} label="Share" onClick={() => (accounts ? setSheet('share') : void doShare())} />
+      </div>
     </>
   )
 
   const tagsPart = (
     <>
-        {r.tags.length > 0 && (
-          <div className="d-tags">
-            {r.tags.map((t) => (
-              <button
-                key={t}
-                type="button"
-                className="d-tag"
-                aria-label={`Show recipes tagged ${t}`}
-                onClick={() => {
-                  buzz('light')
-                  useNav.getState().showTag(t)
-                }}
-              >
-                #{t}
-              </button>
-            ))}
-          </div>
-        )}
+      {r.tags.length > 0 && (
+        <div className="d-tags">
+          {r.tags.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className="d-tag"
+              aria-label={`Show recipes tagged ${t}`}
+              onClick={() => {
+                buzz('light')
+                useNav.getState().showTag(t)
+              }}
+            >
+              #{t}
+            </button>
+          ))}
+        </div>
+      )}
     </>
   )
 
   const ingredientsPart = (
     <>
-        {/* Ingredients */}
-        <section className="d-section">
-          <div className="d-section-head">
-            <h2 className="display">Ingredients</h2>
-            <UnitToggle value={system} onChange={setSystem} />
-          </div>
+      {/* Ingredients */}
+      <section className="d-section">
+        <div className="d-section-head">
+          <h2 className="display">Ingredients</h2>
+          <UnitToggle value={system} onChange={setSystem} />
+        </div>
 
-          <div className="d-servings">
-            <span className="d-servings-label">
-              <Users size={18} /> {r.servingsLabel && r.servingsLabel !== 'servings' ? capital(r.servingsLabel) : 'Servings'}
-            </span>
-            <div className="stepper">
-              <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="Fewer" onClick={() => { buzz('selection'); setServings((s) => Math.max(1, s - 1)) }}>
-                <Minus size={18} strokeWidth={2.6} />
-              </motion.button>
-              <div className="stepper-val">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span key={servings} initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -14, opacity: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 34 }}>
-                    {servings}
-                  </motion.span>
-                </AnimatePresence>
-              </div>
-              <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="More" onClick={() => { buzz('selection'); setServings((s) => s + 1) }}>
-                <Plus size={18} strokeWidth={2.6} />
-              </motion.button>
+        <div className="d-servings">
+          <span className="d-servings-label">
+            <Users size={18} /> {r.servingsLabel && r.servingsLabel !== 'servings' ? capital(r.servingsLabel) : 'Servings'}
+          </span>
+          <div className="stepper">
+            <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="Fewer" onClick={() => { buzz('selection'); setServings((s) => Math.max(1, s - 1)) }}>
+              <Minus size={18} strokeWidth={2.6} />
+            </motion.button>
+            <div className="stepper-val">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span key={servings} initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -14, opacity: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 34 }}>
+                  {servings}
+                </motion.span>
+              </AnimatePresence>
             </div>
+            <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="More" onClick={() => { buzz('selection'); setServings((s) => s + 1) }}>
+              <Plus size={18} strokeWidth={2.6} />
+            </motion.button>
           </div>
+        </div>
 
-          {groups.map(([g, items]) => (
-            <div key={g ?? '_'} className="d-group">
-              {g && <h3 className="d-group-title">{g}</h3>}
-              <ul className="ing-list">
-                {items.map((ing) => (
-                  <IngredientRow key={ing.id} ing={ing} factor={factor} system={system} checked={checked.has(ing.id)} onToggle={() => toggleIng(ing.id)} />
-                ))}
-              </ul>
-            </div>
-          ))}
-          {r.ingredients.length === 0 && <p className="faint d-none">No ingredients yet.</p>}
-        </section>
+        {groups.map(([g, items]) => (
+          <div key={g ?? '_'} className="d-group">
+            {g && <h3 className="d-group-title">{g}</h3>}
+            <ul className="ing-list">
+              {items.map((ing) => (
+                <IngredientRow key={ing.id} ing={ing} factor={factor} system={system} checked={checked.has(ing.id)} onToggle={() => toggleIng(ing.id)} />
+              ))}
+            </ul>
+          </div>
+        ))}
+        {r.ingredients.length === 0 && <p className="faint d-none">No ingredients yet.</p>}
+      </section>
     </>
   )
 
   const methodPart = (
     <>
-        {/* Steps */}
-        <section className="d-section">
-          <div className="d-section-head">
-            <h2 className="display">Method</h2>
-            {r.steps.length > 0 && <span className="faint d-count">{plural(r.steps.length, 'step')}</span>}
+      {/* Steps */}
+      <section className="d-section">
+        <div className="d-section-head">
+          <h2 className="display">Method</h2>
+          {r.steps.length > 0 && <span className="faint d-count">{plural(r.steps.length, 'step')}</span>}
+        </div>
+        {stepGroups.map(([g, steps]) => (
+          <div key={g ?? '_'} className="d-group">
+            {g && <h3 className="d-group-title">{g}</h3>}
+            <ol className="step-list">
+              {steps.map((s) => (
+                <li key={s.id} className="step">
+                  <span className="step-n display">{r.steps.indexOf(s) + 1}</span>
+                  <p className="step-text">
+                    <StepText text={s.text} recipeId={r.id} />
+                  </p>
+                </li>
+              ))}
+            </ol>
           </div>
-          {stepGroups.map(([g, steps]) => (
-            <div key={g ?? '_'} className="d-group">
-              {g && <h3 className="d-group-title">{g}</h3>}
-              <ol className="step-list">
-                {steps.map((s) => (
-                  <li key={s.id} className="step">
-                    <span className="step-n display">{r.steps.indexOf(s) + 1}</span>
-                    <p className="step-text">
-                      <StepText text={s.text} recipeId={r.id} />
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))}
-          {r.steps.length === 0 && <p className="faint d-none">No steps yet.</p>}
-        </section>
+        ))}
+        {r.steps.length === 0 && <p className="faint d-none">No steps yet.</p>}
+      </section>
     </>
   )
 
   const notesPart = (
     <>
-        {/* Notes: never sent with a shared recipe, and synced only to my own account */}
-        <section className="d-section">
-          <div className="d-section-head">
-            <h2 className="display">Private notes</h2>
-            <span className="d-private">
-              <Lock size={13} strokeWidth={2.6} /> Only you
-            </span>
-          </div>
-          <NotesField id={r.id} notes={r.notes ?? ''} />
-        </section>
+      {/* Notes: never sent with a shared recipe, and synced only to my own account */}
+      <section className="d-section">
+        <div className="d-section-head">
+          <h2 className="display">Private notes</h2>
+          <span className="d-private">
+            <Lock size={13} strokeWidth={2.6} /> Only you
+          </span>
+        </div>
+        <NotesField id={r.id} notes={r.notes ?? ''} />
+      </section>
     </>
   )
 
   const commentsPart = (
     <>
-        {/* Comments: for recipes I've shared, or saved from someone (people it was shared with see them) */}
-        <RecipeComments recipe={r} />
+      {/* Comments: for recipes I've shared, or saved from someone (people it was shared with see them) */}
+      <RecipeComments recipe={r} />
     </>
   )
 
   const nutritionPart = (
     <>
-        {r.nutrition && (
-          <section className="d-section">
-            <div className="d-section-head">
-              <h2 className="display">Nutrition</h2>
-              <span className="faint d-count">per serving</span>
-            </div>
-            <div className="nutri">
-              {(
-                [
-                  ['Calories', r.nutrition.calories, ''],
-                  ['Protein', r.nutrition.protein, 'g'],
-                  ['Carbs', r.nutrition.carbs, 'g'],
-                  ['Fat', r.nutrition.fat, 'g'],
-                  ['Fiber', r.nutrition.fiber, 'g'],
-                  ['Sugar', r.nutrition.sugar, 'g'],
-                ] as const
-              )
-                .filter(([, v]) => v != null)
-                .map(([k, v, u]) => (
-                  <div key={k} className="nutri-cell">
-                    <b>{Math.round(v as number)}<small>{u}</small></b>
-                    <span>{k}</span>
-                  </div>
-                ))}
-            </div>
-          </section>
-        )}
+      {r.nutrition && (
+        <section className="d-section">
+          <div className="d-section-head">
+            <h2 className="display">Nutrition</h2>
+            <span className="faint d-count">per serving</span>
+          </div>
+          <div className="nutri">
+            {(
+              [
+                ['Calories', r.nutrition.calories, ''],
+                ['Protein', r.nutrition.protein, 'g'],
+                ['Carbs', r.nutrition.carbs, 'g'],
+                ['Fat', r.nutrition.fat, 'g'],
+                ['Fiber', r.nutrition.fiber, 'g'],
+                ['Sugar', r.nutrition.sugar, 'g'],
+              ] as const
+            )
+              .filter(([, v]) => v != null)
+              .map(([k, v, u]) => (
+                <div key={k} className="nutri-cell">
+                  <b>{Math.round(v as number)}<small>{u}</small></b>
+                  <span>{k}</span>
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
     </>
   )
 
   const sourcePart = (
     <>
-        {r.sourceUrl && (
-          <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">
-            <ExternalLink size={16} /> View original on {hostname(r.sourceUrl)}
-          </a>
-        )}
+      {r.sourceUrl && (
+        <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">
+          <ExternalLink size={16} /> View original on {hostname(r.sourceUrl)}
+        </a>
+      )}
     </>
   )
 
@@ -389,82 +388,82 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
 
   const sheets = (
     <>
-      <OnDemand open={sheet === 'plan'}>
-        <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
-      </OnDemand>
-      <OnDemand open={sheet === 'cookbooks'}>
-        <CookbookPickerSheet open={sheet === 'cookbooks'} onClose={() => setSheet(null)} recipe={r} />
-      </OnDemand>
-      <OnDemand open={sheet === 'groceries'}>
-      <GrocerySheet
-        open={sheet === 'groceries'}
-        onClose={() => setSheet(null)}
-        recipe={r}
-        factor={factor}
-        system={system}
-        onAdd={(ids) => {
-          const n = addRecipeToGroceries(r.id, factor, ids)
-          setSheet(null)
-          buzz('success')
-          toast({
-            text: `${plural(n, 'item')} added to your list`,
-            icon: 'cart',
-            // Same as the planner's: jump to the list (closing the screens on top of it).
-            action: {
-              label: 'View',
-              run: () => {
-                const { stack, popTo, setTab } = useNav.getState()
-                setTab('groceries')
-                if (stack.length) popTo(stack[0].key)
+        <OnDemand open={sheet === 'plan'}>
+          <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
+        </OnDemand>
+        <OnDemand open={sheet === 'cookbooks'}>
+          <CookbookPickerSheet open={sheet === 'cookbooks'} onClose={() => setSheet(null)} recipe={r} />
+        </OnDemand>
+        <OnDemand open={sheet === 'groceries'}>
+        <GrocerySheet
+          open={sheet === 'groceries'}
+          onClose={() => setSheet(null)}
+          recipe={r}
+          factor={factor}
+          system={system}
+          onAdd={(ids) => {
+            const n = addRecipeToGroceries(r.id, factor, ids)
+            setSheet(null)
+            buzz('success')
+            toast({
+              text: `${plural(n, 'item')} added to your list`,
+              icon: 'cart',
+              // Same as the planner's: jump to the list (closing the screens on top of it).
+              action: {
+                label: 'View',
+                run: () => {
+                  const { stack, popTo, setTab } = useNav.getState()
+                  setTab('groceries')
+                  if (stack.length) popTo(stack[0].key)
+                },
               },
-            },
-          })
-        }}
-      />
-      </OnDemand>
-      <OnDemand open={sheet === 'share'}>
-        <SendSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipe={r} onShareText={() => void doShare()} />
-      </OnDemand>
-      <OnDemand open={sheet === 'more'}>
-      <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
-        <div className="menu">
-          <MenuItem icon={<Pencil size={20} />} label="Edit recipe" onClick={() => { setSheet(null); nav.push({ name: 'edit', id: r.id }) }} />
-          <MenuItem
-            icon={<Check size={20} />}
-            label="Mark as cooked today"
-            onClick={() => {
-              markCooked(r.id)
-              setSheet(null)
-              buzz('success')
-              toast({ text: 'Nice. Logged as cooked.', icon: 'check' })
-            }}
-          />
-          <MenuItem
-            icon={<Copy size={20} />}
-            label="Duplicate"
-            onClick={() => {
-              const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = r
-              const nid = addRecipe({ ...rest, title: r.title + ' (copy)', timesCooked: 0 })
-              setSheet(null)
-              nav.pop()
-              setTimeout(() => nav.openRecipe(nid), 220)
-            }}
-          />
-          <MenuItem
-            icon={<Trash2 size={20} />}
-            label="Delete recipe"
-            danger
-            onClick={() => {
-              setSheet(null)
-              nav.pop()
-              const undo = deleteRecipe(r.id)
-              buzz('warning')
-              toast({ text: `Deleted “${r.title}”`, icon: 'trash', action: { label: 'Undo', run: undo } })
-            }}
-          />
-        </div>
-      </Sheet>
-      </OnDemand>
+            })
+          }}
+        />
+        </OnDemand>
+        <OnDemand open={sheet === 'share'}>
+          <SendSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipe={r} onShareText={() => void doShare()} />
+        </OnDemand>
+        <OnDemand open={sheet === 'more'}>
+        <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
+          <div className="menu">
+            <MenuItem icon={<Pencil size={20} />} label="Edit recipe" onClick={() => { setSheet(null); nav.push({ name: 'edit', id: r.id }) }} />
+            <MenuItem
+              icon={<Check size={20} />}
+              label="Mark as cooked today"
+              onClick={() => {
+                markCooked(r.id)
+                setSheet(null)
+                buzz('success')
+                toast({ text: 'Nice. Logged as cooked.', icon: 'check' })
+              }}
+            />
+            <MenuItem
+              icon={<Copy size={20} />}
+              label="Duplicate"
+              onClick={() => {
+                const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = r
+                const nid = addRecipe({ ...rest, title: r.title + ' (copy)', timesCooked: 0 })
+                setSheet(null)
+                nav.pop()
+                setTimeout(() => nav.openRecipe(nid), 220)
+              }}
+            />
+            <MenuItem
+              icon={<Trash2 size={20} />}
+              label="Delete recipe"
+              danger
+              onClick={() => {
+                setSheet(null)
+                nav.pop()
+                const undo = deleteRecipe(r.id)
+                buzz('warning')
+                toast({ text: `Deleted “${r.title}”`, icon: 'trash', action: { label: 'Undo', run: undo } })
+              }}
+            />
+          </div>
+        </Sheet>
+        </OnDemand>
     </>
   )
 

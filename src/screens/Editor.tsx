@@ -300,7 +300,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
           if (s !== scrolled) setScrolled(s)
         }}
       >
-        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.08 }}>
+        <motion.div className="ed-form" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.08 }}>
           {/* Cover */}
           <div className="ed-cover-wrap">
             <motion.button
@@ -513,7 +513,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
           </section>
 
           {/* Ingredients */}
-          <section className="ed-section ed-pad">
+          <section className="ed-section ed-pad ed-ing-section">
             <div className="ed-section-head">
               <h2 className="display">Ingredients</h2>
               {parsedIngs.length > 0 && <span className="faint ed-count">{parsedIngs.length}</span>}
