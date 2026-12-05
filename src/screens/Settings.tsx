@@ -20,8 +20,9 @@ import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
 import { friendlyMessage, handleAsked, markHandleAsked, useAuth, useSync } from '../lib/cloud'
 import { Avatar, HandleSheet, JoinSheet, SignInSheet } from '../components/AccountSheets'
-import { Heart, Star, UserRound } from 'lucide-react'
+import { Heart, MonitorPlay, Star, UserRound } from 'lucide-react'
 import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
+import { looksLikeYouTubeKey, setYouTubeKey, useYouTubeKey } from '../lib/videos/key'
 import './Settings.css'
 
 const APP_VERSION = '0.1'
@@ -37,6 +38,7 @@ const TINT = {
   week: '#7fd6ff',
   proxy: '#7fd6ff',
   ai: 'var(--violet)',
+  video: 'var(--heart)',
   backup: 'var(--basil)',
   restore: 'var(--violet)',
   reset: 'var(--gold)',
@@ -333,6 +335,7 @@ export function SettingsScreen() {
           {!isNative && (
             <ProxyField value={settings.corsProxy ?? ''} onChange={(v) => set({ corsProxy: v.trim() || undefined })} />
           )}
+          {!isNative && <YouTubeKeyField />}
         </Group>
 
         <Group title="Your data" index={4}>
@@ -1116,6 +1119,76 @@ function ProxyField({ value, onChange }: { value: string; onChange: (v: string) 
         {bad
           ? 'That should be a web address starting with https://'
           : 'Only needed in a browser: the Android app fetches recipe pages directly.'}
+      </p>
+    </div>
+  )
+}
+
+/** Browser only: a YouTube Data API key lets "Watch it made" search YouTube (the Android app reads YouTube directly). */
+function YouTubeKeyField() {
+  const value = useYouTubeKey((s) => s.key)
+  const [text, setText] = useState(value)
+  const [shown, setShown] = useState(false)
+  const [check, setCheck] = useState<{ state: 'idle' | 'busy' | 'ok' } | { state: 'bad'; msg: string }>({ state: 'idle' })
+  useEffect(() => {
+    setText((t) => (t.trim() === value ? t : value))
+  }, [value])
+  const t = text.trim()
+  const looksOff = !!t && !looksLikeYouTubeKey(t)
+  const runCheck = async () => {
+    buzz('light')
+    setCheck({ state: 'busy' })
+    const { checkYouTubeKey } = await import('../lib/videos/search')
+    const msg = await checkYouTubeKey(t)
+    if (msg) {
+      buzz('warning')
+      setCheck({ state: 'bad', msg })
+    } else {
+      buzz('success')
+      setCheck({ state: 'ok' })
+    }
+  }
+  return (
+    <div className="set-row stack">
+      <RowHead tint={TINT.video} icon={<MonitorPlay size={18} />} title="YouTube videos in the browser" sub={t ? 'Watch it made searches YouTube' : 'Optional: a YouTube Data API key'} />
+      <label className={`field set-field ${looksOff || check.state === 'bad' ? 'bad' : ''}`}>
+        <input
+          value={text}
+          type={shown ? 'text' : 'password'}
+          onChange={(e) => {
+            setText(e.target.value)
+            setCheck({ state: 'idle' })
+            setYouTubeKey(e.target.value)
+          }}
+          placeholder="AIza..."
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          aria-label="YouTube Data API key"
+        />
+        {check.state === 'ok' && (
+          <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="set-field-ok">
+            <Check size={16} strokeWidth={3} />
+          </motion.span>
+        )}
+        <button type="button" className="icon-btn set-field-btn" onClick={() => setShown((v) => !v)} aria-label={shown ? 'Hide key' : 'Show key'}>
+          {shown ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
+      </label>
+      {t && !looksOff && (
+        <button type="button" className="btn btn-soft set-check" onClick={runCheck} disabled={check.state === 'busy'}>
+          {check.state === 'busy' ? <Spinner /> : <Check size={16} />}
+          {check.state === 'busy' ? 'Checking' : check.state === 'ok' ? 'Key works' : 'Check key'}
+        </button>
+      )}
+      <p className="set-help">
+        {looksOff
+          ? 'YouTube keys start with AIza'
+          : check.state === 'bad'
+            ? check.msg
+            : 'In a browser, YouTube only answers searches made with a key (free from Google Cloud, with the YouTube Data API turned on). The Android app doesn’t need one. The key stays on this device and is never put in backups.'}
       </p>
     </div>
   )

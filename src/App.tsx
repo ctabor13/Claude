@@ -27,6 +27,7 @@ import { initLinks } from './lib/cloud/links'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
+import { HelpHost } from './components/HelpDoors'
 import { setHapticsEnabled } from './lib/haptics'
 import { setStatusBar } from './lib/platform'
 import { layerShift, onIdle } from './lib/motion'
@@ -46,6 +47,8 @@ const TIMER_DOCK = <TimerDock />
 const ADD_SHEET = <AddSheet />
 const UPDATE_SHEET = <UpdateSheet />
 const TOASTER = <Toaster />
+// Cooking help (watch it made, techniques, ask): nothing until first used, then a lazy layer above the screens
+const HELP = <HelpHost />
 
 export default function App() {
   const ready = useData((s) => s.ready)
@@ -119,6 +122,7 @@ export default function App() {
         {ADD_SHEET}
         {UPDATE_SHEET}
         {TOASTER}
+        {HELP}
       </div>
     </MotionConfig>
   )

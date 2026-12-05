@@ -364,3 +364,55 @@ lib/photoSearch/                lazy   sources, ranking, search, loading and sto
   it is used by its address, uncropped. The crop is drawn on a canvas (longest side 1600 px) and kept with
   `storeImage`, so it is an "img:" photo that syncs like any other (sync re-encodes to 1000 px). It is stored after
   the flight lands, so encoding never costs the flight frames.
+
+## Cooking help (lib/help/, lib/videos/, components/Help*.tsx, VideoSheet, VideoPlayer, AskPanel, TermCard)
+
+Help with the recipe you're making, in one panel with three tabs: Watch (a video of it, played in the app), Techniques
+(what its terms mean) and Ask (Claude). Doors: a help button in the recipe's top bar and in cook mode's, the "Cooking
+help" card on the recipe page ("Watch it made", "Ask about it", the techniques it uses), "Watch it made" in cook mode,
+"Explain" under every step, and the techniques themselves, softly underlined in the step text (`StepText`).
+
+```
+components/HelpDoors.tsx   main   HelpHost (App; lazy-loads the layer on first use), CookingHelpCard, HelpButton,
+                                  WatchButton, ExplainButton, TermMark
+lib/help/store.ts          main   useHelp: recipe, panel open + tab, step, pending question, technique search, term card,
+                                  video + player mode; openHelp, explainStep, openTerm, watchItMade, playVideo...
+lib/help/terms.ts          main   TERMS (names and patterns only), findTerms, recipeTerms, watchLabel
+lib/videos/key.ts          main   the browser's optional YouTube Data API key (localStorage, never synced or backed up)
+components/HelpLayer.tsx   lazy   the panel (Sheet on a phone, HelpDock beside the screen when wide), TermCard,
+                                  VideoPlayer; resets when the recipe's screens are gone
+lib/help/glossary.ts       lazy   what each term means: what, why, the usual mistake, a YouTube search (offline)
+lib/help/context.ts        lazy   recipeContext (what Claude is told), explainPrompt, suggestedQuestions
+lib/help/ask.ts            lazy*  askClaude: streams with the user's Anthropic key (*imported only when a question is sent)
+lib/videos/                lazy   query (source video, searches, alternatives), youtube (results page, Data API,
+                                  chapters), rank (score + honest match decision), search, player (IFrame API)
+```
+
+- *Terms.* A term matches as a whole word in its forms ("fold", "folded", "folding"; never "unfold" or "temperature"),
+  and only where the word is the technique ("cream the butter", not "heavy cream"; "reduce by half", not "reduce the
+  heat"). A new term needs a line in `TERMS` and an entry in `GLOSSARY` (a test checks they match).
+- *Finding videos.* The recipe's own YouTube video (sourceUrl/originalUrl) comes first. Otherwise YouTube is searched for
+  the creator + title (known cooking channels, social @handles), the title + "recipe", then "how to make" + the dish,
+  and stops as soon as something matches. The Android app reads YouTube's results page through native HTTP (every
+  video item in `ytInitialData`, wherever it sits, ads skipped); a browser needs the Data API key (Settings > Import)
+  or a CORS proxy, and otherwise says so with a "Search on YouTube" link. Parsers are tested against saved pages
+  (`lib/videos/fixtures.ts`).
+- *Ranking and honesty.* Scored by the dish's words in the title (synonyms and stems from Discover's query analysis;
+  the head word counts most), with another protein, compilations, live streams and extra dish words counting against
+  it; 2 to 40 minutes is the best length; the recipe's creator ranks up; views and recency only break ties. Only a
+  title that names every telling word of the dish is a match; otherwise the tab says "We couldn't find a video of this
+  exact recipe", shows the closest, and offers one-tap simpler searches and the recipe's main technique.
+- *Player.* YouTube's embedded player on youtube-nocookie.com, driven by the IFrame Player API, inside the app's glass:
+  our controls (play/pause, a seek bar with the description's chapters as ticks, back/forward 10 s, speed, Open in
+  YouTube) sit around it, never over it. Nothing downloads the stream. YouTube refuses embeds that don't identify
+  themselves (error 153, since July 2025): the app makes the iframe itself with
+  `referrerpolicy="strict-origin-when-cross-origin"`, `origin` and `widget_referrer`, and the Android app is served from
+  `https://localhost`, so a Referer goes out. Any player error or a player that doesn't load shows "This video can't play
+  here" with Open in YouTube. One player element moves between full screen (phone), a draggable mini player (at least
+  200px tall, YouTube's minimum) that stays while you scroll or turn cook mode's pages, and the top of the wide panel.
+- *Wide screens.* The panel docks on the right (`--help-w`); `html.help-docked` makes the recipe or cook mode give it
+  room instead of being covered.
+- *Ask.* `claude-opus-5-5`, streamed (`client.beta.messages.stream`, `effort: low`, server-side fallbacks), with the
+  whole recipe and the step you're on in the system prompt; short, practical answers with correct food-safety figures.
+  A `[[watch: ...]]` line in an answer becomes a chip that finds and plays that video. Conversations last the session.
+  Without a key: the step's glossary for Explain, and a way to add one.
