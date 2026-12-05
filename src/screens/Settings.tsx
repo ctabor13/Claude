@@ -20,6 +20,8 @@ import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
 import { friendlyMessage, handleAsked, markHandleAsked, useAuth, useSync } from '../lib/cloud'
 import { Avatar, HandleSheet, JoinSheet, SignInSheet } from '../components/AccountSheets'
+import { Heart, Star, UserRound } from 'lucide-react'
+import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
 import './Settings.css'
 
 const APP_VERSION = '0.1'
@@ -258,6 +260,8 @@ export function SettingsScreen() {
             setConfirm('signout')
           }}
         />
+
+        {signedIn && user && <ProfileGroup me={user.uid} />}
 
         <Group title="Appearance" index={1}>
           <div className="set-row stack">
@@ -697,6 +701,55 @@ function AccountGroup({ onSignIn, onHandle, onJoin, onSignOut }: { onSignIn: () 
         <SyncRow />
       )}
       <ActionRow tint={TINT.signout} icon={<LogOut size={18} />} title="Sign out" sub="Your recipes stay on this phone" onClick={onSignOut} />
+    </Group>
+  )
+}
+
+/**
+ * Your profile: what the friends you've added see of your recipes (lib/cloud/social/showcase), and a look at it as
+ * they see it. Both on unless turned off; changes go out a moment later.
+ */
+function ProfileGroup({ me }: { me: string }) {
+  const showFav = useData((s) => s.settings.showFavorites !== false)
+  const showRated = useData((s) => s.settings.showRatings !== false)
+  const status = useShowcase((s) => s.status)
+  const set = (patch: Partial<Settings>) => {
+    useData.getState().setSettings(patch)
+    publishSoon()
+  }
+  return (
+    <Group title="Your profile" index={0.5}>
+      <SwitchRow
+        tint={TINT.haptics}
+        icon={<Heart size={18} />}
+        title="Show my favourites"
+        sub="Your 60 most recent, on your profile"
+        on={showFav}
+        onChange={(on) => set({ showFavorites: on })}
+      />
+      <SwitchRow
+        tint={TINT.motion}
+        icon={<Star size={18} />}
+        title="Show my ratings"
+        sub="Recipes you’ve rated, with your stars"
+        on={showRated}
+        onChange={(on) => set({ showRatings: on })}
+      />
+      <ActionRow
+        tint={TINT.theme}
+        icon={<UserRound size={18} />}
+        title="See how friends see you"
+        sub={status === 'setup' ? 'Friends can’t see it yet: the updated security rules aren’t published' : 'Your profile, as it looks to them'}
+        onClick={() => {
+          buzz('light')
+          openProfile(me)
+        }}
+      />
+      <div className="set-row stack set-about-copy">
+        <p className="set-private">
+          <Lock size={15} /> Only friends you’ve added can see these. Your notes, cookbooks and plans always stay private.
+        </p>
+      </div>
     </Group>
   )
 }

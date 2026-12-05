@@ -477,5 +477,8 @@ function normSettings(v: unknown): Settings {
   if (proxy) out.corsProxy = proxy.trim()
   const motion = oneOf(s.motion, ['system', 'full'] as const)
   if (motion === 'full') out.motion = motion
+  // what friends see on your profile: only "off" is worth keeping (missing means on)
+  if (s.showFavorites === false) out.showFavorites = false
+  if (s.showRatings === false) out.showRatings = false
   return out
 }

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Sheet } from '../Sheet'
 import { Spinner } from '../AccountSheets'
 import { buzz } from '../../lib/haptics'
-import { displayName, friendList, openChat, shortName, useSocial, type Friend, type Profile } from '../../lib/cloud/social'
+import { displayName, friendList, openChat, openProfile, shortName, useSocial, type Friend, type Profile } from '../../lib/cloud/social'
 import { HandleField, LookupResult, PersonRow } from './People'
 import { useLookup, usePerson } from './usePeople'
 import { addFriendNow, removeFriendNow } from './actions'
@@ -62,7 +62,7 @@ function FriendRow({ f, enter, i }: { f: Friend; enter: string; i: number }) {
   }, [confirm])
   return (
     <div className={`so-friend ${enter}`} style={{ '--i': i } as CSSProperties}>
-      <PersonRow uid={f.uid} person={p} className="so-friend-person" onClick={() => openChat(f.uid)} />
+      <PersonRow uid={f.uid} person={p} className="so-friend-person" onClick={() => openProfile(f.uid)} />
       <button
         type="button"
         className="icon-btn so-friend-act"
@@ -144,7 +144,8 @@ function AddFriendBody() {
         }
       />
       <p className="so-fine so-addfriend-note">
-        Friends are a list just for you: nobody is asked or told. They come first when you send a recipe or start a chat.
+        Friends are a list just for you: nobody is asked or told. They come first when you send a recipe or start a chat, and they can
+        see the favourites and ratings you show on your profile.
       </p>
     </div>
   )

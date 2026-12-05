@@ -72,6 +72,16 @@ describe('exportBackup / parseBackup', () => {
     expect(parseBackup(exportBackup(d)).settings.motion).toBeUndefined()
   })
 
+  it('keeps favourites and ratings private when they were turned off', () => {
+    const d = sample()
+    d.settings = { ...d.settings, showFavorites: false, showRatings: false }
+    const back = parseBackup(exportBackup(d)).settings
+    expect(back.showFavorites).toBe(false)
+    expect(back.showRatings).toBe(false)
+    d.settings = { ...d.settings, showFavorites: true, showRatings: undefined }
+    expect(parseBackup(exportBackup(d)).settings.showFavorites).toBeUndefined()
+  })
+
   it('writes a labelled, pretty file and never includes the AI key', () => {
     const text = exportBackup(sample())
     const json = JSON.parse(text)

@@ -10,6 +10,8 @@
 //   chats/{id}/messages/{id}             { from, kind: 'text'|'recipe', text, at, share? }
 //   blocks/{uid}/users/{otherUid}        { at }                                                  who uid has blocked (owner only)
 //   users/{uid}/friends/{friendUid}      { handle, displayName, addedAt }                        uid's friends (owner only, one way)
+//   profiles/{uid}/showcase/{recipeId}   { title, image, imageColor, thumb, favorite, rating, updatedAt, recipe }
+//                                        uid's favourites and rated recipes: read by uid and the friends uid added
 //
 // Security rules: firestore.rules, "Shared features".
 import type { ID, Recipe } from '../../../types'
@@ -270,4 +272,147 @@ export function listNames(names: string[], max = 2): string {
   if (names.length <= max) return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]
   const rest = names.length - max
   return names.slice(0, max).join(', ') + ` and ${rest} other${rest === 1 ? '' : 's'}`
+}
+
+// ---------------------------------------------------------------------------
+// Showcase: what friends see of my box (profiles/{uid}/showcase/{recipeId})
+// ---------------------------------------------------------------------------
+
+/**
+ * How many recipes of each kind are on show (the most recent ones). The rules can't count documents, so the
+ * publisher (./showcase) keeps to it; a friend's profile reads at most SHOWCASE.favorites + SHOWCASE.rated documents.
+ */
+export const SHOWCASE = {
+  favorites: 60,
+  rated: 60,
+} as const
+
+/** What the owner chose to show (Settings > Your profile). Both on unless turned off. */
+export interface ShowcasePrefs {
+  favorites: boolean
+  ratings: boolean
+}
+
+export function showcasePrefs(s: { showFavorites?: boolean; showRatings?: boolean }): ShowcasePrefs {
+  return { favorites: s.showFavorites !== false, ratings: s.showRatings !== false }
+}
+
+/** One recipe on someone's profile: the card, and the recipe itself so a friend can save a copy. */
+export interface ShowcaseEntry {
+  /** the recipe's id in the owner's box */
+  id: ID
+  title: string
+  /** "cover:<key>" or an https URL; a device photo travels as `thumb` only */
+  image: string | null
+  imageColor: string | null
+  /** small JPEG data URL of the recipe's photo (at most LIMITS.thumb characters) */
+  thumb: string | null
+  favorite: boolean
+  /** 1 to 5 stars; null when unrated (or ratings aren't shown) */
+  rating: number | null
+  /** the recipe's own updatedAt (client ms): newest first */
+  updatedAt: number
+  recipe: SharedRecipe
+}
+
+/** A recipe of mine chosen for the showcase, what it shows, and the key that says whether it changed. */
+export interface ShowcasePick {
+  recipe: Recipe
+  favorite: boolean
+  rating: number | null
+  key: string
+}
+
+/** The bundled sample recipes as they came: their hearts and stars aren't the person's own choice. */
+export function isUntouchedSample(r: Pick<Recipe, 'id' | 'createdAt' | 'updatedAt'>): boolean {
+  return r.id.startsWith('r_') && r.updatedAt === r.createdAt
+}
+
+const starsOf = (r: Pick<Recipe, 'rating'>): number | null =>
+  typeof r.rating === 'number' && r.rating > 0 ? Math.min(5, r.rating) : null
+
+/** Says whether a published entry still matches the recipe: its date, and what it shows. */
+export function showcaseKey(e: { updatedAt: number; favorite: boolean; rating: number | null }): string {
+  return `${e.updatedAt}|${e.favorite ? 1 : 0}|${e.rating ?? 0}`
+}
+
+/**
+ * The recipes to show: the most recent favourites and the most recent rated recipes (SHOWCASE caps each), as the
+ * owner allows. A recipe in either list shows its heart and its stars (when allowed). Untouched samples stay out.
+ */
+export function pickShowcase(
+  recipes: Iterable<Recipe>,
+  prefs: ShowcasePrefs,
+  caps: { favorites: number; rated: number } = SHOWCASE,
+): Map<ID, ShowcasePick> {
+  const mine = [...recipes].filter((r) => !isUntouchedSample(r)).sort((a, b) => b.updatedAt - a.updatedAt)
+  const chosen = new Set<ID>()
+  if (prefs.favorites) for (const r of mine.filter((r) => r.favorite).slice(0, caps.favorites)) chosen.add(r.id)
+  if (prefs.ratings) for (const r of mine.filter((r) => starsOf(r) != null).slice(0, caps.rated)) chosen.add(r.id)
+  const out = new Map<ID, ShowcasePick>()
+  for (const r of mine) {
+    if (!chosen.has(r.id)) continue
+    const favorite = prefs.favorites && r.favorite
+    const rating = prefs.ratings ? starsOf(r) : null
+    out.set(r.id, { recipe: r, favorite, rating, key: showcaseKey({ updatedAt: r.updatedAt, favorite, rating }) })
+  }
+  return out
+}
+
+/** The document for a picked recipe (thumb: its photo's thumbnail, when it has a device photo). */
+export function showcaseDoc(p: ShowcasePick, thumb: string | null): Omit<ShowcaseEntry, 'id'> {
+  const r = p.recipe
+  return {
+    title: clip(r.title, LIMITS.title) || 'Untitled recipe',
+    image: portableImage(r.image),
+    imageColor: r.imageColor ?? null,
+    thumb: thumb && thumb.length <= LIMITS.thumb ? thumb : null,
+    favorite: p.favorite,
+    rating: p.rating,
+    updatedAt: r.updatedAt,
+    recipe: recipeSnapshot(r),
+  }
+}
+
+/**
+ * What to write and remove so the published showcase (the key each recipe was last written with) matches the picks.
+ * A key ending in "~" went out without the photo it should have had: `retryThumbs` lists the ids worth another try.
+ */
+export function planShowcase(
+  picks: Map<ID, Pick<ShowcasePick, 'key'>>,
+  published: Record<ID, string>,
+  retryThumbs: ReadonlySet<ID> = new Set(),
+): { put: ID[]; remove: ID[] } {
+  const put: ID[] = []
+  const remove: ID[] = []
+  for (const [id, p] of picks) {
+    const had = published[id]
+    if (had === p.key) continue
+    if (had === p.key + '~' && !retryThumbs.has(id)) continue
+    put.push(id)
+  }
+  for (const id of Object.keys(published)) if (!picks.has(id)) remove.push(id)
+  return { put, remove }
+}
+
+/** A recipe from someone's profile, ready for `addRecipe` (photo: "img:<id>" once stored on this device). */
+export function draftFromShowcase(owner: string, e: ShowcaseEntry, photo: string | null, who: { name: string | null; handle: string | null }): RecipeDraft {
+  const r = e.recipe
+  return {
+    ...r,
+    title: r.title || e.title,
+    image: photo ?? r.image ?? e.image ?? null,
+    imageColor: r.imageColor ?? e.imageColor ?? undefined,
+    sourceName: r.sourceName || who.name || (who.handle ? '@' + who.handle : null),
+    collectionIds: [],
+    favorite: false,
+    timesCooked: 0,
+    origin: { uid: owner, recipeId: e.id, name: who.name, handle: who.handle, savedAt: Date.now() },
+  }
+}
+
+/** My copy of someone's recipe, if I have one (saved from their profile, or from a share of the same recipe). */
+export function copyOf(recipes: Record<ID, Pick<Recipe, 'id' | 'origin'>>, owner: string, recipeId: ID): ID | null {
+  for (const r of Object.values(recipes)) if (r.origin?.uid === owner && r.origin.recipeId === recipeId) return r.id
+  return null
 }

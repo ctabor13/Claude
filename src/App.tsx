@@ -17,6 +17,7 @@ import { SettingsScreen } from './screens/Settings'
 import { Inbox } from './screens/Inbox'
 import { ChatScreen } from './screens/Chat'
 import { SharedRecipe } from './screens/SharedRecipe'
+import { ProfileRoute, ShowcaseRoute } from './screens/ProfileEntry'
 import { DiscoverRoute } from './screens/DiscoverEntry'
 import { ImportRoute } from './screens/ImportEntry'
 import { ScanRoute } from './screens/ScanEntry'
@@ -178,6 +179,14 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       break
     case 'shared':
       body = <SharedRecipe id={r.id} />
+      break
+    case 'profile':
+      body = <ProfileRoute uid={r.uid} />
+      break
+    case 'showcase':
+      // opened from a card on a profile: its photo flies in
+      kind = r.origin ? 'morph' : 'slide'
+      body = <ShowcaseRoute uid={r.uid} id={r.id} origin={r.origin} />
       break
     case 'discover':
       body = <DiscoverRoute query={r.query} open={r.open} />

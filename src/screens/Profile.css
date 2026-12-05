@@ -1,0 +1,1044 @@
+/* Profiles (prefix .pf-): someone's page, the recipe picker for sending them recipes, and a recipe from their profile. */
+
+.pf-scroll {
+  position: absolute;
+  inset: 0;
+  padding-bottom: calc(var(--safe-bottom) + 48px);
+}
+.pf-gate {
+  display: grid;
+  place-items: center;
+  min-height: 70%;
+  padding-top: calc(var(--safe-top) + 60px);
+  color: var(--ink-3);
+}
+
+/* ---- Bar: back, their name fading in as the page scrolls, more ---- */
+.pf-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 8px) 12px 8px;
+}
+.pf-bar-bg {
+  position: absolute;
+  inset: 0;
+  will-change: opacity;
+  background: var(--glass-sheen), var(--glass-strong);
+  box-shadow: inset 0 -1px 0 var(--glass-border);
+}
+/* blur only once the bar is (nearly) opaque, and never while the screen slides */
+.pf-bar.solid .pf-bar-bg {
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+.stack-screen[data-moving] .pf-bar-bg {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.pf-btn {
+  position: relative;
+}
+.pf-bar-who {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  will-change: opacity;
+}
+.pf-bar-who b {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-bump {
+  display: grid;
+  border-radius: 50%;
+}
+/* Wide: the bar floats, buttons only */
+.pf-bar-float {
+  justify-content: space-between;
+  pointer-events: none;
+  padding: calc(var(--safe-top) + 14px) 18px 0;
+}
+.pf-bar-float > * {
+  pointer-events: auto;
+}
+.pf-bar-float .icon-btn {
+  width: 52px;
+  height: 52px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+
+/* ---- Who they are ---- */
+.pf-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: calc(var(--safe-top) + 64px) var(--pad) 4px;
+  text-align: center;
+}
+/* a soft violet bloom behind them, like light through ice */
+.pf-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: calc(var(--safe-top) + 4px);
+  width: min(140%, 560px);
+  height: 300px;
+  transform: translateX(-50%);
+  background:
+    radial-gradient(closest-side, color-mix(in srgb, var(--accent) 30%, transparent), transparent 75%),
+    radial-gradient(40% 50% at 70% 40%, color-mix(in srgb, var(--violet-glow) 16%, transparent), transparent);
+  pointer-events: none;
+}
+.pf-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  margin-bottom: 6px;
+}
+.pf-avatar .acct-avatar {
+  box-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.7), 0 0 0 4px color-mix(in srgb, var(--bg) 60%, transparent);
+}
+/* an iridescent halo that turns very slowly (a masked gradient: no filter, so turning it costs nothing) */
+.pf-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--holo-conic, var(--holo));
+  opacity: 0.55;
+  -webkit-mask: radial-gradient(closest-side, transparent 70%, #000 79%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 70%, #000 79%, transparent 100%);
+  animation: pf-turn 18s linear infinite;
+}
+@keyframes pf-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.pf-ripple {
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--violet-glow) 80%, transparent), 0 0 24px 2px color-mix(in srgb, var(--accent) 60%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.pf-avatar > .pf-bump {
+  position: relative;
+}
+
+/* the ring that fills as recipes go out */
+.pf-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pf-ring > svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.pf-ring circle {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.pf-ring-track {
+  stroke: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.pf-ring-fill {
+  stroke: var(--violet-glow, var(--accent));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 80%, transparent));
+  transition: stroke-dashoffset 420ms var(--ease-out), stroke 260ms;
+}
+.pf-ring.ok .pf-ring-fill {
+  stroke: var(--basil);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--basil) 70%, transparent));
+}
+.pf-ring.failed .pf-ring-fill {
+  stroke: var(--danger);
+}
+.pf-ring-tick {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--basil);
+  color: #08140f;
+  box-shadow: 0 0 0 3px var(--bg), 0 0 18px -2px color-mix(in srgb, var(--basil) 80%, transparent);
+}
+
+.pf-name {
+  font-size: clamp(27px, 7.6vw, 34px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.pf-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+}
+.pf-handle {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.pf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.pf-pill.on {
+  color: var(--basil);
+  background: var(--basil-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--basil) 28%, transparent);
+}
+
+.pf-actions {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  margin-top: 16px;
+}
+.pf-send {
+  flex: 1;
+  min-height: 52px;
+  font-size: 15.5px;
+}
+.pf-act {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 52px;
+  min-width: 64px;
+  padding: 0 12px;
+  border-radius: 18px;
+}
+.pf-act-label {
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--ink-2);
+}
+.pf-friend.on {
+  color: var(--basil);
+}
+.pf-friend.on .pf-act-label {
+  color: var(--basil);
+}
+.pf-blocked {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.pf-blocked p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* ---- Numbers: tap one to jump to it ---- */
+.pf-stats {
+  display: grid;
+  margin: 20px var(--pad) 0;
+  padding: 4px;
+  border-radius: 22px;
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+}
+.pf-stat {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 10px 4px 9px;
+  border-radius: 18px;
+  transition: background var(--t-fast), transform 220ms var(--ease-out);
+}
+.pf-stat:active {
+  background: color-mix(in srgb, var(--t) 12%, transparent);
+  transform: scale(0.95);
+  transition-duration: 80ms;
+}
+.pf-stat + .pf-stat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 1px;
+  background: var(--line);
+}
+.pf-stat b {
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.pf-stat span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.pf-stat span svg {
+  color: var(--t);
+}
+
+/* ---- Sections ---- */
+.pf-section {
+  padding: 26px var(--pad) 0;
+  scroll-margin-top: calc(var(--safe-top) + 64px);
+}
+.pf-h {
+  margin: 0 2px 12px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.pf-quiet {
+  margin: 2px 2px 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.pf-quiet-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 4px;
+}
+.pf-fine {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.pf-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+/* Between you: two rows of little cards */
+.pf-strip-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 2px 8px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.pf-strip-head .faint {
+  letter-spacing: 0.04em;
+}
+.pf-section > .pf-h + .pf-strip-head {
+  margin-top: 0;
+}
+.pf-strip {
+  gap: 10px;
+  margin: 0 calc(var(--pad) * -1);
+  padding: 2px var(--pad) 6px;
+  scroll-padding-inline: var(--pad);
+}
+.pf-tile {
+  position: relative;
+  flex: none;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 112px;
+  text-align: left;
+  scroll-snap-align: start;
+  transition: transform 260ms var(--ease-out);
+}
+.pf-tile:active {
+  transform: scale(0.95);
+  transition-duration: 90ms;
+}
+.pf-tile-img {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 5;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+}
+.pf-tile-img .rimg {
+  position: absolute;
+  inset: 0;
+}
+.pf-tile b {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pf-tile-sub {
+  margin-top: -3px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.pf-tile-badge {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #f4f1ff;
+  background: rgba(12, 9, 24, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.pf-tile-badge.done {
+  color: #08140f;
+  background: var(--basil);
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--basil) 80%, transparent);
+}
+.pf-tile.pending .pf-tile-img {
+  opacity: 0.7;
+}
+/* "Send recipes": a dashed glass slot at the head of "From you" */
+.pf-tile-add .pf-tile-img {
+  color: var(--accent-ink);
+  background:
+    radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--accent) 20%, transparent), transparent),
+    color-mix(in srgb, var(--surface) 70%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -7px;
+}
+.pf-tile-add b {
+  color: var(--accent-ink);
+}
+.pf-tile-skel {
+  height: 140px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  animation: pf-pulse 1.4s ease-in-out infinite;
+}
+@keyframes pf-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Favourites | Rated */
+.pf-seg {
+  display: flex;
+  width: 100%;
+  margin-bottom: 14px;
+}
+.pf-seg button {
+  flex: 1;
+  height: 40px;
+  font-size: 13.5px;
+}
+.pf-seg-label {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+}
+.pf-seg-label.favorites svg {
+  color: var(--heart);
+}
+.pf-seg-label.rated svg {
+  color: var(--gold);
+}
+.pf-seg-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  font-weight: 700;
+}
+
+/* The grid of their recipes */
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pf-card {
+  position: relative;
+  display: grid;
+  transition: transform 320ms var(--ease-out);
+}
+.pf-card:has(> .pf-card-hit:active) {
+  transform: scale(0.965);
+  transition-duration: 110ms;
+}
+.pf-card-hit {
+  position: relative;
+  display: grid;
+  align-content: start;
+  width: 100%;
+  padding: 5px;
+  text-align: left;
+  border-radius: 22px;
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-2);
+}
+.pf-card-img {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+.pf-card-img .rimg {
+  position: absolute;
+  inset: 0;
+}
+.pf-card-img::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: linear-gradient(152deg, rgba(255, 255, 255, 0.12) 0%, transparent 38%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+.pf-card-text {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 9px 7px 7px;
+}
+.pf-card-text > :last-child {
+  min-height: 16px;
+}
+.pf-card-text b {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  min-height: 2.56em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pf-card-sub {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.pf-card-heart {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--heart);
+  background: rgba(14, 11, 26, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+.pf-card-saved {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 800;
+  color: #08140f;
+  background: var(--basil);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.pf-stars {
+  display: inline-flex;
+  gap: 1px;
+  color: var(--ink-3);
+}
+.pf-stars .on {
+  color: var(--gold);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gold) 50%, transparent));
+}
+.pf-stars.small {
+  opacity: 0.85;
+}
+.pf-card-skel .pf-card-img {
+  border-radius: 20px;
+  background: var(--surface-2);
+  animation: pf-pulse 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 120ms);
+}
+.pf-skel-line {
+  display: block;
+  height: 12px;
+  width: 70%;
+  margin: 10px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+/* They haven't added you: a calm glass card, not an error */
+.pf-note-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.pf-note-orb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--accent-ink);
+  background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.14), transparent 46%), var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent), 0 0 26px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.pf-note-card p {
+  display: grid;
+  gap: 3px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.pf-note-card b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* My own profile: who sees this, and where to change it */
+.pf-self {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.pf-self p {
+  display: flex;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.pf-self p > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent-ink);
+}
+.pf-self em {
+  display: block;
+  margin-top: 4px;
+  font-style: normal;
+  color: var(--gold-ink);
+}
+.pf-self-btn {
+  min-height: 42px;
+  font-size: 14px;
+}
+
+.pf-sheet-note {
+  margin: 0 4px 16px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.pf-sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+.pf-danger {
+  background: color-mix(in srgb, var(--danger) 18%, var(--surface-2));
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 36%, transparent);
+}
+
+/* ---- The flight into their avatar (portalled into #overlays) ---- */
+.pf-flight {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+}
+.pf-flyer {
+  position: absolute;
+  border-radius: 12px;
+  overflow: hidden;
+  will-change: transform, opacity;
+  box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.6), 0 0 0 1.5px color-mix(in srgb, var(--violet-glow) 50%, transparent), 0 0 24px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.pf-flyer .rimg {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- The picker (a full sheet) ---- */
+.pf-pick-sheet .sheet-body {
+  padding-bottom: 0;
+}
+.pf-pick {
+  display: grid;
+  gap: 4px;
+}
+.pf-pick-top {
+  position: sticky;
+  top: -6px;
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  margin: -6px calc(var(--pad) * -1) 0;
+  padding: 6px var(--pad) 12px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+}
+.pf-pick-search {
+  background: var(--surface-2);
+}
+.pf-pick-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.pf-pick-clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  color: var(--surface);
+}
+.pf-pick-chips {
+  gap: 8px;
+  margin: 0 calc(var(--pad) * -1);
+  padding: 0 var(--pad);
+}
+.pf-pick-chips .chip {
+  flex: none;
+}
+.pf-pick-chips .chip svg {
+  color: var(--heart);
+}
+.pf-pick-chips .chip:last-child svg {
+  color: var(--gold);
+}
+.pf-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 10px;
+  padding: 4px 0 12px;
+}
+.pf-pick-empty {
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.pf-pc {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  text-align: left;
+}
+.pf-pc-img {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+  transition: transform 300ms var(--ease-spring), box-shadow 200ms var(--ease-out);
+}
+.pf-pc-img .rimg {
+  position: absolute;
+  inset: 0;
+}
+.pf-pc:active .pf-pc-img {
+  transform: scale(0.94);
+  transition-duration: 90ms;
+}
+.pf-pc.on .pf-pc-img {
+  transform: scale(0.93);
+  box-shadow:
+    0 0 0 2.5px var(--accent),
+    0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 10px 26px -10px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+.pf-pc .so-tick {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  background: rgba(12, 9, 24, 0.5);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+.pf-pc .so-tick.on {
+  background: var(--accent-fill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 14px -3px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.pf-pc-sent {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #f4f1ff;
+  background: rgba(12, 9, 24, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.pf-pc-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pf-pc-fav {
+  display: inline;
+  margin: 0 4px -1px 0;
+  color: var(--heart);
+}
+.pf-pc.on .pf-pc-title {
+  color: var(--accent-ink);
+}
+
+/* the foot: note, the fanned stack of picks, Send */
+.pf-pick-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  margin: 0 calc(var(--pad) * -1);
+  padding: 18px var(--pad) calc(var(--safe-bottom) + 14px);
+  background: linear-gradient(color-mix(in srgb, var(--surface) 0%, transparent), var(--surface) 16px);
+}
+.pf-pick-note-wrap {
+  /* room for the field's focus ring inside the clip */
+  margin: -5px;
+  padding: 5px;
+  overflow: hidden;
+}
+.pf-pick-note {
+  min-height: 0;
+  padding: 12px 14px;
+  field-sizing: content;
+  max-height: 120px;
+  resize: none;
+}
+.pf-pick-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pf-tray {
+  position: relative;
+  flex: none;
+  width: 92px;
+  height: 56px;
+}
+.pf-tray:empty {
+  width: 0;
+  margin-right: -14px;
+}
+.pf-tray-card {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 42px;
+  height: 52px;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.7), 0 0 0 1.5px color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.pf-tray-card .rimg {
+  position: absolute;
+  inset: 0;
+}
+.pf-tray-more {
+  position: absolute;
+  top: 14px;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.pf-pick-send {
+  flex: 1;
+  min-height: 54px;
+  border-radius: 18px;
+}
+
+/* ---- A recipe from their profile (uses the recipe page's .d-* classes) ---- */
+.pf-why {
+  gap: 8px;
+}
+.pf-why-heart {
+  display: inline;
+  margin-bottom: -1px;
+}
+.pf-why .pf-stars {
+  margin-left: 2px;
+}
+.pf-bar-person {
+  padding: 0;
+}
+.pf-cta-icon {
+  display: grid;
+}
+
+/* ---- Wide (a kitchen display, a laptop): who they are on the left, their recipes on the right ---- */
+.pf-wide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: clamp(360px, 33vw, 500px) minmax(0, 1fr);
+}
+.pf-side {
+  position: relative;
+  min-height: 0;
+  padding: calc(var(--safe-top) + 34px) 0 calc(var(--safe-bottom) + 40px);
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(120% 50% at 0% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 55%, transparent), color-mix(in srgb, var(--bg) 80%, transparent));
+  box-shadow: inset -1px 0 0 var(--glass-border);
+}
+.pf-side .pf-hero {
+  padding-top: 40px;
+}
+.pf-main {
+  min-height: 0;
+  padding: calc(var(--safe-top) + 72px) 0 calc(var(--safe-bottom) + 40px);
+  overscroll-behavior: contain;
+}
+.pf-main .pf-section {
+  padding-top: 0;
+  max-width: 1280px;
+}
+.pf-main .pf-grid {
+  grid-template-columns: repeat(auto-fill, minmax(clamp(170px, 14vw, 230px), 1fr));
+  gap: 16px;
+}
+.pf-wide .pf-seg {
+  max-width: 460px;
+}
+.pf-wide .pf-strip {
+  /* the side column is narrow: a row that scrolls, edge to edge */
+  margin: 0 calc(var(--pad) * -1);
+}
+@media (min-width: 900px) {
+  .pf-pick-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .pf-tile {
+    width: 124px;
+  }
+  .pf-stat b {
+    font-size: 26px;
+  }
+  .pf-card-text b {
+    font-size: 15px;
+  }
+}
+@media (min-width: 1400px) {
+  .pf-name {
+    font-size: 40px;
+  }
+  .pf-card-text b {
+    font-size: 17px;
+  }
+}

@@ -1,7 +1,7 @@
 // A one-to-one chat: text messages and recipe cards, live. The newest message sits at the bottom (a column-reverse
 // scroller keeps it anchored there as messages arrive and the keyboard opens).
 import { motion } from 'motion/react'
-import { ArrowLeft, ArrowUp, ChefHat, Clock, MoreHorizontal, ShieldOff, UserMinus, UserPlus, UserX } from 'lucide-react'
+import { ArrowLeft, ArrowUp, ChefHat, Clock, MoreHorizontal, ShieldOff, UserMinus, UserPlus, UserRound, UserX } from 'lucide-react'
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { nav } from '../store/nav'
 import { toast } from '../store/toast'
@@ -9,7 +9,7 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import {
-  LIMITS, chatIdFor, cleanMessage, displayName, setActiveChat, shortName, social, useSocial, type Message,
+  LIMITS, chatIdFor, cleanMessage, displayName, openProfile, setActiveChat, shortName, social, useSocial, type Message,
 } from '../lib/cloud/social'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { Spinner } from '../components/AccountSheets'
@@ -19,6 +19,7 @@ import { PersonAvatar } from '../components/social/People'
 import { addFriendNow, removeFriendNow } from '../components/social/actions'
 import { usePerson } from '../components/social/usePeople'
 import { clock, dayLabel, daysBetween } from '../components/social/time'
+import { preloadProfile } from './ProfileEntry'
 import './Chat.css'
 
 const PAGE = 40
@@ -46,6 +47,9 @@ export function ChatScreen({ uid }: { uid: string }) {
       setMore(hasMore)
     })
   }, [chatId, exists, count])
+
+  // Their profile is a tap on the header away.
+  useEffect(preloadProfile, [])
 
   // While this chat is open its messages are read as they arrive (and no toast pops for them).
   useEffect(() => {
@@ -127,13 +131,21 @@ export function ChatScreen({ uid }: { uid: string }) {
         <button type="button" className="icon-btn chat-btn" aria-label="Back" onClick={() => nav.pop()}>
           <ArrowLeft size={22} strokeWidth={2.4} />
         </button>
-        <span className="chat-who">
+        <button
+          type="button"
+          className="chat-who"
+          aria-label={`${name || 'Their'} profile`}
+          onClick={() => {
+            buzz('light')
+            openProfile(uid)
+          }}
+        >
           <PersonAvatar uid={uid} size={36} />
           <span className="chat-who-text">
             <b>{name || ' '}</b>
             <span>{p?.handle ? '@' + p.handle : ' '}</span>
           </span>
-        </span>
+        </button>
         <button type="button" className="icon-btn chat-btn" aria-label="More" onClick={() => setSheet('more')}>
           <MoreHorizontal size={22} strokeWidth={2.4} />
         </button>
@@ -155,6 +167,14 @@ export function ChatScreen({ uid }: { uid: string }) {
       <OnDemand open={sheet === 'more'}>
         <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
           <div className="menu">
+            <MenuItem
+              icon={<UserRound size={20} />}
+              label="View profile"
+              onClick={() => {
+                setSheet(null)
+                openProfile(uid)
+              }}
+            />
             {!blocked &&
               (friend ? (
                 <MenuItem

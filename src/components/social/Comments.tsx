@@ -9,7 +9,7 @@ import { spring } from '../../lib/motion'
 import { toast } from '../../store/toast'
 import { friendlyMessage, useAuth } from '../../lib/cloud'
 import {
-  LIMITS, cleanComment, displayName, listNames, need, shortName, social, threadIdsOf, useSocial, type Comment, type Thread,
+  LIMITS, cleanComment, displayName, listNames, need, openProfile, shortName, social, threadIdsOf, useSocial, type Comment, type Thread,
 } from '../../lib/cloud/social'
 import { AvatarStack, PersonAvatar } from './People'
 import { ago } from './time'
@@ -118,10 +118,14 @@ function CommentRow({ c, me, threadId, isNew, name }: { c: Comment; me: string; 
       exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.2 } }}
       transition={spring.settle}
     >
-      <PersonAvatar uid={c.from} size={34} />
+      <button type="button" className="so-comment-who" aria-label={`${name === 'You' ? 'Your' : name + '’s'} profile`} onClick={() => openProfile(c.from)}>
+        <PersonAvatar uid={c.from} size={34} />
+      </button>
       <div className="so-comment-body">
         <p className="so-comment-head">
-          <b>{name}</b>
+          <button type="button" className="so-comment-name" onClick={() => openProfile(c.from)} tabIndex={-1}>
+            {name}
+          </button>
           <span className="faint">{c.pending ? 'Sending…' : ago(c.at)}</span>
         </p>
         <p className="so-comment-text">{c.text}</p>

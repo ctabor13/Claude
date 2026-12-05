@@ -1,16 +1,16 @@
 // A recipe someone sent me (or I sent): the whole recipe as it was sent, who sent it and their note, the comment
 // thread, and one tap to save it to my recipes. Styled with the recipe page's own classes.
 import { motion, useScroll, useTransform } from 'motion/react'
-import { ArrowLeft, BookmarkPlus, ExternalLink, MoreHorizontal, Timer, Trash2, Users } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, BookmarkPlus, ExternalLink, MoreHorizontal, Trash2, UserRound, Users } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useData } from '../store/data'
 import { nav } from '../store/nav'
 import { toast } from '../store/toast'
 import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
-import { hostname, minutesLabel, plural, totalMinutes } from '../lib/format'
+import { hostname } from '../lib/format'
 import { friendlyMessage, useAuth } from '../lib/cloud'
-import { displayName, openChat, shortName, social, useSocial, type Share } from '../lib/cloud/social'
+import { displayName, openChat, openProfile, shortName, social, useSocial, type Share } from '../lib/cloud/social'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
@@ -19,7 +19,8 @@ import { PersonAvatar } from '../components/social/People'
 import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
 import { savedCopyOf, saveShareNow } from '../components/social/actions'
-import { IngredientRow, MenuItem } from './RecipeDetail'
+import { SnapshotSections, SnapshotStats } from '../components/social/SnapshotSections'
+import { MenuItem } from './RecipeDetail'
 import './RecipeDetail.css'
 import './SharedRecipe.css'
 
@@ -89,7 +90,6 @@ function Preview({ share }: { share: Share }) {
   const copy = useData((s) => savedCopyOf(s.recipes, share))
   const original = useData((s) => (mine && s.recipes[share.recipeId] ? share.recipeId : null))
   const r = share.recipe
-  const [checked, setChecked] = useState<Set<string>>(() => new Set())
   const [busy, setBusy] = useState(false)
   const [more, setMore] = useState(false)
 
@@ -109,8 +109,6 @@ function Preview({ share }: { share: Share }) {
   const scroller = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
   const barBg = useTransform(scrollY, (v) => Math.max(0, Math.min(1, (v - 260) / 70)))
-  const total = totalMinutes(r)
-  const groups = useMemo(() => groupBy(r.ingredients ?? []), [r.ingredients])
 
   const save = async () => {
     if (busy) return
@@ -148,7 +146,7 @@ function Preview({ share }: { share: Share }) {
 
         <motion.article className="d-body" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={spring.settle}>
           <header className="d-head">
-            <button type="button" className="shr-from" onClick={() => openChat(other)}>
+            <button type="button" className="shr-from" onClick={() => openProfile(other)}>
               <PersonAvatar uid={other} size={26} />
               <span>
                 {mine ? (
@@ -174,63 +172,8 @@ function Preview({ share }: { share: Share }) {
             </blockquote>
           )}
 
-          {total || r.prepMinutes || r.cookMinutes ? (
-            <div className="d-stats">
-              {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
-              {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
-              {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
-              <Stat icon={<Users size={17} />} label="Serves" value={String(r.servings || '–')} />
-            </div>
-          ) : null}
-
-          <section className="d-section">
-            <div className="d-section-head">
-              <h2 className="display">Ingredients</h2>
-              {r.ingredients?.length ? <span className="faint d-count">{plural(r.ingredients.length, 'item')}</span> : null}
-            </div>
-            {groups.map(([g, items]) => (
-              <div key={g ?? '_'} className="d-group">
-                {g && <h3 className="d-group-title">{g}</h3>}
-                <ul className="ing-list">
-                  {items.map((ing) => (
-                    <IngredientRow
-                      key={ing.id}
-                      ing={ing}
-                      factor={1}
-                      system="original"
-                      checked={checked.has(ing.id)}
-                      onToggle={() => {
-                        buzz('selection')
-                        setChecked((s) => {
-                          const n = new Set(s)
-                          if (n.has(ing.id)) n.delete(ing.id)
-                          else n.add(ing.id)
-                          return n
-                        })
-                      }}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {!r.ingredients?.length && <p className="faint d-none">No ingredients listed.</p>}
-          </section>
-
-          <section className="d-section">
-            <div className="d-section-head">
-              <h2 className="display">Method</h2>
-              {r.steps?.length ? <span className="faint d-count">{plural(r.steps.length, 'step')}</span> : null}
-            </div>
-            <ol className="step-list">
-              {(r.steps ?? []).map((s, n) => (
-                <li key={s.id || n} className="step">
-                  <span className="step-n display">{n + 1}</span>
-                  <p className="step-text">{s.text}</p>
-                </li>
-              ))}
-            </ol>
-            {!r.steps?.length && <p className="faint d-none">No steps listed.</p>}
-          </section>
+          <SnapshotStats r={r} />
+          <SnapshotSections r={r} />
 
           {thread && me && <CommentThread key={thread.id} thread={thread} me={me} />}
 
@@ -272,6 +215,7 @@ function Preview({ share }: { share: Share }) {
       <OnDemand open={more}>
         <Sheet open={more} onClose={() => setMore(false)}>
           <div className="menu">
+            <MenuItem icon={<UserRound size={20} />} label={`${shortName(p)}’s profile`} onClick={() => { setMore(false); openProfile(other) }} />
             <MenuItem icon={<Users size={20} />} label={`Chat with ${shortName(p)}`} onClick={() => { setMore(false); openChat(other) }} />
             <MenuItem icon={<Trash2 size={20} />} label={mine ? 'Unsend' : 'Remove from inbox'} danger onClick={remove} />
           </div>
@@ -279,27 +223,4 @@ function Preview({ share }: { share: Share }) {
       </OnDemand>
     </>
   )
-}
-
-function Stat({ icon, label, value }: { icon?: ReactNode; label: string; value: string }) {
-  return (
-    <div className="stat">
-      <span className="stat-label">
-        {icon}
-        {label}
-      </span>
-      <b className="nowrap">{value}</b>
-    </div>
-  )
-}
-
-function groupBy<T extends { group?: string | null }>(items: T[]): [string | null, T[]][] {
-  const out: [string | null, T[]][] = []
-  for (const it of items) {
-    const g = it.group ?? null
-    const last = out[out.length - 1]
-    if (last && last[0] === g) last[1].push(it)
-    else out.push([g, [it]])
-  }
-  return out
 }
