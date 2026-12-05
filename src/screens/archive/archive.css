@@ -1,0 +1,146 @@
+/*
+  The archive behind the Cookbooks shelf (dark theme): a pre-blurred, layered hall of holographic books.
+  Layers are still canvases; only transform and translate move them, on two scroll timelines (see mount.ts).
+  Flying books are sprites moved by Web Animations (organize.ts). data-calm (Moving archive off): no shimmer,
+  no flights. data-still (reduced motion): nothing moves at all.
+*/
+.arc-deep {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  background: var(--bg);
+}
+.arc-deep-layer {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 700ms var(--ease-out);
+}
+.arc-deep-layer[data-ready] {
+  opacity: 1;
+}
+.arc-deep-layer > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* flying books: sprites with their blur baked in */
+.arc-deep-actors {
+  position: absolute;
+  inset: 0;
+}
+.arc-deep-actor {
+  position: absolute;
+  background-size: 100% 100%;
+  opacity: 0;
+}
+/* Film grain (dithers the glows on 8-bit panels), a band behind the title, and a fall to the ground colour
+   toward the index so the list reads calmly. Static: it never moves. */
+.arc-deep-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    var(--grain),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 46%, transparent), color-mix(in srgb, var(--bg) 16%, transparent) 110px, transparent 170px),
+    linear-gradient(to top, color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 26%, transparent) 34%, transparent 56%);
+}
+
+/* With the archive behind it, the index panel lets a little of it through (no blur needed: the archive is
+   already out of focus), and the shelf's own sky glow steps back. */
+.cb-root[data-archive] .arc-index {
+  background: var(--glass-sheen, none), color-mix(in srgb, var(--surface) 80%, transparent);
+}
+.cb-root[data-archive] .arc-sky {
+  opacity: 0.55;
+}
+
+/* Parallax on the compositor: the page scroll raises each layer --py px per px scrolled (over the first 900px);
+   the shelf pans it from +--px to ---px over eight volumes, centred on the one it opens on (--pan-from and
+   --pan-to come from mount.ts). */
+@supports (animation-timeline: scroll()) and (timeline-scope: --a) {
+  .cb-root[data-archive] {
+    timeline-scope: --arc-page, --arc-shelf;
+  }
+  .cb-root[data-archive] > .cb {
+    scroll-timeline: --arc-page block;
+  }
+  .cb-root[data-archive] .arc-shelf {
+    scroll-timeline: --arc-shelf inline;
+  }
+  .arc-deep:not([data-still]) .arc-deep-layer {
+    animation-name: arc-deep-rise;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --arc-page;
+    animation-range: 0px 900px;
+  }
+  .arc-deep:not([data-still]) .arc-deep-layer > :is(canvas, .arc-deep-actors) {
+    animation-name: arc-deep-pan;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --arc-shelf;
+    animation-range: var(--pan-from, 0%) var(--pan-to, 100%);
+  }
+  /* glints: opacity only, so the shimmer costs the compositor and nothing else */
+  .arc-deep:not([data-still], [data-calm]) .arc-deep-layer[data-shimmer] > canvas {
+    animation-name: arc-deep-pan, arc-deep-breathe;
+    animation-duration: auto, calc(4.6s + var(--i) * 1.7s);
+    animation-timing-function: linear, ease-in-out;
+    animation-iteration-count: 1, infinite;
+    animation-direction: normal, alternate;
+    animation-timeline: --arc-shelf, auto;
+    animation-range: var(--pan-from, 0%) var(--pan-to, 100%), normal;
+  }
+}
+@supports not ((animation-timeline: scroll()) and (timeline-scope: --a)) {
+  /* moved by script (mount.ts): keep the layers on the compositor */
+  .arc-deep-layer,
+  .arc-deep-layer > canvas,
+  .arc-deep-actors {
+    will-change: transform;
+  }
+  .arc-deep:not([data-still], [data-calm]) .arc-deep-layer[data-shimmer] > canvas {
+    animation: arc-deep-breathe calc(4.6s + var(--i) * 1.7s) ease-in-out infinite alternate;
+  }
+}
+/* steady glints when calm or still */
+.arc-deep-layer[data-shimmer] > canvas {
+  opacity: 0.6;
+}
+/* nothing loops while the tab is hidden or a screen covers it */
+.tab-pane[inert] .arc-deep-layer > :is(canvas, .arc-deep-actors),
+.root-layer[data-shifted] .arc-deep-layer > :is(canvas, .arc-deep-actors) {
+  animation-play-state: paused;
+}
+@keyframes arc-deep-rise {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(var(--py) * -900px);
+  }
+}
+@keyframes arc-deep-pan {
+  from {
+    transform: translateX(var(--px));
+  }
+  to {
+    transform: translateX(calc(var(--px) * -1));
+  }
+}
+@keyframes arc-deep-breathe {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The archive is drawn for the dark theme. */
+:root[data-theme='light'] .arc-deep {
+  display: none;
+}

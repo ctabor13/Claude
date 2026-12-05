@@ -1,6 +1,8 @@
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, AtSign, CalendarDays, Check, ChefHat, ChevronRight, Cloud, CloudAlert, CloudCheck, CloudOff, Download, Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LoaderCircle, Lock, LogOut, Monitor, Moon, Palette, RefreshCw, Replace, RotateCcw, Ruler, Smartphone, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
+  ArrowLeft, AtSign, CalendarDays, Check, ChefHat, ChevronRight, Cloud, CloudAlert, CloudCheck, CloudOff, Download,
+  Eye, EyeOff, FileJson, GitMerge, Globe, HardDrive, LibraryBig, LoaderCircle, Lock, LogOut, Monitor, Moon, Palette,
+  RefreshCw, Replace, RotateCcw, Ruler, Smartphone, Sparkles, Sun, Sunrise, Trash2, TriangleAlert, Upload, Vibrate,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import type { Settings } from '../types'
@@ -33,6 +35,7 @@ const ICON_SRC = `${import.meta.env.BASE_URL}icon-192.png`
 const TINT = {
   theme: 'var(--violet)',
   motion: 'var(--gold)',
+  archive: 'var(--violet)',
   units: 'var(--basil)',
   awake: 'var(--gold)',
   haptics: 'var(--heart)',
@@ -282,6 +285,14 @@ export function SettingsScreen() {
             />
           </div>
           <MotionRow value={settings.motion === 'full' ? 'full' : 'system'} onChange={(motion) => set({ motion })} />
+          <SwitchRow
+            tint={TINT.archive}
+            icon={<LibraryBig size={18} />}
+            title="Moving archive"
+            sub="Books drift and reshelve themselves behind your cookbooks"
+            on={settings.movingArchive !== false}
+            onChange={(on) => set({ movingArchive: on ? undefined : false })}
+          />
         </Group>
 
         <Group title="Cooking" index={2}>
