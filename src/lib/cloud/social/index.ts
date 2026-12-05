@@ -5,6 +5,7 @@
 //   useSocial           chats, shares received, comment threads, blocked people, unread counts, profile cache
 //   useUnreadTotal()    the inbox badge
 //   social.*            actions: send a recipe or a message, save a share, comment, block...
+//   ./showcase          profiles: my published favourites and ratings, and reading a friend's (re-exported here)
 import { create } from 'zustand'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import type { Recipe } from '../../../types'
@@ -18,8 +19,13 @@ import { nav, useNav } from '../../../store/nav'
 import { toast, useToast } from '../../../store/toast'
 import { buzz } from '../../haptics'
 import { clip, displayName, draftFromShare, isUnread, shortName, type Chat, type Comment, type Friend, type Message, type Share, type Thread } from './model'
+import { startShowcase } from './showcase'
 
 export * from './model'
+export {
+  getShowcaseEntry, loadProfile, publishSoon, refreshSent, saveFromShowcase, useProfiles, useShowcase, warmProfiles,
+  type ProfileView, type ProfileWhy, type PublishStatus,
+} from './showcase'
 export type { Profile } from '../profiles'
 
 export interface SocialState {
@@ -154,6 +160,8 @@ class Session {
           set({ blocked: Object.fromEntries(uids.map((u) => [u, true as const])) })
         }, err),
       ),
+      // my favourites and ratings, as my friends see them on my profile
+      startShowcase(me),
     )
   }
 
@@ -341,6 +349,16 @@ export function openChat(uid: string) {
   const top = useNav.getState().stack.at(-1)?.route
   if (top?.name === 'chat' && top.uid === uid) return
   nav.push({ name: 'chat', uid })
+}
+
+/** Opens someone's profile (mine shows how my friends see me). Back to it instead, when it's the screen below. */
+export function openProfile(uid: string) {
+  const stack = useNav.getState().stack
+  const top = stack.at(-1)?.route
+  if (top?.name === 'profile' && top.uid === uid) return
+  const below = stack.at(-2)?.route
+  if (below?.name === 'profile' && below.uid === uid) return nav.pop()
+  nav.push({ name: 'profile', uid })
 }
 
 /** The person with this @handle (cached with the other profiles), or null. */

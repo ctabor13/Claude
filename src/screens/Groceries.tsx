@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react'
 import {
-  Beef, CalendarDays, Carrot, Check, CheckCheck, ChevronDown, ChevronRight, Croissant, CupSoda, Fish, Milk, MoreHorizontal, Package,
-  Plus, Share2, ShoppingBasket, ShoppingCart, Snowflake, Soup, Sparkles, SprayCan, Trash2, Undo2, Wheat,
+  Beef, CalendarDays, Carrot, Check, CheckCheck, ChevronDown, ChevronRight, Croissant, CupSoda, Fish, ListChecks, Milk, MoreHorizontal, Package,
+  Plus, Share2, ShoppingBasket, ShoppingCart, Snowflake, Soup, Sparkles, SprayCan, Tags, Trash2, Undo2, Wheat,
 } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AisleKey, GroceryItem } from '../types'
@@ -16,7 +16,14 @@ import { share } from '../lib/platform'
 import { plural } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { SwipeRow } from '../components/SwipeRow'
+import { SelectBar, type BarAction } from '../components/SelectionBar'
+import { useHold } from '../lib/useHold'
+import { useGrocerySelection } from '../store/selection'
 import './Groceries.css'
+
+/** Where the shopping list's selection lives (store/selection.ts). */
+const LIST = 'list'
+const NO_IDS: string[] = []
 
 /* ------------------------------------------------------------------------------------------------
  * Shopping list
@@ -64,6 +71,22 @@ function sourceText(g: GroceryItem): string | null {
 
 function aisleLabel(a: AisleKey) {
   return AISLE_LABELS[a] ?? a.charAt(0).toUpperCase() + a.slice(1)
+}
+
+/** Items as a shopping list to send: grouped by aisle, with amounts. */
+function listText(items: GroceryItem[], title = 'Shopping list'): string {
+  const lines: string[] = [title]
+  const order = [...AISLE_ORDER, ...items.map((g) => g.aisle).filter((a) => !AISLE_ORDER.includes(a))]
+  for (const aisle of [...new Set(order)]) {
+    const inAisle = items.filter((g) => g.aisle === aisle)
+    if (!inAisle.length) continue
+    lines.push('', aisleLabel(aisle).toUpperCase())
+    for (const g of inAisle) {
+      const q = qtyText(g)
+      lines.push(`• ${q ? q + ' ' : ''}${g.name}`)
+    }
+  }
+  return lines.join('\n')
 }
 
 export function Groceries() {
@@ -241,18 +264,7 @@ export function Groceries() {
       toast({ text: 'Nothing left to buy', icon: 'info' })
       return
     }
-    const lines: string[] = ['Shopping list']
-    const order = [...AISLE_ORDER, ...left.map((g) => g.aisle).filter((a) => !AISLE_ORDER.includes(a))]
-    for (const aisle of [...new Set(order)]) {
-      const inAisle = left.filter((g) => g.aisle === aisle)
-      if (!inAisle.length) continue
-      lines.push('', aisleLabel(aisle).toUpperCase())
-      for (const g of inAisle) {
-        const q = qtyText(g)
-        lines.push(`• ${q ? q + ' ' : ''}${g.name}`)
-      }
-    }
-    const res = await share({ title: 'Shopping list', text: lines.join('\n') })
+    const res = await share({ title: 'Shopping list', text: listText(left) })
     if (res === 'copied') toast({ text: 'List copied to clipboard', icon: 'check' })
     else if (res === 'failed') toast({ text: "Couldn't share the list", icon: 'info' })
   }
@@ -370,13 +382,13 @@ export function Groceries() {
                     exit={{ height: 0, opacity: 0 }}
                     transition={COLLAPSE}
                   >
-                    <h2 className="gro-aisle-head">
+                    <AisleHead ids={list.map((g) => g.id)}>
                       <span className="gro-aisle-icon">
                         <Icon size={15} strokeWidth={2.4} />
                       </span>
                       {aisleLabel(aisle)}
                       <span className="gro-aisle-n">{list.length}</span>
-                    </h2>
+                    </AisleHead>
                     <div className="gro-card">
                       <AnimatePresence initial={false} presenceAffectsLayout={false}>
                         {list.map((g) => (
@@ -442,12 +454,24 @@ export function Groceries() {
             </AnimatePresence>
           </div>
 
-          {remaining > 0 && <p className="gro-hint faint">Swipe right to tick off, left to remove.</p>}
+          {remaining > 0 && <p className="gro-hint faint">Swipe right to tick off, left to remove. Hold an item (or an aisle) to select several.</p>}
         </>
       )}
 
+      <GrocerySelectBar items={items} onTick={toggle} />
+
       <Sheet open={menu} onClose={() => setMenu(false)} title="Shopping list">
         <div className="menu">
+          <MenuButton
+            icon={<ListChecks size={20} />}
+            label="Select items"
+            sub={total ? 'Tick, move, share or remove several at once' : 'The list is empty'}
+            disabled={total === 0}
+            onClick={() => {
+              setMenu(false)
+              useGrocerySelection.getState().begin(LIST)
+            }}
+          />
           <MenuButton
             icon={<Share2 size={20} />}
             label="Share list"
@@ -514,6 +538,13 @@ const GroceryRow = memo(function GroceryRow({
   const [mountedDone] = useState(done)
   const qty = qtyText(g)
   const src = sourceText(g)
+  // Select mode: hold a row to start, then taps pick rows instead of ticking them.
+  const picking = useGrocerySelection((s) => s.active && s.scope === LIST)
+  const picked = useGrocerySelection((s) => s.active && s.scope === LIST && s.ids.includes(g.id))
+  const hold = useHold(() => {
+    buzz('medium')
+    useGrocerySelection.getState().start(g.id, LIST)
+  }, true)
   return (
     <motion.div
       className="gro-item"
@@ -543,13 +574,22 @@ const GroceryRow = memo(function GroceryRow({
       >
         <button
           type="button"
-          className={`gro-row ${done ? 'done' : ''} ${fresh ? 'fresh' : ''}`}
-          aria-pressed={done}
-          onClick={() => onToggle(g.id)}
+          className={`gro-row ${done ? 'done' : ''} ${fresh ? 'fresh' : ''} ${picked ? 'sel' : ''}`}
+          aria-pressed={picking ? picked : done}
+          {...hold.handlers}
+          onClick={() => {
+            if (hold.consume()) return
+            if (picking) {
+              buzz('selection')
+              useGrocerySelection.getState().toggle(g.id)
+              return
+            }
+            onToggle(g.id)
+          }}
         >
           {/* CSS: the tick draws itself (a transition, so rows that mount ticked just show it) and the
-              circle pops only when ticked here, by a tap or a swipe */}
-          <span className={`gro-check ${done && !mountedDone ? 'pop' : ''}`}>
+              circle pops only when ticked here, by a tap or a swipe. While selecting, the circle shows the pick. */}
+          <span className={`gro-check ${done && !mountedDone ? 'pop' : ''} ${picking ? 'picking' : ''} ${picked ? 'picked' : ''}`}>
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
               <path d="M5 12.5l4.2 4.2L19 7" pathLength={1} fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
@@ -573,6 +613,129 @@ const GroceryRow = memo(function GroceryRow({
     </motion.div>
   )
 })
+
+/**
+ * An aisle's heading. Hold it to select the whole aisle; while selecting, a tap picks (or drops) the whole aisle.
+ */
+function AisleHead({ ids, children }: { ids: string[]; children: ReactNode }) {
+  const picking = useGrocerySelection((s) => s.active && s.scope === LIST)
+  const all = useGrocerySelection((s) => s.active && s.scope === LIST && ids.every((id) => s.ids.includes(id)))
+  const pickAisle = (on: boolean) => {
+    const sel = useGrocerySelection.getState()
+    const rest = sel.ids.filter((id) => !ids.includes(id))
+    useGrocerySelection.setState({ active: true, scope: LIST, ids: on ? [...rest, ...ids] : rest })
+  }
+  const hold = useHold(() => {
+    buzz('medium')
+    pickAisle(true)
+  }, true)
+  return (
+    <h2
+      className={`gro-aisle-head ${picking ? 'picking' : ''} ${all ? 'all' : ''}`}
+      {...hold.handlers}
+      onClick={() => {
+        if (hold.consume() || !picking) return
+        buzz('selection')
+        pickAisle(!all)
+      }}
+    >
+      {children}
+    </h2>
+  )
+}
+
+/**
+ * The selection bar for the list: tick (or put back) the picked items in a cascade, move them to another aisle,
+ * share just them, or remove them. Each has Undo.
+ */
+function GrocerySelectBar({ items, onTick }: { items: GroceryItem[]; onTick: (id: string, haptic?: boolean) => void }) {
+  const ids = useGrocerySelection((s) => (s.scope === LIST ? s.ids : NO_IDS))
+  const [aisles, setAisles] = useState<string[] | null>(null)
+  const byId = useMemo(() => new Map(items.map((g) => [g.id, g])), [items])
+  const chosen = ids.map((id) => byId.get(id)).filter((g): g is GroceryItem => !!g)
+  const live = chosen.map((g) => g.id)
+  const allTicked = chosen.length > 0 && chosen.every((g) => g.checked)
+  const clear = () => useGrocerySelection.getState().clear(LIST)
+
+  const tick = () => {
+    const target = !allTicked
+    const flip = chosen.filter((g) => g.checked !== target).map((g) => g.id)
+    clear()
+    buzz('success')
+    // one after another, down the list, each with its own check and strike-through
+    flip.forEach((id, i) =>
+      setTimeout(() => {
+        const g = useData.getState().groceries.find((x) => x.id === id)
+        if (g && g.checked !== target) onTick(id, false)
+      }, i * 55),
+    )
+    toast(
+      {
+        text: target ? `Got ${plural(flip.length, 'item')}` : `Put back ${plural(flip.length, 'item')}`,
+        icon: 'check',
+        action: { label: 'Undo', run: () => void useData.getState().setGroceriesChecked(flip, !target) },
+      },
+      5000,
+    )
+  }
+
+  const shareThem = () => {
+    const text = listText(chosen)
+    clear()
+    void share({ title: 'Shopping list', text }).then((res) => {
+      if (res === 'copied') toast({ text: 'Items copied to clipboard', icon: 'check' })
+    })
+  }
+
+  const remove = () => {
+    const undo = useData.getState().removeGroceries(live)
+    buzz('warning')
+    clear()
+    toast({ text: `Removed ${plural(live.length, 'item')}`, icon: 'trash', action: { label: 'Undo', run: undo } }, 6000)
+  }
+
+  const moveTo = (aisle: AisleKey) => {
+    const moving = aisles ?? []
+    setAisles(null)
+    clear()
+    const { trackGroceries, updateGrocery } = useData.getState()
+    const undo = trackGroceries(() => moving.forEach((id) => updateGrocery(id, { aisle })))
+    buzz('success')
+    toast({ text: `Moved ${plural(moving.length, 'item')} to ${aisleLabel(aisle)}`, icon: 'check', action: { label: 'Undo', run: undo } }, 5000)
+  }
+
+  const actions: BarAction[] = [
+    allTicked
+      ? { key: 'back', icon: <Undo2 size={20} />, label: 'Put back', onClick: tick }
+      : { key: 'got', icon: <Check size={20} strokeWidth={2.6} />, label: 'Got it', onClick: tick },
+    { key: 'aisle', icon: <Tags size={20} />, label: 'Aisle', onClick: () => setAisles(live) },
+    { key: 'share', icon: <Share2 size={20} />, label: 'Share', onClick: shareThem },
+    { key: 'delete', icon: <Trash2 size={20} />, label: 'Remove', danger: true, onClick: remove },
+  ]
+
+  return (
+    <>
+      <SelectBar store={useGrocerySelection} scope={LIST} noun={['item', 'items']} live={live} all={items.map((g) => g.id)} actions={actions} label="Selected items" />
+      <OnDemand open={!!aisles}>
+        <Sheet open={!!aisles} onClose={() => setAisles(null)} title={`Move ${plural(aisles?.length ?? 0, 'item')} to`}>
+          <div className="gro-aisle-pick">
+            {AISLE_ORDER.map((a) => {
+              const Icon = AISLE_ICONS[a] ?? ShoppingBasket
+              return (
+                <motion.button key={a} type="button" className="gro-aisle-opt" whileTap={{ scale: 0.95 }} onClick={() => moveTo(a)}>
+                  <span className="gro-aisle-icon">
+                    <Icon size={16} strokeWidth={2.4} />
+                  </span>
+                  {aisleLabel(a)}
+                </motion.button>
+              )
+            })}
+          </div>
+        </Sheet>
+      </OnDemand>
+    </>
+  )
+}
 
 function AllDone({ onClear }: { onClear: () => void }) {
   const dots = ['var(--accent)', 'var(--gold)', 'var(--basil)', 'var(--accent)', 'var(--gold)', 'var(--basil)', 'var(--accent)', 'var(--gold)']

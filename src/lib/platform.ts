@@ -340,6 +340,8 @@ export interface FetchOptions {
   corsProxy?: string
   /** Ask for the desktop version of the page. */
   desktop?: boolean
+  /** Extra request headers (native only: a browser decides headers such as Referer itself). */
+  headers?: Record<string, string>
 }
 
 async function webGet(url: string): Promise<{ text: string; url: string }> {
@@ -401,6 +403,7 @@ export async function fetchPage(url: string, opts: FetchOptions = {}): Promise<{
           'User-Agent': opts.desktop ? DESKTOP_UA : MOBILE_UA,
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': navigator.language || 'en',
+          ...opts.headers,
         },
         responseType: 'text',
         connectTimeout: 15_000,
@@ -443,31 +446,82 @@ export async function fetchPage(url: string, opts: FetchOptions = {}): Promise<{
  * Download an image (a recipe photo or a video thumbnail) so it can be kept on the device. Native: CapacitorHttp,
  * which hands binary bodies back as base64. Web: plain fetch (often blocked by CORS, so callers keep the URL instead).
  */
-export async function fetchBlob(url: string, maxBytes = 8_000_000): Promise<Blob> {
+export interface BlobOptions {
+  maxBytes?: number
+  /** Sent as the Referer (native only): image hosts that turn away other sites' pages let their own through. */
+  referer?: string
+  desktop?: boolean
+}
+
+export async function fetchBlob(url: string, opts: BlobOptions | number = {}): Promise<Blob> {
+  const o: BlobOptions = typeof opts === 'number' ? { maxBytes: opts } : opts
+  const maxBytes = o.maxBytes ?? 8_000_000
   if (isNative) {
     const { CapacitorHttp } = await loadCore()
-    const res = await CapacitorHttp.get({
-      url,
-      headers: { 'User-Agent': MOBILE_UA, Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
-      responseType: 'blob',
-      connectTimeout: 15_000,
-      readTimeout: FETCH_TIMEOUT_MS,
-    })
+    const headers: Record<string, string> = {
+      'User-Agent': o.desktop ? DESKTOP_UA : MOBILE_UA,
+      Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+      'Accept-Language': navigator.language || 'en',
+    }
+    if (o.referer) headers.Referer = o.referer
+    const res = await CapacitorHttp.get({ url, headers, responseType: 'blob', connectTimeout: 15_000, readTimeout: FETCH_TIMEOUT_MS })
     if (res.status >= 400) throw new Error(`HTTP ${res.status}`)
     if (typeof res.data !== 'string') throw new Error('unexpected image data')
+    const type = Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1]?.split(';')[0].trim().toLowerCase()
+    // A bot check or an error page answered instead of the picture.
+    if (type && /^(text|application\/(json|xml|xhtml))/.test(type)) throw new Error(`not an image (${type})`)
     const b64 = res.data.includes(',') && res.data.startsWith('data:') ? res.data.slice(res.data.indexOf(',') + 1) : res.data
     if (b64.length * 0.75 > maxBytes) throw new Error('image too large')
     const bin = atob(b64)
     const bytes = new Uint8Array(bin.length)
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-    const type = Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1]
-    return new Blob([bytes], { type: type?.split(';')[0] || 'image/jpeg' })
+    return new Blob([bytes], { type: type?.startsWith('image/') ? type : sniffImageType(bytes) })
   }
-  const res = await fetch(url, { credentials: 'omit' })
+  const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const blob = await res.blob()
   if (blob.size > maxBytes) throw new Error('image too large')
   return blob
+}
+
+/** The image type from its first bytes, for hosts that send no (or the wrong) Content-Type. */
+export function sniffImageType(b: Uint8Array): string {
+  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg'
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png'
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif'
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to))
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp'
+  if (ascii(4, 8) === 'ftyp' && /avi[fs]/.test(ascii(8, 12))) return 'image/avif'
+  return 'image/jpeg'
+}
+
+/**
+ * A recipe photo, trying the ways image hosts let it through: as if from the recipe's own page (hotlink protection
+ * lets the site's own pages through), then with no page at all, then as a desktop browser. `http:` is tried as
+ * `https:` first (the app can't load plain http).
+ */
+export async function fetchImage(url: string, page?: string | null): Promise<Blob> {
+  const urls = url.startsWith('http://') ? ['https://' + url.slice(7), url] : [url]
+  let referer: string | undefined
+  try {
+    referer = page ? new URL(page).origin + '/' : new URL(url).origin + '/'
+  } catch {
+    referer = undefined
+  }
+  const tries: BlobOptions[] = isNative ? [{ referer }, {}, { desktop: true, referer }] : [{}]
+  let last: unknown = new Error('no image')
+  for (const u of urls) {
+    for (const t of tries) {
+      try {
+        return await fetchBlob(u, t)
+      } catch (err) {
+        last = err
+        // Too big or not an image won't change with other headers.
+        if (err instanceof Error && /too large/.test(err.message)) throw err
+      }
+    }
+  }
+  throw last
 }
 
 // ---------------------------------------------------------------------------

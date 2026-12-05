@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useIsPresent, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import {
-  ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, ExternalLink, Flame, Lock, Minus, MoreHorizontal,
+  ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, Crop, ExternalLink, Flame, ImagePlus, Lock, Minus, MoreHorizontal,
   Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -23,7 +23,10 @@ import { appWidth, fade, originEl, spring as springs } from '../lib/motion'
 import { useAuth } from '../lib/cloud'
 import { useWide } from '../lib/useWide'
 import { SendSheet } from '../components/social/SendSheet'
+import { flyToTab } from '../lib/fly'
 import { RecipeComments } from '../components/social/Comments'
+import { FindPhotoButton, PhotoFinder } from '../components/PhotoFinder'
+import { applyRecipePhoto, canAdjust } from '../lib/photoFinder'
 import './RecipeDetail.css'
 
 const spring = springs.settle
@@ -52,7 +55,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   }
   const [system, setSystem] = useState<UnitSystem>(settings.units)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
-  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share'>(null)
+  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share' | 'photo' | 'adjust'>(null)
   // With accounts in this build, Share offers sending it to a friend in the app (or as text); without, it's text.
   const accounts = useAuth((s) => s.status !== 'disabled')
 
@@ -186,8 +189,8 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   const actionsPart = (
     <>
       <div className="d-actions">
-        <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
-        <Action icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
+        <Action act="plan" icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
+        <Action act="shop" icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
         <Action
           icon={<BookMarked size={21} />}
           label={cookbookNames.length ? 'Saved' : 'Save'}
@@ -351,13 +354,22 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
 
   const sourcePart = (
     <>
+      {r.originalUrl && (
+        <a className="d-link" href={r.originalUrl} target="_blank" rel="noreferrer">
+          <ExternalLink size={16} /> Full recipe on {hostname(r.originalUrl)}
+        </a>
+      )}
       {r.sourceUrl && (
         <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">
-          <ExternalLink size={16} /> View original on {hostname(r.sourceUrl)}
+          <ExternalLink size={16} /> {r.originalUrl ? 'View the post on' : 'View original on'} {hostname(r.sourceUrl)}
         </a>
       )}
     </>
   )
+
+  // The recipe's photo flies from the button that did it into the toast that says where it went.
+  const flyFrom = (tab: 'plan' | 'groceries') =>
+    flyToTab(scroller.current?.closest('.stack-screen')?.querySelector(`[data-act="${tab === 'plan' ? 'plan' : 'shop'}"]`), tab, { picture: hero.current })
 
   const startCooking = () => {
     buzz('medium')
@@ -389,7 +401,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   const sheets = (
     <>
         <OnDemand open={sheet === 'plan'}>
-          <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
+          <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} onAdded={() => flyFrom('plan')} />
         </OnDemand>
         <OnDemand open={sheet === 'cookbooks'}>
           <CookbookPickerSheet open={sheet === 'cookbooks'} onClose={() => setSheet(null)} recipe={r} />
@@ -402,25 +414,23 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           factor={factor}
           system={system}
           onAdd={(ids) => {
-            const n = addRecipeToGroceries(r.id, factor, ids)
+            let n = 0
+            const undo = useData.getState().trackGroceries(() => (n = addRecipeToGroceries(r.id, factor, ids)))
             setSheet(null)
             buzz('success')
-            toast({
-              text: `${plural(n, 'item')} added to your list`,
-              icon: 'cart',
-              // Same as the planner's: jump to the list (closing the screens on top of it).
-              action: {
-                label: 'View',
-                run: () => {
-                  const { stack, popTo, setTab } = useNav.getState()
-                  setTab('groceries')
-                  if (stack.length) popTo(stack[0].key)
-                },
-              },
-            })
+            toast({ text: `${plural(n, 'item')} added to your list`, icon: 'cart', action: { label: 'Undo', run: undo } }, 5000)
+            flyFrom('groceries')
           }}
         />
         </OnDemand>
+        <PhotoFinder
+          open={sheet === 'photo' || sheet === 'adjust'}
+          mode={sheet === 'adjust' ? 'adjust' : 'find'}
+          recipe={r}
+          target={() => hero.current?.querySelector<HTMLElement>('.d-hero-img') ?? null}
+          onPick={(p) => applyRecipePhoto(r.id, p)}
+          onClose={() => setSheet(null)}
+        />
         <OnDemand open={sheet === 'share'}>
           <SendSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipe={r} onShareText={() => void doShare()} />
         </OnDemand>
@@ -428,6 +438,11 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
         <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
           <div className="menu">
             <MenuItem icon={<Pencil size={20} />} label="Edit recipe" onClick={() => { setSheet(null); nav.push({ name: 'edit', id: r.id }) }} />
+            {/* the photo lands in the hero: bring it into view first */}
+            <MenuItem icon={<ImagePlus size={20} />} label={r.image ? 'Change photo' : 'Find a photo'} onClick={() => { scroller.current?.scrollTo({ top: 0, behavior: 'smooth' }); setSheet('photo') }} />
+            {canAdjust(r.image) && (
+              <MenuItem icon={<Crop size={20} />} label="Adjust photo" onClick={() => { scroller.current?.scrollTo({ top: 0, behavior: 'smooth' }); setSheet('adjust') }} />
+            )}
             <MenuItem
               icon={<Check size={20} />}
               label="Mark as cooked today"
@@ -475,6 +490,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
             <div className="dw-side-scroll scroll-y">
               <div className="dw-photo" ref={hero}>
                 {heroImg}
+                {!r.image && <FindPhotoButton onClick={() => setSheet('photo')} />}
               </div>
               <motion.div
                 className="dw-info"
@@ -537,6 +553,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
       <div className="d-scroll scroll-y" ref={scroller}>
         <motion.div className="d-hero" style={{ y: heroY }} ref={hero}>
           {heroImg}
+          {!r.image && <FindPhotoButton onClick={() => setSheet('photo')} />}
         </motion.div>
 
         <motion.article
@@ -760,9 +777,9 @@ function Stat({ icon, label, value }: { icon?: ReactNode; label: string; value: 
   )
 }
 
-function Action({ icon, label, onClick, active }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean }) {
+function Action({ icon, label, onClick, active, act }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean; act?: string }) {
   return (
-    <button type="button" className={`d-action press ${active ? 'on' : ''}`} onClick={() => { buzz('light'); onClick() }}>
+    <button type="button" className={`d-action press ${active ? 'on' : ''}`} data-act={act} onClick={() => { buzz('light'); onClick() }}>
       <span className="d-action-icon">{icon}</span>
       <span>{label}</span>
     </button>

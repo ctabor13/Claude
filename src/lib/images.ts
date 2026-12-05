@@ -11,6 +11,8 @@ export function resolveImageSync(image?: string | null): string | undefined {
   if (!image) return undefined
   if (image.startsWith('cover:')) return coverUrl(image.slice(6))
   if (image.startsWith('img:')) return objectUrls.get(image)
+  // The app is served over https, where plain-http pictures are blocked.
+  if (image.startsWith('http://')) return 'https://' + image.slice(7)
   return image
 }
 

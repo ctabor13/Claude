@@ -44,3 +44,26 @@ export function dayLabel(t: number, now = Date.now()): string {
   if (days < 7) return weekdayLongFmt.format(t)
   return new Date(t).getFullYear() === new Date(now).getFullYear() ? dateFmt.format(t) : dateYearFmt.format(t)
 }
+
+/**
+ * How long you've had someone in your friends: "Friends since today", "Friends for 3 days", "Friends for 2 weeks",
+ * "Friends for 5 months", "Friends for 2 years".
+ */
+export function friendsFor(addedAt: number | null | undefined, now = Date.now()): string {
+  if (!addedAt) return 'Friends'
+  const days = Math.max(0, daysBetween(addedAt, now))
+  if (days === 0) return 'Friends since today'
+  if (days === 1) return 'Friends since yesterday'
+  if (days < 14) return `Friends for ${days} days`
+  if (days < 60) return `Friends for ${Math.floor(days / 7)} weeks`
+  const months = Math.floor(days / 30.44)
+  if (months < 24) return `Friends for ${months} months`
+  return `Friends for ${Math.floor(days / 365.25)} years`
+}
+
+const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+
+/** "March 2026", for the exact date behind friendsFor. */
+export function monthYear(t: number): string {
+  return monthFmt.format(t)
+}

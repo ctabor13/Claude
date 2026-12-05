@@ -9,7 +9,7 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import {
-  chatList, displayName, isUnread, openChat, shareList, shortName, social, unreadTotal, useSocial, type Chat, type Share,
+  chatList, displayName, isUnread, openChat, openProfile, shareList, shortName, social, unreadTotal, useSocial, type Chat, type Share,
 } from '../lib/cloud/social'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { HandleSheet, Spinner } from '../components/AccountSheets'
@@ -19,6 +19,7 @@ import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
 import { AddFriendSheet, FriendsList } from '../components/social/Friends'
 import { savedCopyOf, saveShareNow } from '../components/social/actions'
+import { preloadProfile } from './ProfileEntry'
 import './Inbox.css'
 
 type Tab = 'messages' | 'shared' | 'friends'
@@ -72,6 +73,11 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
       setSeenAt(now)
     }
   }, [tab, user])
+
+  // Friends' profiles are a tap away from here.
+  useEffect(() => {
+    if (signedIn) preloadProfile()
+  }, [signedIn])
 
   const ORDER: Tab[] = ['messages', 'shared', 'friends']
   const [dir, setDir] = useState(1)
@@ -334,6 +340,33 @@ function SharedWithYou({ seenAt }: { seenAt: number }) {
   const blocked = useSocial((s) => s.blocked)
   const list = useMemo(() => shareList({ shares, blocked }), [shares, blocked])
   const [first] = useState(() => new Set(list.map((s) => s.id)))
+  // Save all: every recipe here not in my box yet, one after another.
+  const recipes = useData((s) => s.recipes)
+  const unsaved = useMemo(() => list.filter((s) => !savedCopyOf(recipes, s)), [list, recipes])
+  const [saving, setSaving] = useState<number | null>(null)
+  const saveAll = async () => {
+    if (saving !== null || !unsaved.length) return
+    buzz('medium')
+    const todo = [...unsaved]
+    let ok = 0
+    for (let i = 0; i < todo.length; i++) {
+      setSaving(i)
+      try {
+        await social.saveShare(todo[i])
+        ok++
+      } catch {
+        /* counted below */
+      }
+    }
+    setSaving(null)
+    buzz(ok ? 'success' : 'error')
+    toast(
+      ok
+        ? { text: `Saved ${ok} ${ok === 1 ? 'recipe' : 'recipes'} to your box`, icon: 'check' }
+        : { text: 'Couldn’t save them. Try again.', icon: 'info' },
+      4500,
+    )
+  }
   if (!ready) return <Skeleton />
   if (list.length === 0) {
     return (
@@ -348,6 +381,15 @@ function SharedWithYou({ seenAt }: { seenAt: number }) {
   }
   return (
     <div className="inb-shares">
+      {unsaved.length > 1 && (
+        <div className="inb-saveall-row">
+          <span className="faint">{unsaved.length} not in your recipes yet</span>
+          <button type="button" className="btn btn-soft inb-saveall" disabled={saving !== null} onClick={() => void saveAll()}>
+            {saving !== null ? <Spinner size={15} /> : <Check size={16} strokeWidth={2.8} />}
+            {saving !== null ? `Saving ${saving + 1} of ${unsaved.length}` : 'Save all'}
+          </button>
+        </div>
+      )}
       {list.map((s, i) => (
         <ShareCard key={s.id} share={s} isNew={isFresh(s, seenAt)} enter={first.has(s.id) ? 'stagger' : 'fade'} i={i} />
       ))}
@@ -385,7 +427,15 @@ function ShareCard({ share, isNew, enter, i }: { share: Share; isNew: boolean; e
           {isNew && <span className="inb-new">New</span>}
         </span>
         <span className="inb-share-text">
-          <span className="inb-share-from">
+          {/* the sender opens their profile (the rest of the card opens the recipe) */}
+          <span
+            className="inb-share-from"
+            onClick={(e) => {
+              e.stopPropagation()
+              buzz('light')
+              openProfile(share.from)
+            }}
+          >
             <PersonAvatar uid={share.from} size={20} />
             {shortName(p, '…')} · {ago(share.createdAt)}
           </span>

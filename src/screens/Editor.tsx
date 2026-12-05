@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Camera, Check, ImagePlus, Link2, LoaderCircle, Minus, Plus, Quote, Sparkles, Timer, Trash2, X } from 'lucide-react'
+import { BookOpenText, Camera, Check, ImagePlus, Link2, LoaderCircle, Minus, Plus, Quote, Sparkles, Timer, Trash2, X } from 'lucide-react'
 import {
   useDeferredValue, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode,
   type TextareaHTMLAttributes,
@@ -11,6 +11,7 @@ import { toast } from '../store/toast'
 import { Sheet } from '../components/Sheet'
 import { RecipeImage } from '../components/RecipeImage'
 import { COLLECTION_COLORS } from '../components/CollectionIcon'
+import { PhotoActions, PhotoFinder } from '../components/PhotoFinder'
 import { pushBack } from '../lib/back'
 import { buzz } from '../lib/haptics'
 import { noteSuffix, plural } from '../lib/format'
@@ -43,6 +44,7 @@ interface Form {
   total: string
   sourceName: string
   sourceUrl: string
+  originalUrl: string
   cuisine: string
   course: Course | null
   tags: string[]
@@ -75,6 +77,7 @@ function toForm(r: RecipeDraft, title: string): Form {
     total: numStr(total),
     sourceName: r.sourceName ?? '',
     sourceUrl: r.sourceUrl ?? '',
+    originalUrl: r.originalUrl ?? '',
     cuisine: r.cuisine ?? '',
     course: r.course ?? null,
     tags: r.tags ?? [],
@@ -123,6 +126,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
   const [confirm, setConfirm] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [finder, setFinder] = useState<null | 'find' | 'adjust'>(null)
   const [scrolled, setScrolled] = useState(false)
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -232,6 +236,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
       totalMinutes: toNum(form.total),
       sourceName: form.sourceName.trim() || null,
       sourceUrl: cleanUrl(form.sourceUrl),
+      originalUrl: cleanUrl(form.originalUrl),
       cuisine: form.cuisine.trim() || null,
       course: form.course,
       tags: form.tags,
@@ -367,6 +372,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
               }}
             />
           </div>
+          <PhotoActions image={form.image} onFind={() => setFinder('find')} onAdjust={() => setFinder('adjust')} />
 
           {/* Title + description */}
           <div className="ed-pad">
@@ -504,8 +510,23 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
                     autoCapitalize="off"
                     autoComplete="off"
                     spellCheck={false}
-                    enterKeyHint="done"
+                    enterKeyHint="next"
                     aria-label="Source link"
+                  />
+                </label>
+                <label className="field">
+                  <BookOpenText size={18} />
+                  <input
+                    value={form.originalUrl}
+                    onChange={(e) => set('originalUrl', e.target.value)}
+                    placeholder="Full recipe page, if it's elsewhere (optional)"
+                    type="url"
+                    inputMode="url"
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                    aria-label="Full recipe link"
                   />
                 </label>
               </div>
@@ -632,6 +653,17 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
           </button>
         </div>
       </Sheet>
+      <PhotoFinder
+        open={finder !== null}
+        mode={finder ?? 'find'}
+        recipe={{ title: form.title, cuisine: form.cuisine, sourceUrl: form.sourceUrl, image: form.image }}
+        target={() => scroller.current?.querySelector<HTMLElement>('.ed-cover') ?? null}
+        onPick={(p) => {
+          if (p.image.startsWith('img:')) created.current.add(p.image)
+          setForm((f) => ({ ...f, image: p.image, imageColor: p.imageColor }))
+        }}
+        onClose={() => setFinder(null)}
+      />
     </div>
   )
 }

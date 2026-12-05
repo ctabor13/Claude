@@ -79,17 +79,30 @@ function resolve(v: Json, ids: Map<string, JsonObject>): Json {
   return v
 }
 
-function imageUrl(v: Json, ids: Map<string, JsonObject>): string {
+/** Every picture a node lists, biggest first (a WordPress recipe card often lists a 225x225 crop first). */
+function imageUrls(v: Json, ids: Map<string, JsonObject>): string[] {
+  const found: { url: string; area: number; n: number }[] = []
   for (const item of asArray(resolve(v, ids))) {
-    if (typeof item === 'string' && item.trim()) return item.trim()
-    if (isObject(item)) {
+    let url = ''
+    let area = 0
+    if (typeof item === 'string') url = item.trim()
+    else if (isObject(item)) {
       // An ImageObject's "@id" is often "https://site/#primaryimage", not an image.
       const id = item['@id']
-      const url = [item.url, item.contentUrl, id].flat().find((u): u is string => typeof u === 'string' && !!u.trim() && !(u === id && u.includes('#')))
-      if (url) return url.trim()
+      url = [item.url, item.contentUrl, id].flat().find((u): u is string => typeof u === 'string' && !!u.trim() && !(u === id && u.includes('#')))?.trim() ?? ''
+      const w = Number(item.width), h = Number(item.height)
+      if (w > 0) area = w * (h > 0 ? h : w * 0.75)
     }
+    if (!url || found.some((f) => f.url === url)) continue
+    found.push({ url, area: area || sizeFromName(url), n: found.length })
   }
-  return ''
+  return found.sort((a, b) => b.area - a.area || a.n - b.n).map((f) => f.url)
+}
+
+/** "dish-500x375.jpg" is 500 by 375; a name without a size is usually the original upload, so it ranks as large. */
+function sizeFromName(url: string): number {
+  const m = /[-_](\d{2,4})x(\d{2,4})(?=\.[a-z]{3,4}(?:[?#]|$))/i.exec(url)
+  return m ? Number(m[1]) * Number(m[2]) : 900_000
 }
 
 function personName(v: Json, ids: Map<string, JsonObject>): string {
@@ -169,8 +182,11 @@ function fromJsonLd(node: JsonObject, ids: Map<string, JsonObject>, allNodes: Js
   }
   readInstructions(node.recipeInstructions, null, out.steps)
 
-  const image = imageUrl(node.image ?? node.thumbnailUrl, ids)
-  if (image) out.image = image
+  const images = imageUrls(node.image ?? node.thumbnailUrl, ids)
+  if (images.length) {
+    out.image = images[0]
+    if (images.length > 1) out.images = images.slice(1)
+  }
 
   for (const y of asArray(node.recipeYield ?? node.yield)) {
     const s = parseServings(typeof y === 'string' ? cleanText(y) : y)
@@ -441,9 +457,18 @@ export function extractRecipeFromHtml(html: string, url?: string): ParsedRecipe 
   const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? meta(doc, 'og:url')
   const base = url || canonical || undefined
 
+  const twitterImage = meta(doc, 'twitter:image', 'twitter:image:src')
   const finish = (r: ParsedRecipe): ParsedRecipe => {
-    r.image = absolutize(r.image || ogImage || undefined, base)
+    // The recipe's own pictures first, then the page's share images: tried in turn when one won't download.
+    const pics: string[] = []
+    for (const src of [r.image, ...(r.images ?? []), ogImage, twitterImage]) {
+      const abs = absolutize(src?.replace(/&amp;/g, '&') || undefined, base)
+      if (abs && !pics.includes(abs) && !/\.svg(?:[?#]|$)/i.test(abs)) pics.push(abs)
+    }
+    r.image = pics[0]
     if (!r.image) delete r.image
+    if (pics.length > 1) r.images = pics.slice(1, 6)
+    else delete r.images
     r.sourceUrl = url || r.sourceUrl || canonical || undefined
     if (!r.sourceUrl) delete r.sourceUrl
     else r.sourceUrl = absolutize(r.sourceUrl, base)

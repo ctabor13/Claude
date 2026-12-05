@@ -29,7 +29,7 @@ src/
   lib/images.ts         image refs -> URLs (useImageUrl), storeImage() for user photos
   lib/persist.ts        IndexedDB -> localStorage -> memory fallback
   lib/cloud/            accounts (Firebase Auth), profiles + @handles, local-first sync to Firestore (lazy-loaded)
-  lib/cloud/social/     sharing recipes, comment threads, one-to-one messages, blocking (Firestore part lazy-loaded)
+  lib/cloud/social/     sharing recipes, comment threads, one-to-one messages, blocking, friend profiles (Firestore lazy)
   lib/dates.ts          local "YYYY-MM-DD" keys, week helpers, Intl formatting
   lib/format.ts         minutesLabel, shortMinutes, totalMinutes, hostname, plural
   lib/search.ts         searchRecipes, sortRecipes
@@ -43,7 +43,7 @@ src/
 
 - Four tabs (`recipes`, `cookbooks`, `plan`, `groceries`) stay mounted once visited. Each tab's root element is
   `<div className="tab-scroll scroll-y" data-tab-scroll="<tab>">` so tapping the active tab scrolls it to top.
-- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings' | 'inbox' | 'chat' | 'shared', ... })`, `nav.pop()`.
+- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings' | 'inbox' | 'chat' | 'shared' | 'profile' | 'showcase', ... })`, `nav.pop()`.
   Routes are typed in `store/nav.ts`. `App.tsx` wraps each in `<StackScreen>` which animates it in, adds swipe-right-to-go-back,
   and registers it with the back stack. Recipe detail opened from a card uses a shared-element morph:
   the card image has `layoutId={\`img-${origin}-${id}\`}`, `data-origin={layoutId}` and `transition={spring.morph}`, and the
@@ -59,6 +59,26 @@ src/
 `useData` (zustand). Read with selectors: `useData((s) => s.recipes[id])`. Call actions with
 `useData.getState().addRecipe(...)` or from a selector. Every action persists automatically (debounced).
 Destructive actions return an undo function; pair them with `toast({ text, icon: 'trash', action: { label: 'Undo', run: undo } })`.
+Prefer an Undo toast to a confirm dialog whenever an undo is possible. For additions to the shopping list (which merge into
+existing lines), wrap the change: `const undo = useData.getState().trackGroceries(() => addRecipesToGroceries(ids))`; the undo
+takes back only that change and keeps ticks made since.
+
+## Doing several things at once
+
+- **Select mode** (`store/selection.ts`): one store per kind (`useSelection` for recipes, `usePlanSelection`,
+  `useGrocerySelection`), each with a scope saying where the selection lives (`'library'`, `'col:<id>'`, `'plan'`, `'list'`).
+  A long-press starts it (`useHold` in `lib/useHold.ts`; call `consume()` in the click handler). `SelectBar`
+  (`components/SelectionBar.tsx`) is the shell: count, All/None, X, and the actions; it hides the tab bar on a phone
+  (`html.selecting`), ends on back/Escape and on a tab change, and on a keyboard Ctrl/Cmd+A selects all and Delete runs the
+  danger action. `SelectionBar` is the recipe bar (Cookbook or Move, Plan, List, Share, Delete or Remove).
+- **Batch sheets** (`components/BatchSheets.tsx`): add to or move between cookbooks, plan one per free day
+  (`planDays` / `planRecipes`), and `BatchShareSheet` (several recipes to friends, or as one text). Text for other apps comes
+  from `lib/shareText.ts` (recipes, a cookbook, the plan) through `shareOut()` in `lib/shareOut.ts`.
+- **Things fly to where they went** (`lib/fly.ts`): `flyToTab(elements, tab)` sends copies of recipe photos along an arc to a
+  tab (or, with a screen pushed, into the toast), which catches them with `.catch`; `flyToEach(elements, target)` sends each to
+  its own element (a day in the plan strip). Call them in the same handler as the action, before the list re-renders.
+  `recipeImages(ids, origin)` finds cards' photos by their `data-origin`. Nothing flies with reduced motion.
+- **Keys**: Escape is back everywhere (`main.tsx`), `/` searches the library.
 
 ## Feel
 
@@ -130,7 +150,7 @@ Firebase is configured in one place, `lib/cloud/config.ts` (`firebaseConfig`: em
 via `import.meta.glob`). When it is null, `useAuth().status` is `'disabled'` and no Firebase code ever loads.
 
 Bundles: only the small modules below marked *main* are in the main chunk. Everything that imports the Firebase SDK
-(`firebase.ts`, `session.ts`, `sync.ts`, `profiles.ts`, `images.ts`, `social/api.ts`) is reached through `import()`, so the
+(`firebase.ts`, `session.ts`, `sync.ts`, `profiles.ts`, `images.ts`, `social/api.ts`, `social/profileApi.ts`) is reached through `import()`, so the
 SDK lands in lazy chunks, which load when someone opens the sign-in sheet or a signed-in session resumes at launch.
 
 ```
@@ -214,7 +234,7 @@ together with the profile pointing at them), deletable by their owner; everythin
 two to four devices, profiles + handles, security rules) against the Auth + Firestore emulators via
 `firebase emulators:exec`; those files skip themselves when no emulator is running.
 
-## Sharing, comments and messages (lib/cloud/social/)
+## Sharing, comments, messages and profiles (lib/cloud/social/)
 
 Built on accounts: only for someone signed in (`useAuth().status === 'signedIn'`). Signed out, the inbox and the share
 sheet show "Sign in to share recipes and chat" with a button to Settings. In a build without accounts
@@ -222,12 +242,20 @@ sheet show "Sign in to share recipes and chat" with a button to Settings. In a b
 
 ```
 lib/cloud/social/
-  model.ts    main   types, ids, LIMITS, recipeSnapshot (what travels), draftFromShare (what is saved), isUnread, names
-  index.ts    main   useSocial store + initSocial() (App) + social.* actions; loads ./api with loadCloud() on first use
-  api.ts      lazy   Firestore: live lists, batched writes, photos (encodePhoto + a ~300px thumbnail), counts
+  model.ts      main  types, ids, LIMITS, recipeSnapshot (what travels), draftFromShare (what is saved), isUnread, names;
+                      the showcase: SHOWCASE caps, pickShowcase, planShowcase, showcaseDoc, draftFromShowcase, copyOf
+  index.ts      main  useSocial store + initSocial() (App) + social.* actions, openChat / openProfile; loads ./api
+                      with loadCloud() on first use; starts the showcase publisher with each signed-in session
+  showcase.ts   main  profiles: the publisher (startShowcase, useShowcase status, publishSoon), useProfiles +
+                      loadProfile (someone's showcase and the recipes I sent them), saveFromShowcase; loads ./profileApi
+  api.ts        lazy  Firestore: live lists, batched writes, photos (encodePhoto + a ~300px thumbnail), counts
+  profileApi.ts lazy  Firestore: read a showcase, publish mine (batched), shares I sent someone, card thumbnails
 components/social/   People (avatars, rows, HandleField, LookupResult, PeoplePicker, SignInPrompt), usePeople (usePerson,
-                     useLookup), Friends (list + add sheet), SendSheet, Comments, actions (save, add/remove friend), time
-screens/             Inbox (Messages | Shared | Friends), Chat, SharedRecipe (a received recipe; reuses RecipeDetail.css)
+                     useLookup), Friends (list + add sheet), SendSheet, Comments, actions (save, add/remove friend), time,
+                     SendRecipesSheet (pick several of mine for one person), SnapshotSections (read-only ingredients +
+                     method), MiniStars
+screens/             Inbox (Messages | Shared | Friends), Chat, SharedRecipe (a received recipe; reuses RecipeDetail.css),
+                     Profile + ShowcaseRecipe (lazy, through ProfileEntry: their own chunk)
 ```
 
 **Data model (Firestore).** All top-level, all in the "Shared features" section of `firestore.rules`; nothing of anyone
@@ -243,6 +271,8 @@ chats/{uidA_uidB}                { members[2] (sorted), lastAt, lastFrom, lastTe
 chats/{id}/messages/{id}         { from, kind: 'text' | 'recipe', text, at, share?: { id, title, image, thumb } }
 blocks/{uid}/users/{otherUid}    { at }                     private to uid; the rules read it to refuse blocked senders
 users/{uid}/friends/{friendUid}  { handle, displayName, addedAt }   uid's friends list: owner only, one way, not synced data
+profiles/{uid}/showcase/{recipeId}  { title, image, imageColor, thumb, favorite, rating, updatedAt, recipe }
+                                 uid's favourites and rated recipes: read by uid and by the friends uid added (not blocked)
 ```
 
 - *Sending a recipe* (`api.sendRecipeTo`) is one batch per recipient: thread (merge + `arrayUnion`: created the first
@@ -264,6 +294,19 @@ users/{uid}/friends/{friendUid}  { handle, displayName, addedAt }   uid's friend
 - *Friends:* a private, one-way list (like saved contacts): `social.addFriend` / `removeFriend` write
   `users/{me}/friends/{uid}` directly (live listener, not the sync engine, which only knows its own kinds). Nobody is
   asked or told. Friends come first in `PeoplePicker` (sending a recipe, a new message), then recent people.
+- *Profiles (showcase.ts):* favourites and ratings are private synced data, so each signed-in device publishes a
+  showcase from its local store: the `SHOWCASE` caps (60 most recent favourites, 60 most recent rated; untouched sample
+  recipes stay out), as `settings.showFavorites` / `showRatings` allow (both on unless off; they sync like any setting).
+  The publisher runs only while sync is `running` (so a device that hasn't joined the account never publishes or clears
+  it), a few seconds after recipes or those settings change (at most 30 s while changes keep coming). It keeps the key
+  each entry was written with (`social:showcase:<uid>` in persist, re-read from the server once a day, since other
+  devices publish too) and writes only what changed, in batches; entries that left are deleted. Device photos travel
+  as a ~360px thumbnail (`thumb`, within `LIMITS.thumb`); one that isn't on this device yet is retried once per session.
+  A refusal (`permission-denied`: the rules aren't published) sets `useShowcase` to `setup` and retries in 15 minutes.
+  Reading someone's profile (`loadProfile`, kept a minute) reads their showcase (one query, newest first) and the
+  shares I sent them (`from == me`, `to == them`); a refused showcase becomes `why: 'locked'` (they haven't added me,
+  or blocked me: the same answer) or `'setup'` (I can't read my own either), never an error. Saving one of their
+  recipes keeps its thumbnail as the photo and sets `origin` (`copyOf` finds it again).
 - *Blocking:* `blocks/{me}/users/{them}`. Their messages, recipes and thread invitations are refused by the rules
   (one way: I can still write to them); their chat, shares, comments and friend entry are hidden from me (and from every picker); they aren't told.
 - Queries are single-field (`array-contains`, `==`, or ordering within one subcollection), so no composite indexes need
@@ -272,16 +315,52 @@ users/{uid}/friends/{friendUid}  { handle, displayName, addedAt }   uid's friend
   thumbnail 60 000 characters, 50 people per thread, photo 1 MB.
 
 **UI.** Library header: inbox button (`MessageCircle`) with the unread badge, next to Settings. Inbox: a segmented
-control (Messages with unread count, Shared (with you) with "new" count, Friends: rows with message and remove, and
+control (Messages with unread count, Shared (with you) with "new" count, Friends: rows that open their profile, with message and remove, and
 "Add a friend" by @handle), a compose button (add friend on the Friends tab) (`PeoplePicker` by exact
 @handle, plus recent people from chats and shares), a "pick a handle" banner for people without one, blocked people.
 Chat: column-reverse scroller (newest at the bottom, stays pinned), bubbles grouped per sender, day headings, "Seen",
-recipe cards, linkified URLs, older messages on scroll-up, add/remove friend, block/unblock. RecipeDetail: Share opens `SendSheet`
+recipe cards, linkified URLs, older messages on scroll-up, add/remove friend, block/unblock; the header opens their profile.
+Profile: hero (avatar with a turning holo halo, name, @handle, "Friends for 4 months"), Send recipes / Message / Friends,
+numbers that jump to their section, "Between you" (two rows: from them, from you), Favourites | Rated grid; their
+recipes open in `ShowcaseRecipe` (read-only, card photo morphs in, Save to my recipes); two columns when wide; my own
+profile is the "how friends see me" preview (Settings > Your profile). Send recipes: `SendRecipesSheet`, then the picks
+fly from the stack by the button into the avatar (a quadratic swoop per card, motion values only), the avatar bumps
+as each lands and a ring fills as each is sent; reduced motion skips the flight. Several recipes go as one share each,
+the note once, as a message after the cards. RecipeDetail: Share opens `SendSheet`
 (friends, or "Share to other apps" for the system sheet); notes are headed "Private notes · Only you"; comments say who
 can see them ("Visible to you, Ana and Ben").
 
 **Tests.** `social/model.test.ts` (npm test). `social/social.rules.cloud.test.ts` (every allow and deny of the shared
-features, including people reaching into others' chats, shares, threads and friends lists, and blocked senders) and
+features, including people reaching into others' chats, shares, threads, friends lists and showcases, and blocked senders),
 `social/social.cloud.test.ts` (three people end to end through `api.ts`: friends, send with photo, save, one thread
-for everyone, chat both ways with unread counts, block/unblock, removal) run in `npm run test:cloud`.
+for everyone, chat both ways with unread counts, block/unblock, removal) and `profile.cloud.test.ts` (publishing a
+showcase, who can read it, unfavouriting and hiding, blocking, the shares I sent someone) run in `npm run test:cloud`.
 
+
+## Find a photo (lib/photoSearch/, components/PhotoFinder*.tsx, PhotoCropper.tsx)
+
+A recipe without a photo gets one from the web in a few taps: "Find a photo" over the empty hero (RecipeDetail), in
+its More menu ("Change photo", "Adjust photo"), and under the editor's cover. Everything but the doors is lazy:
+
+```
+components/PhotoFinder.tsx      main   <PhotoFinder mode="find"|"adjust">, <FindPhotoButton>, <PhotoActions> (editor)
+lib/photoFinder.ts              main   applyRecipePhoto (with Undo), canAdjust, preloadPhotoFinder
+components/PhotoFinderSheet.tsx lazy   the gallery sheet: search field, "Your photos" tile, thumbnails, More
+components/PhotoCropper.tsx     lazy   PhotoStage: look at one large, frame it 4:5, fly it into the hero
+lib/photoSearch/                lazy   sources, ranking, search, loading and storing, crop maths (index.ts lists them)
+```
+
+- *Sources.* The recipe's own page (JSON-LD image, og:image, big content images), Bing image search (DuckDuckGo when
+  Bing gives nothing usable), recipe sites through Discover's search, and Wikimedia Commons + Openverse. In the app
+  every source works (native HTTP). A browser can only use the ones that allow cross-origin requests (Commons,
+  Openverse, WordPress APIs that allow it) unless a CORS proxy is set; the gallery says so, and says "Photo search works
+  in the Android app" when nothing answers. Parsers are tested against saved answers (`fixtures.ts`).
+- *Ranking.* Junk (logos, icons, avatars, SVG/GIF), tiny pictures and odd shapes are left out, repeats (another size,
+  a CDN copy) are one; the page's own photo first, then the web search in its order mixed with recipe sites, then the
+  libraries. The first screenful waits for the quick sources (about 1.6 s at most); later finds go after it.
+- *Stage.* One `<img>` moved by motion values (centre, zoom) plus a clip box, so it grows out of its tile, fills the
+  frame and lands in the hero (`target()`) as one continuous thing. Drag, pinch, wheel, double-tap, Reset; "Use as is".
+  The chosen picture is downloaded with `fetchBlob` (no tainted canvas in the app); in a browser that can't read it,
+  it is used by its address, uncropped. The crop is drawn on a canvas (longest side 1600 px) and kept with
+  `storeImage`, so it is an "img:" photo that syncs like any other (sync re-encodes to 1000 px). It is stored after
+  the flight lands, so encoding never costs the flight frames.

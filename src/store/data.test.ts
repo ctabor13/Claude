@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/images', () => ({ deleteImage: vi.fn(async () => {}) }))
 
 import { deleteImage } from '../lib/images'
-import { defaultSettings, useData } from './data'
+import { defaultSettings, planDays, revertGroceryChange, useData } from './data'
 
 const st = () => useData.getState()
 
@@ -165,6 +165,187 @@ describe('several recipes at once', () => {
     const b = st().addRecipe({ title: 'B', ingredients: [{ raw: '1 carrot', quantity: 1, unit: null, name: 'carrot' }, { raw: '1 onion', quantity: 1, unit: null, name: 'onion' }] as never })
     expect(st().addRecipesToGroceries([a, b])).toBeGreaterThan(0)
     expect(st().groceries.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+const ing = (raw: string, quantity: number | null, name: string, unit: string | null = null) => ({ raw, quantity, unit, name })
+
+describe('cookbooks, several recipes at once', () => {
+  it('takes recipes out of a cookbook and the undo puts them back', () => {
+    const c = st().addCollection('Weeknights', '#9d7fff')
+    const d = st().addCollection('Baking', '#e7b416')
+    const a = st().addRecipe({ title: 'A', collectionIds: [c, d] })
+    const b = st().addRecipe({ title: 'B', collectionIds: [c] })
+    const undo = st().removeRecipesFromCollection([a, b], c)
+    expect(st().recipes[a].collectionIds).toEqual([d])
+    expect(st().recipes[b].collectionIds).toEqual([])
+    st().toggleFavorite(a)
+    undo()
+    expect(st().recipes[a].collectionIds).toEqual([c, d])
+    expect(st().recipes[b].collectionIds).toEqual([c])
+    // other edits made in between stay
+    expect(st().recipes[a].favorite).toBe(true)
+  })
+
+  it('moves recipes to another cookbook without doubling up', () => {
+    const c = st().addCollection('Weeknights', '#9d7fff')
+    const d = st().addCollection('Baking', '#e7b416')
+    const a = st().addRecipe({ title: 'A', collectionIds: [c] })
+    const b = st().addRecipe({ title: 'B', collectionIds: [c, d] })
+    const { moved, undo } = st().moveRecipesToCollection([a, b], c, d)
+    expect(moved).toBe(2)
+    expect(st().recipes[a].collectionIds).toEqual([d])
+    expect(st().recipes[b].collectionIds).toEqual([d])
+    undo()
+    expect(st().recipes[a].collectionIds).toEqual([c])
+    expect(st().recipes[b].collectionIds).toEqual([c, d])
+  })
+
+  it('does nothing when moving into a cookbook that is gone or the same one', () => {
+    const c = st().addCollection('Weeknights', '#9d7fff')
+    const a = st().addRecipe({ title: 'A', collectionIds: [c] })
+    expect(st().moveRecipesToCollection([a], c, 'nope').moved).toBe(0)
+    expect(st().moveRecipesToCollection([a], c, c).moved).toBe(0)
+    expect(st().recipes[a].collectionIds).toEqual([c])
+  })
+})
+
+describe('planning several meals', () => {
+  it('lands one per day from the start day', () => {
+    expect(planDays([], '2026-12-30', 4, 'dinner', true)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+  })
+
+  it('skips days that already have that meal, but not other meals', () => {
+    const a = st().addRecipe({ title: 'A' })
+    st().addPlanEntry('2026-12-08', 'dinner', a)
+    st().addPlanEntry('2026-12-09', 'lunch', a)
+    expect(planDays(st().plan, '2026-12-07', 3, 'dinner', true)).toEqual(['2026-12-07', '2026-12-09', '2026-12-10'])
+    expect(planDays(st().plan, '2026-12-07', 3, 'dinner', false)).toEqual(['2026-12-07', '2026-12-08', '2026-12-09'])
+  })
+
+  it('plans recipes into the free days, in order', () => {
+    const a = st().addRecipe({ title: 'A' })
+    const b = st().addRecipe({ title: 'B' })
+    const c = st().addRecipe({ title: 'C' })
+    st().addPlanEntry('2026-12-08', 'dinner', a)
+    const ids = st().planRecipes([b, c, 'missing'], '2026-12-07', 'dinner', { skipTaken: true })
+    expect(ids).toHaveLength(2)
+    const got = ids.map((id) => st().plan.find((p) => p.id === id)!)
+    expect(got.map((p) => [p.recipeId, p.date, p.slot])).toEqual([
+      [b, '2026-12-07', 'dinner'],
+      [c, '2026-12-09', 'dinner'],
+    ])
+  })
+
+  it('removes several meals with one undo', () => {
+    const a = st().addRecipe({ title: 'A' })
+    const p1 = st().addPlanEntry('2026-12-07', 'dinner', a)
+    const p2 = st().addPlanEntry('2026-12-08', 'dinner', a)
+    const p3 = st().addPlanEntry('2026-12-09', 'dinner', a)
+    const undo = st().removePlanEntries([p1, p3])
+    expect(st().plan.map((p) => p.id)).toEqual([p2])
+    undo()
+    expect(st().plan.map((p) => p.id).sort()).toEqual([p1, p2, p3].sort())
+  })
+
+  it('moves meals to another day and back', () => {
+    const a = st().addRecipe({ title: 'A' })
+    const p1 = st().addPlanEntry('2026-12-07', 'dinner', a)
+    const p2 = st().addPlanEntry('2026-12-08', 'lunch', a)
+    st().addPlanEntry('2026-12-10', 'breakfast', a)
+    const undo = st().movePlanEntries([p1, p2], '2026-12-10')
+    const at = (id: string) => st().plan.find((p) => p.id === id)!
+    expect([at(p1).date, at(p1).slot, at(p1).order]).toEqual(['2026-12-10', 'dinner', 1])
+    expect([at(p2).date, at(p2).slot, at(p2).order]).toEqual(['2026-12-10', 'lunch', 2])
+    undo()
+    expect(at(p1).date).toBe('2026-12-07')
+    expect(at(p2).date).toBe('2026-12-08')
+  })
+
+  it('repeats a week on the same weekdays, keeping servings and notes, without doubling', () => {
+    const a = st().addRecipe({ title: 'A' })
+    const p1 = st().addPlanEntry('2026-11-30', 'dinner', a)
+    st().updatePlanEntry(p1, { servings: 6 })
+    st().addPlanEntry('2026-12-02', 'lunch', null, 'Leftovers')
+    st().addPlanEntry('2026-12-07', 'dinner', a) // already there next week
+    st().addPlanEntry('2026-12-08', 'dinner', a) // outside the copied week
+    const ids = st().copyPlanDays('2026-11-30', '2026-12-07', 7)
+    expect(ids).toHaveLength(1)
+    const copy = st().plan.find((p) => p.id === ids[0])!
+    expect([copy.date, copy.slot, copy.note]).toEqual(['2026-12-09', 'lunch', 'Leftovers'])
+    expect(st().plan.filter((p) => p.date === '2026-12-07')).toHaveLength(1)
+    expect(st().copyPlanDays('2026-11-30', '2026-12-07', 7)).toEqual([])
+    // and across a month end, keeping the servings
+    const [dec] = st().copyPlanDays('2026-11-30', '2026-12-28', 1)
+    expect(st().plan.find((p) => p.id === dec)).toMatchObject({ date: '2026-12-28', servings: 6, recipeId: a })
+  })
+
+  it('adds just the chosen meals to the list, at their servings', () => {
+    const a = st().addRecipe({ title: 'A', servings: 2, ingredients: [ing('2 carrots', 2, 'carrots')] as never })
+    const b = st().addRecipe({ title: 'B', servings: 2, ingredients: [ing('1 onion', 1, 'onion')] as never })
+    const pa = st().addPlanEntry('2026-12-07', 'dinner', a)
+    st().updatePlanEntry(pa, { servings: 4 })
+    st().addPlanEntry('2026-12-08', 'dinner', b)
+    expect(st().addPlanEntriesToGroceries([pa])).toBe(1)
+    expect(st().groceries.map((g) => [g.name, g.quantity])).toEqual([['carrots', 4]])
+  })
+})
+
+describe('undo of adding to the list', () => {
+  it('takes away only what was added, and keeps ticks made since', () => {
+    st().addGroceryText('1 onion\nmilk')
+    const a = st().addRecipe({ title: 'Soup', ingredients: [ing('2 onions', 2, 'onions'), ing('3 carrots', 3, 'carrots')] as never })
+    const undo = st().trackGroceries(() => st().addRecipesToGroceries([a]))
+    const onion = st().groceries.find((g) => g.name.startsWith('onion'))!
+    expect(onion.quantity).toBe(3)
+    expect(st().groceries.some((g) => g.name === 'carrots')).toBe(true)
+    // tick the onions and add something by hand before undoing
+    st().toggleGrocery(onion.id)
+    st().addGroceryText('bread')
+    undo()
+    const names = st().groceries.map((g) => g.name)
+    expect(names).not.toContain('carrots')
+    expect(names).toContain('bread')
+    expect(names).toContain('milk')
+    const back = st().groceries.find((g) => g.id === onion.id)!
+    expect(back.quantity).toBe(1)
+    expect(back.sources).toEqual([])
+    expect(back.checked).toBe(true)
+  })
+
+  it('is a no-op when nothing changed', () => {
+    st().addGroceryText('milk')
+    const before = st().groceries
+    st().trackGroceries(() => {})()
+    expect(st().groceries).toBe(before)
+  })
+
+  it('brings back lines a change removed, at their place', () => {
+    const before = [{ id: 'a' }, { id: 'b' }, { id: 'c' }] as never as Parameters<typeof revertGroceryChange>[0]
+    const after = [before[0], before[2]]
+    expect(revertGroceryChange(before, after, after).map((g) => g.id)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('shopping list, several items at once', () => {
+  it('ticks several and the undo unticks only those', () => {
+    st().addGroceryText('milk\neggs\nbread')
+    const [bread, eggs, milk] = st().groceries.map((g) => g.id)
+    st().toggleGrocery(bread)
+    const undo = st().setGroceriesChecked([bread, eggs, milk], true)
+    expect(st().groceries.every((g) => g.checked)).toBe(true)
+    undo()
+    const checked = Object.fromEntries(st().groceries.map((g) => [g.id, g.checked]))
+    expect(checked).toEqual({ [bread]: true, [eggs]: false, [milk]: false })
+  })
+
+  it('removes several and puts them back in place', () => {
+    st().addGroceryText('milk\neggs\nbread\nbutter')
+    const order = st().groceries.map((g) => g.id)
+    const undo = st().removeGroceries([order[1], order[3]])
+    expect(st().groceries.map((g) => g.id)).toEqual([order[0], order[2]])
+    undo()
+    expect(st().groceries.map((g) => g.id)).toEqual(order)
   })
 })
 

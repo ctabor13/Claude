@@ -33,6 +33,18 @@ onBackButton(() => {
   return false
 })
 
+// Escape (a keyboard on a big screen or a laptop) is back: it closes the top sheet or screen, or ends select mode.
+// In a text box with nothing to close, it just leaves the box.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return
+  if (handleBack()) {
+    e.preventDefault()
+    return
+  }
+  const t = e.target as HTMLElement | null
+  if (t?.matches?.('input, textarea')) t.blur()
+})
+
 // Things shared into the app from other apps:
 //   a Walmart product        -> the Walmart cart sheet (a product pick)
 //   photos (one or several)  -> Scan a recipe: pages of one recipe, read with AI or on the phone

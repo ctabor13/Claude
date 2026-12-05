@@ -10,8 +10,8 @@ import {
   AnimatePresence, motion, useIsPresent, useMotionValue, useMotionValueEvent, useScroll, useTransform, type MotionValue,
 } from 'motion/react'
 import {
-  AlertCircle, ArrowLeft, BookmarkPlus, Camera, Check, ChefHat, CloudOff, Film, Globe, Info, PenLine, Plus, ScanLine,
-  SearchX, TextQuote, Timer, Users, WandSparkles, X,
+  AlertCircle, ArrowLeft, BookmarkPlus, Camera, Check, ChefHat, CloudOff, Film, Globe, Info, LogIn, PenLine, Plus, ScanLine,
+  SearchX, Smartphone, TextQuote, Timer, Users, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Ingredient } from '../types'
@@ -30,6 +30,8 @@ import {
 import { ImportProgress, ITEM_NAMES, ITEM_ORDER, STAGE_LABELS, type FoundItem, type ItemId } from '../lib/importProgress'
 import { isVideoUrl, planForUrl, runAiImport, runLinkImport, settled } from '../lib/importRun'
 import { browserAvailable, openRecipeBrowser } from '../lib/browser'
+import { friendlyMessage } from '../lib/cloud'
+import { sendToPhone, sendToPhoneAvailable, useLinks, whenSignedIn } from '../lib/cloud/links'
 import { COLLECTION_COLORS } from '../components/CollectionIcon'
 import { RecipeImage } from '../components/RecipeImage'
 import type { ImportProps } from './ImportEntry'
@@ -38,8 +40,10 @@ import './Import.css'
 type ErrorKind = ImportErrorKind | 'ai'
 type Phase =
   | { s: 'work' }
-  | { s: 'error'; kind: ErrorKind; title?: string; message: string; caption?: string }
+  | { s: 'error'; kind: ErrorKind; title?: string; message: string; caption?: string; signIn?: boolean }
   | { s: 'review'; draft: ParsedRecipe }
+  /** the web version: handed to the phone (id null while it's being sent) */
+  | { s: 'phone'; id: string | null }
 
 const now = () => performance.now()
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -93,9 +97,42 @@ export default function ImportScreen({ url, draft, text, favicon, from }: Import
       await finish(my, m, recipe)
     } catch (e) {
       if (my !== run.current) return
-      buzz('warning')
       const err = e instanceof ImportError ? e : new ImportError('unreachable', 'We couldn’t open that page.')
+      // The web version can't read other sites: the phone can. Signed in, the link goes straight there.
+      if (err.kind === 'blocked' && sendToPhoneAvailable()) {
+        if (await whenSignedIn()) {
+          if (my === run.current) void toPhone(my)
+          return
+        }
+        if (my !== run.current) return
+        buzz('warning')
+        setPhase({
+          s: 'error',
+          kind: 'blocked',
+          signIn: true,
+          title: 'Import this on your phone',
+          message: 'Browsers don’t let web apps read other sites. Sign in, and links you add here are imported by Igloo Eats on your phone.',
+        })
+        return
+      }
+      buzz('warning')
       setPhase({ s: 'error', kind: err.kind, message: err.message, caption: err.caption })
+    }
+  }
+
+  /** The web version: queue the link for the phone, then watch it there. */
+  const toPhone = async (my = ++run.current) => {
+    if (!url) return
+    setPhase({ s: 'phone', id: null })
+    try {
+      const id = await sendToPhone(url)
+      if (my !== run.current) return
+      buzz('success')
+      setPhase({ s: 'phone', id })
+    } catch (e) {
+      if (my !== run.current) return
+      buzz('warning')
+      setPhase({ s: 'error', kind: 'blocked', title: 'Couldn’t send it to your phone', message: friendlyMessage(e) ?? 'Check your connection and try again.' })
     }
   }
 
@@ -144,6 +181,34 @@ export default function ImportScreen({ url, draft, text, favicon, from }: Import
     if (p.kind === 'invalid') return null
     const ai = aiImportAvailable()
     const items: ReactNode[] = []
+    if (p.signIn) {
+      return [
+        <motion.button
+          key="signin"
+          type="button"
+          className="btn btn-primary btn-block"
+          whileTap={{ scale: 0.96 }}
+          onClick={() => {
+            run.current++
+            nav.pop()
+            nav.push({ name: 'settings' })
+          }}
+        >
+          <LogIn size={18} strokeWidth={2.4} /> Sign in
+        </motion.button>,
+        <motion.button key="text" type="button" className="btn btn-soft btn-block" whileTap={{ scale: 0.96 }} onClick={() => toText(text ?? '')}>
+          <TextQuote size={18} strokeWidth={2.4} /> Paste the text instead
+        </motion.button>,
+      ]
+    }
+    // Sending to the phone failed (offline, say): offer it again.
+    if (p.kind === 'blocked' && sendToPhoneAvailable() && url) {
+      items.push(
+        <motion.button key="phone" type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={() => void toPhone()}>
+          <Smartphone size={18} strokeWidth={2.4} /> Send to my phone
+        </motion.button>,
+      )
+    }
     if (p.kind === 'ai') {
       if (lastAi?.image) {
         items.push(
@@ -239,6 +304,9 @@ export default function ImportScreen({ url, draft, text, favicon, from }: Import
             ai={mode === 'ai'}
             error={phase.s === 'error' ? phase : null}
             errorActions={errorActions}
+            phone={phase.s === 'phone' ? phase : null}
+            onText={() => toText(text ?? '')}
+            onResend={() => void toPhone()}
             onClose={close}
           />
         )}
@@ -296,7 +364,7 @@ function useProgress(model: ImportProgress | null): { value: MotionValue<number>
 /* =============================================================== importing */
 
 function Importing({
-  url, favicon, model, found, photoId, ai, error, errorActions, onClose,
+  url, favicon, model, found, photoId, ai, error, errorActions, phone, onText, onResend, onClose,
 }: {
   url: string
   favicon?: string
@@ -306,11 +374,14 @@ function Importing({
   ai: boolean
   error: Extract<Phase, { s: 'error' }> | null
   errorActions: ReactNode
+  phone: Extract<Phase, { s: 'phone' }> | null
+  onText: () => void
+  onResend: () => void
   onClose: () => void
 }) {
   const p = useProgress(model)
   const has = (id: ItemId) => p.items.find((i) => i.id === id)
-  const state = error ? 'error' : p.done ? 'done' : 'work'
+  const state = error ? 'error' : phone ? 'phone' : p.done ? 'done' : 'work'
   const host = hostname(url) ?? 'the page'
   const pct = useRef<HTMLSpanElement>(null)
   useMotionValueEvent(p.value, 'change', (v) => {
@@ -323,7 +394,7 @@ function Importing({
         <button type="button" className="icon-btn" aria-label={error ? 'Close' : 'Stop importing'} onClick={onClose}>
           <X size={22} strokeWidth={2.4} />
         </button>
-        <span className="kicker">{ai ? 'Reading with AI' : 'Importing'}</span>
+        <span className="kicker">{ai ? 'Reading with AI' : phone ? 'Send to phone' : 'Importing'}</span>
         <span className="imp-top-gap" />
       </header>
 
@@ -331,7 +402,9 @@ function Importing({
         <SiteCard url={url} host={host} favicon={favicon} found={found} has={has} state={state} photoId={photoId} errorKind={error?.kind} />
 
         <AnimatePresence mode="popLayout" initial={false}>
-          {error ? (
+          {phone ? (
+            <PhonePanel key="phone" id={phone.id} onText={onText} onResend={onResend} onClose={onClose} />
+          ) : error ? (
             <motion.div key="error" className="imp-error" role="alert" initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={spring.settle}>
               <h2 className="display">{error.title ?? ERROR_TITLES[error.kind]}</h2>
               <p className="muted">{error.message}</p>
@@ -367,6 +440,131 @@ function Importing({
         </AnimatePresence>
       </div>
     </motion.div>
+  )
+}
+
+type PhoneStage = 'sending' | 'waiting' | 'working' | 'arriving' | 'done' | 'failed'
+
+const PHONE_COPY: Record<PhoneStage, { title: string; body: string }> = {
+  sending: { title: 'Sending it to your phone', body: 'One moment…' },
+  waiting: {
+    title: 'Sent to your phone',
+    body: 'Open Igloo Eats on your phone and it imports this link. You can close this: the recipe shows up in your recipes by itself.',
+  },
+  working: { title: 'Your phone is reading it', body: 'Finding the ingredients and steps…' },
+  arriving: { title: 'Almost here', body: 'Your phone has it. Bringing it over…' },
+  done: { title: 'Added from your phone', body: '' },
+  failed: { title: 'Your phone couldn’t read it', body: 'Open it on your phone for more ways in, or paste the text here.' },
+}
+
+/** The web version, once a link is handed to the phone: what the phone is doing with it, live, until the recipe is here. */
+function PhonePanel({ id, onText, onResend, onClose }: { id: string | null; onText: () => void; onResend: () => void; onClose: () => void }) {
+  const link = useLinks((s) => (id ? s.links.find((l) => l.id === id) : undefined))
+  const recipeId = link?.status === 'done' ? link.recipeId : null
+  const recipe = useData((s) => (recipeId ? s.recipes[recipeId] : undefined))
+  const stage: PhoneStage = !id
+    ? 'sending'
+    : link?.status === 'failed'
+      ? 'failed'
+      : link?.status === 'done'
+        ? recipe
+          ? 'done'
+          : 'arriving'
+        : link?.status === 'working'
+          ? 'working'
+          : 'waiting'
+  useEffect(() => {
+    if (stage === 'done') buzz('success')
+    else if (stage === 'failed') buzz('warning')
+  }, [stage])
+  const copy = PHONE_COPY[stage]
+  const body = stage === 'failed' && link?.error ? `${link.error.replace(/\s*Paste the recipe text.*$/i, '')} ${copy.body}` : copy.body
+  const open = () => {
+    if (!recipe) return
+    buzz('light')
+    nav.pop()
+    setTimeout(() => nav.openRecipe(recipe.id), 80)
+  }
+
+  return (
+    <motion.div className="imp-error imp-phone" data-stage={stage} role="status" aria-live="polite" initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={spring.settle}>
+      <PhoneBeam stage={stage} />
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.div key={stage} className="imp-phone-copy" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }} transition={spring.settle}>
+          <h2 className="display">{copy.title}</h2>
+          {stage === 'done' && recipe ? (
+            <motion.button type="button" className="imp-phone-recipe" onClick={open} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring.pop, delay: 0.08 }}>
+              <span className="imp-phone-thumb">
+                <RecipeImage image={recipe.image} eager alt="" />
+              </span>
+              <b>{recipe.title || 'Untitled recipe'}</b>
+            </motion.button>
+          ) : (
+            <p className="muted">{body}</p>
+          )}
+        </motion.div>
+      </AnimatePresence>
+      <div className="imp-error-actions">
+        {stage === 'done' ? (
+          <>
+            <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={open}>
+              <ChefHat size={18} strokeWidth={2.4} /> Open recipe
+            </motion.button>
+            <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
+              Done
+            </button>
+          </>
+        ) : stage === 'failed' ? (
+          <>
+            <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={onText}>
+              <TextQuote size={18} strokeWidth={2.4} /> Paste the text instead
+            </motion.button>
+            <motion.button type="button" className="btn btn-soft btn-block" whileTap={{ scale: 0.96 }} onClick={onResend}>
+              <Smartphone size={18} strokeWidth={2.4} /> Send it again
+            </motion.button>
+            <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
+              Close
+            </button>
+          </>
+        ) : (
+          <>
+            <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.96 }} onClick={onClose} disabled={stage === 'sending'}>
+              <Check size={18} strokeWidth={2.6} /> Done
+            </motion.button>
+            <button type="button" className="btn btn-ghost btn-block" onClick={onText}>
+              Paste the text instead
+            </button>
+          </>
+        )}
+      </div>
+    </motion.div>
+  )
+}
+
+/** The page and the phone, with dots running between them: out while the phone works, back while the recipe comes over. */
+function PhoneBeam({ stage }: { stage: PhoneStage }) {
+  const moving = stage !== 'done' && stage !== 'failed'
+  return (
+    <div className="imp-beamrow" data-moving={moving ? '' : undefined} data-dir={stage === 'arriving' ? 'back' : undefined} aria-hidden>
+      <span className="imp-beam-end">
+        <Globe size={20} strokeWidth={2.2} />
+      </span>
+      <span className="imp-beam-track">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <i key={i} style={{ '--i': i } as CSSProperties} />
+        ))}
+      </span>
+      <span className={`imp-beam-end phone ${stage}`}>
+        <Smartphone size={22} strokeWidth={2.2} />
+        <AnimatePresence>
+          {stage === 'done' && (
+            <motion.b className="imp-beam-badge" initial={{ scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }} transition={spring.pop}>
+              <Check size={12} strokeWidth={3.6} />
+            </motion.b>
+          )}
+        </AnimatePresence>
+      </span>
+    </div>
   )
 }
 
@@ -413,7 +611,7 @@ function SiteCard({
   favicon?: string
   found: ParsedRecipe | null
   has: (id: ItemId) => FoundItem | undefined
-  state: 'work' | 'done' | 'error'
+  state: 'work' | 'done' | 'error' | 'phone'
   photoId: string
   errorKind?: ErrorKind
 }) {
@@ -438,6 +636,11 @@ function SiteCard({
           <b>{handle ?? host}</b>
           <span className="faint">{handle ? host : path}</span>
         </div>
+        {state === 'phone' && (
+          <motion.span className="imp-card-flag phone" initial={{ scale: 0, rotate: 20 }} animate={{ scale: 1, rotate: 0 }} transition={spring.pop}>
+            <Smartphone size={18} strokeWidth={2.4} />
+          </motion.span>
+        )}
         {state === 'error' && (
           <motion.span className="imp-card-flag" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring.pop}>
             {errorKind === 'offline' ? <CloudOff size={18} /> : errorKind === 'nocaption' ? <Film size={18} /> : errorKind === 'ai' ? <WandSparkles size={18} /> : errorKind === 'notfound' ? <SearchX size={18} /> : <Globe size={18} />}

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Clock } from 'lucide-react'
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Recipe } from '../types'
 import { RecipeImage } from './RecipeImage'
 import { HeartButton } from './HeartButton'
@@ -9,7 +9,8 @@ import { nav } from '../store/nav'
 import { shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
-import { useIsSelected, useSelection } from '../store/selection'
+import { LIBRARY, useIsSelected, useSelection } from '../store/selection'
+import { useHold } from '../lib/useHold'
 
 /** How a card arrives: staggered with the first screenful of its list, a quick fade later (filters), or not at all. */
 export type CardEnter = 'stagger' | 'fade' | 'none'
@@ -21,55 +22,10 @@ interface Props {
   index?: number
   variant?: 'grid' | 'wide' | 'row'
   enter?: CardEnter
-  /** part of the library's main list: a long-press starts selecting several recipes */
+  /** part of a main list (the library, a cookbook): a long-press starts selecting several recipes */
   selectable?: boolean
-}
-
-/** Holding a card this long (without moving) starts select mode. */
-const HOLD_MS = 440
-
-/**
- * Long-press for a card: fires once the finger has rested HOLD_MS; scrolling (moving more than a few pixels) or
- * lifting first cancels it. `fired` tells the click that follows a long-press to do nothing.
- */
-function useHold(onHold: () => void, enabled: boolean) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const start = useRef<{ x: number; y: number } | null>(null)
-  const fired = useRef(false)
-  const cancel = () => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-    start.current = null
-  }
-  useEffect(() => cancel, [])
-  if (!enabled) return { fired, handlers: {} }
-  return {
-    fired,
-    handlers: {
-      onPointerDown: (e: ReactPointerEvent) => {
-        if (e.pointerType === 'mouse' && e.button !== 0) return
-        fired.current = false
-        start.current = { x: e.clientX, y: e.clientY }
-        if (timer.current) clearTimeout(timer.current)
-        timer.current = setTimeout(() => {
-          timer.current = null
-          fired.current = true
-          onHold()
-        }, HOLD_MS)
-      },
-      onPointerMove: (e: ReactPointerEvent) => {
-        const s = start.current
-        if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 9) cancel()
-      },
-      onPointerUp: cancel,
-      onPointerCancel: cancel,
-      onPointerLeave: cancel,
-      onContextMenu: (e: React.MouseEvent) => {
-        // a long-press on Android (or a right-click) would open the system menu over the card
-        e.preventDefault()
-      },
-    },
-  }
+  /** where that selection lives (store/selection.ts): the library, or 'col:<id>' inside a cookbook */
+  scope?: string
 }
 
 /**
@@ -92,13 +48,13 @@ const STAGGER_MAX = 10
  * Memoised: a list re-renders on every data change (a heart, a rating), and each card holds a shared-
  * element node; only cards whose recipe actually changed should re-render (and be re-measured).
  */
-export const RecipeCard = memo(function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid', enter = 'stagger', selectable = false }: Props) {
+export const RecipeCard = memo(function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid', enter = 'stagger', selectable = false, scope = LIBRARY }: Props) {
   const toggleFavorite = useData((s) => s.toggleFavorite)
-  const selecting = useSelection((s) => s.active) && selectable
-  const selected = useIsSelected(r.id) && selectable
+  const selecting = useSelection((s) => s.active && s.scope === scope) && selectable
+  const selected = useIsSelected(r.id, scope) && selectable
   const hold = useHold(() => {
     buzz('medium')
-    useSelection.getState().start(r.id)
+    useSelection.getState().start(r.id, scope)
   }, selectable)
   const t = shortMinutes(totalMinutes(r))
   const layoutId = `img-${origin}-${r.id}`
@@ -108,10 +64,7 @@ export const RecipeCard = memo(function RecipeCard({ recipe: r, origin, index = 
   )
   const style = enterClass === 'enter-stagger' ? ({ '--i': index } as CSSProperties) : undefined
   const open = () => {
-    if (hold.fired.current) {
-      hold.fired.current = false
-      return
-    }
+    if (hold.consume()) return
     if (selecting) {
       buzz('selection')
       useSelection.getState().toggle(r.id)

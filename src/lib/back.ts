@@ -98,6 +98,8 @@ export function handleBack(): boolean {
   const top = entries.pop()
   if (!top) return false
   top.fn()
+  // (from the popstate listener this is a no-op; from Escape it steps the browser history back to match)
+  queueSync()
   return true
 }
 

@@ -339,3 +339,39 @@ describe('extractRecipeFromHtml: Open Graph caption pages', () => {
     expect(extractRecipeFromHtml('')).toBeNull()
   })
 })
+
+describe('recipe pictures', () => {
+  const card = (image: unknown, head = '') =>
+    page(`${head}<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'Crunchwrap', image, recipeIngredient: ['1 tortilla', '1 cup beef'], recipeInstructions: ['Fold it.'] })}</script>`, '')
+
+  it('picks the full-size upload over the square crops a recipe card lists first, and keeps the rest to fall back on', () => {
+    const r = extractRecipeFromHtml(
+      card(
+        ['https://airfried.com/wp-content/uploads/wrap-225x225.jpg', 'https://airfried.com/wp-content/uploads/wrap-260x195.jpg', 'https://airfried.com/wp-content/uploads/wrap.jpg'],
+        '<meta property="og:image" content="https://airfried.com/wp-content/uploads/wrap-1200x630.jpg">',
+      ),
+      'https://airfried.com/homemade-crunchwrap/',
+    )!
+    expect(r.image).toBe('https://airfried.com/wp-content/uploads/wrap.jpg')
+    expect(r.images).toEqual([
+      'https://airfried.com/wp-content/uploads/wrap-260x195.jpg',
+      'https://airfried.com/wp-content/uploads/wrap-225x225.jpg',
+      'https://airfried.com/wp-content/uploads/wrap-1200x630.jpg',
+    ])
+  })
+
+  it('ranks image objects by their size, decodes &amp; and skips SVG logos', () => {
+    const r = extractRecipeFromHtml(
+      card(
+        [
+          { '@type': 'ImageObject', url: 'https://cdn.example.com/small.jpg', width: 300, height: 200 },
+          { '@type': 'ImageObject', url: 'https://cdn.example.com/big.jpg?w=1&amp;h=2', width: 1600, height: 900 },
+        ],
+        '<meta property="og:image" content="https://example.com/logo.svg">',
+      ),
+      'https://example.com/r',
+    )!
+    expect(r.image).toBe('https://cdn.example.com/big.jpg?w=1&h=2')
+    expect(r.images).toEqual(['https://cdn.example.com/small.jpg'])
+  })
+})

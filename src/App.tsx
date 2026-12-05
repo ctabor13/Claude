@@ -17,11 +17,13 @@ import { SettingsScreen } from './screens/Settings'
 import { Inbox } from './screens/Inbox'
 import { ChatScreen } from './screens/Chat'
 import { SharedRecipe } from './screens/SharedRecipe'
+import { ProfileRoute, ShowcaseRoute } from './screens/ProfileEntry'
 import { DiscoverRoute } from './screens/DiscoverEntry'
 import { ImportRoute } from './screens/ImportEntry'
 import { ScanRoute } from './screens/ScanEntry'
 import { FileImportRoute } from './screens/FileImportEntry'
 import { initSocial } from './lib/cloud/social'
+import { initLinks } from './lib/cloud/links'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
@@ -58,6 +60,8 @@ export default function App() {
   useEffect(() => setHapticsEnabled(haptics), [haptics])
   // Sharing, comments and messages follow whoever is signed in (nothing loads when nobody is).
   useEffect(() => initSocial(), [])
+  // Links sent from the web version: the phone imports them, the web hears when they're done.
+  useEffect(() => initLinks(), [])
 
   // Keep visited tabs mounted so their scroll position and state survive tab switches. The others are
   // mounted quietly in idle time after start-up, so the first visit to a tab is as instant as the rest.
@@ -175,6 +179,14 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       break
     case 'shared':
       body = <SharedRecipe id={r.id} />
+      break
+    case 'profile':
+      body = <ProfileRoute uid={r.uid} />
+      break
+    case 'showcase':
+      // opened from a card on a profile: its photo flies in
+      kind = r.origin ? 'morph' : 'slide'
+      body = <ShowcaseRoute uid={r.uid} id={r.id} origin={r.origin} />
       break
     case 'discover':
       body = <DiscoverRoute query={r.query} open={r.open} />

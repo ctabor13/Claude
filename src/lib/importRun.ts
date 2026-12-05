@@ -86,10 +86,17 @@ export async function runPageImport(page: BrowserPage, model: ImportProgress, op
   // Let the bar move before the (synchronous) parse of a large page.
   await new Promise((r) => setTimeout(r, 30))
   model.stage('read', now())
-  const recipe = recipeFromHtml(page.html, page.url)
-  if (!recipe) {
+  const read = recipeFromHtml(page.html, page.url)
+  if (!read) {
     throw new ImportError('notfound', "This page doesn't have a recipe card we can read. Try the recipe's own page, or keep browsing.")
   }
+  // The page's share picture, as the browser saw it, is one more to try.
+  const recipe: ParsedRecipe =
+    page.image && /^https?:/i.test(page.image) && page.image !== read.image && !read.images?.includes(page.image)
+      ? read.image
+        ? { ...read, images: [...(read.images ?? []), page.image] }
+        : { ...read, image: page.image }
+      : read
   revealFound(model, recipe)
   opts.onFound?.(recipe)
   const kept = await keepImageLocally(recipe, (e) => model.stage(e.stage === 'found' ? 'read' : e.stage, now()))

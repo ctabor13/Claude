@@ -380,3 +380,20 @@
     padding-right: max(0px, calc((100% - 800px) / 2));
   }
 }
+
+/* Shared with you: save every recipe not saved yet in one go */
+.inb-saveall-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.inb-saveall {
+  min-height: 38px;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 14px;
+}

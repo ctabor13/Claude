@@ -14,6 +14,8 @@ rules_version = '2';
 //     /messages/{id}
 //   blocks/{uid}/users/{other}  people uid has blocked               read + write: uid only
 //   users/{uid}/friends/{other} uid's friends list (one way)         read + write: uid only
+//   profiles/{uid}/showcase/{id} uid's favourites and rated recipes  read: uid + the friends uid added (not blocked)
+//                                                                    write: uid only
 // Anything not matched below is denied (Firestore's default).
 //
 // Extending (sharing, comments, messages): give each new feature its own top-level collection with its own
@@ -120,8 +122,8 @@ service cloud.firestore {
     }
 
     // ---- Shared features -------------------------------------------------------------------------------------
-    // Sharing recipes, comments and messages (src/lib/cloud/social/). Limits here mirror LIMITS in
-    // src/lib/cloud/social/model.ts. Tested by src/lib/cloud/social/social.rules.cloud.test.ts.
+    // Sharing recipes, comments, messages and profiles (src/lib/cloud/social/). Limits here mirror LIMITS (and
+    // SHOWCASE) in src/lib/cloud/social/model.ts. Tested by src/lib/cloud/social/social.rules.cloud.test.ts.
 
     // Has `owner` blocked `uid`? Blocked people can't message `owner`, send them recipes or add them to threads.
     function blockedBy(owner, uid) {
@@ -155,6 +157,39 @@ service cloud.firestore {
         && optString(request.resource.data, 'displayName', 80)
         && (request.resource.data.addedAt == request.time
           || (resource != null && request.resource.data.addedAt == resource.data.addedAt));
+    }
+
+    // ---- Showcase: profiles/{uid}/showcase/{recipeId} -----------------------------------------------------------
+    // What friends see on someone's profile: their most recent favourites and rated recipes (60 of each, kept to by
+    // the app: rules can't count), published by their own devices from their recipes.
+    // { title, image, imageColor, thumb, favorite, rating (1-5 or null), updatedAt (the recipe's, client ms),
+    //   recipe (a snapshot as shares carry it: no notes, no AI key) }. Each entry is a favourite, rated, or both.
+    // Read by the owner and by the people the owner added as friends (users/{uid}/friends/{them}), unless blocked:
+    // being someone's friend is their choice, one way, so only their list opens it.
+    function validShowcase(d) {
+      return d.keys().hasOnly(['title', 'image', 'imageColor', 'thumb', 'favorite', 'rating', 'updatedAt', 'recipe'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && optString(d, 'image', 2048)
+        && optString(d, 'imageColor', 40)
+        && optString(d, 'thumb', 60000)
+        && d.favorite is bool
+        && (d.get('rating', null) == null || (d.rating is number && d.rating > 0 && d.rating <= 5))
+        && (d.favorite == true || d.get('rating', null) != null)
+        && d.updatedAt is number
+        && d.recipe is map;
+    }
+
+    // Did `owner` add me to their friends list?
+    function friendOf(owner) {
+      return exists(/databases/$(database)/documents/users/$(owner)/friends/$(me()));
+    }
+
+    match /profiles/{uid}/showcase/{recipeId} {
+      allow read: if isUser(uid) || (signedIn() && friendOf(uid) && !blockedBy(uid, me()));
+      allow create, update: if isUser(uid)
+        && recipeId.size() <= 128
+        && validShowcase(request.resource.data);
+      allow delete: if isUser(uid);
     }
 
     // ---- Comment threads: threads/{ownerUid_recipeId} = { owner, recipeId, title, members, updatedAt } ----------

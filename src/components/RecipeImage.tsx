@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ChefHat } from 'lucide-react'
 import { useImageUrl } from '../lib/images'
+import { healRemoteImage } from '../lib/imageHeal'
 
 interface Props {
   image?: string | null
@@ -34,10 +35,13 @@ export function RecipeImage({ image, color, alt = '', className = '', eager }: P
           src={url}
           alt={alt}
           draggable={false}
+          // Image hosts that refuse other sites' pages (hotlink protection) let a request with no page through.
+          referrerPolicy="no-referrer"
           loading={eager ? 'eager' : 'lazy'}
           decoding={instant ? 'sync' : 'async'}
           className={loaded || instant ? (instant ? 'in now' : 'in') : ''}
           onLoad={done}
+          onError={() => healRemoteImage(image)}
           ref={(el) => {
             if (el?.complete && el.naturalWidth && !loaded) done()
           }}

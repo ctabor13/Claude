@@ -4,7 +4,7 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import {
   ArrowLeft, ArrowUpRight, BookmarkCheck, BookmarkPlus, Check, ChevronDown, CirclePlay, CloudOff, Cookie, Drumstick,
-  ExternalLink, Globe, History, Leaf, LoaderCircle, Minus, Music2, Pin, RotateCw, Salad, Search, SearchX, Share2, Soup,
+  ExternalLink, Globe, History, Leaf, LoaderCircle, Minus, Music2, Pin, RotateCw, Salad, Search, SearchX, Share2, Smartphone, Soup,
   Timer, Utensils, X,
 } from 'lucide-react'
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
@@ -18,6 +18,8 @@ import { openExternal } from '../lib/platform'
 import { openRecipeBrowser } from '../lib/browser'
 import { hostname, minutesLabel, plural, totalMinutes } from '../lib/format'
 import { draftToRecipe, keepImageLocally } from '../lib/importRecipe'
+import { friendlyMessage, useAuth } from '../lib/cloud'
+import { sendToPhone, sendToPhoneAvailable } from '../lib/cloud/links'
 import type { ParsedRecipe } from '../lib/parse'
 import {
   addRecent, appendMerged, appFetcher, cachedRecipe, cachedSearch, clearRecents, ELSEWHERE, getRecents, historyFor,
@@ -839,6 +841,7 @@ function Preview({ result: r }: { result: DiscoverResult }) {
               <motion.div key="error" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={spring.settle}>
                 <Problem
                   kind={load.kind}
+                  url={r.url}
                   onRetry={() => {
                     buzz('light')
                     setAttempt((n) => n + 1)
@@ -935,15 +938,53 @@ function Reading({ host }: { host: string }) {
   )
 }
 
-function Problem({ kind, onRetry }: { kind: PreviewProblem; onRetry: () => void }) {
+function Problem({ kind, url, onRetry }: { kind: PreviewProblem; url: string; onRetry: () => void }) {
   const p = PROBLEMS[kind]
+  const signedIn = useAuth((s) => s.status === 'signedIn')
+  const [sent, setSent] = useState<'no' | 'sending' | 'sent'>('no')
+  const phone = kind === 'blocked' && sendToPhoneAvailable() && signedIn
+  const send = async () => {
+    if (sent !== 'no') return
+    setSent('sending')
+    buzz('light')
+    try {
+      await sendToPhone(url)
+      buzz('success')
+      setSent('sent')
+    } catch (e) {
+      setSent('no')
+      buzz('warning')
+      toast({ text: friendlyMessage(e) ?? 'Couldn’t send it. Try again in a moment.', icon: 'info' })
+    }
+  }
   return (
     <div className="dsc-problem">
       <span className="dsc-problem-icon">
         {kind === 'offline' || kind === 'unreachable' ? <CloudOff size={26} /> : kind === 'blocked' ? <Globe size={26} /> : <SearchX size={26} />}
       </span>
       <h3 className="display">{p.title}</h3>
-      <p className="muted">{p.body}</p>
+      <p className="muted">{phone ? 'Browsers don’t let web apps read other sites. Send it to your phone and Igloo Eats there adds it to your recipes.' : p.body}</p>
+      {phone && (
+        <motion.button type="button" className={`btn ${sent === 'sent' ? 'btn-soft' : 'btn-primary'} dsc-problem-retry`} whileTap={{ scale: 0.96 }} onClick={() => void send()} disabled={sent === 'sending'}>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span key={sent} className="dsc-phone-label" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={spring.pop}>
+              {sent === 'sent' ? (
+                <>
+                  <Check size={17} strokeWidth={3} /> Sent to your phone
+                </>
+              ) : sent === 'sending' ? (
+                <>
+                  <LoaderCircle size={17} className="dsc-spin" /> Sending…
+                </>
+              ) : (
+                <>
+                  <Smartphone size={17} strokeWidth={2.4} /> Send to my phone
+                </>
+              )}
+            </motion.span>
+          </AnimatePresence>
+        </motion.button>
+      )}
       {(kind === 'offline' || kind === 'unreachable') && (
         <button type="button" className="btn btn-soft dsc-problem-retry" onClick={onRetry}>
           <RotateCw size={17} strokeWidth={2.4} /> Try again

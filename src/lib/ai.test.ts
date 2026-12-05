@@ -21,6 +21,7 @@ const recipe = {
   tags: ['#Pasta', 'sunday'],
   cuisine: 'Italian',
   author: null,
+  recipeUrl: null,
 }
 
 function reply(body: unknown, status = 200) {

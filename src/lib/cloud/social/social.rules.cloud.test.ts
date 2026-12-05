@@ -161,6 +161,94 @@ describe.skipIf(!RUN)('firestore.rules: shared features', () => {
   })
 
   // -----------------------------------------------------------------------------------------------------------
+  describe('profiles: the showcase', () => {
+    // Ana's favourites and ratings, as her app publishes them (src/lib/cloud/social/showcase.ts).
+    const entry = (extra: Record<string, unknown> = {}) => ({
+      title: 'Lemon tart', image: 'cover:tart', imageColor: '#f2c879', thumb: null, favorite: true, rating: 4, updatedAt: 1700000000000, recipe, ...extra,
+    })
+    const ref = (as_: string | null, path = 'profiles/ana/showcase/r1') => fs.doc(as(as_), path)
+    const list = (as_: string | null, owner = 'ana') =>
+      fs.getDocs(fs.query(fs.collection(as(as_), 'profiles', owner, 'showcase'), fs.orderBy('updatedAt', 'desc'), fs.limit(120)))
+    const addFriend = (owner: string, friendUid: string) =>
+      fs.setDoc(fs.doc(as(owner), 'users', owner, 'friends', friendUid), { handle: null, displayName: null, addedAt: now() })
+
+    beforeEach(async () => {
+      await ok(fs.setDoc(ref('ana'), entry()))
+    })
+
+    it('is written, read, listed and removed by its owner', async () => {
+      await ok(fs.getDoc(ref('ana')))
+      await ok(list('ana'))
+      await ok(fs.setDoc(ref('ana'), entry({ favorite: false, rating: 5 })))
+      await ok(fs.setDoc(ref('ana', 'profiles/ana/showcase/r2'), entry({ rating: null, thumb: 'data:image/jpeg;base64,' + 'A'.repeat(59_000) })))
+      await ok(fs.deleteDoc(ref('ana')))
+      // a missing entry reads as missing, not as refused (the app checks the rules this way)
+      await ok(fs.getDoc(ref('ana', 'profiles/ana/showcase/gone')))
+    })
+
+    it('is read by the friends the owner added, and nobody else', async () => {
+      // Ben hasn't been added: refused, whether he asks for one entry or the list
+      await no(fs.getDoc(ref('ben')))
+      await no(list('ben'))
+      // Ben adding Ana opens nothing: it's Ana's list that counts
+      await ok(addFriend('ben', 'ana'))
+      await no(list('ben'))
+      await ok(addFriend('ana', 'ben'))
+      await ok(fs.getDoc(ref('ben')))
+      await ok(list('ben'))
+      // still closed to everyone else, and to people signed out
+      await no(list('cat'))
+      await no(fs.getDoc(ref('cat')))
+      await no(list(null))
+      await no(fs.getDocs(fs.collectionGroup(as('cat'), 'showcase')))
+      // removed from Ana's friends: closed again
+      await ok(fs.deleteDoc(fs.doc(as('ana'), 'users/ana/friends/ben')))
+      await no(list('ben'))
+    })
+
+    it('is closed to a friend the owner has blocked, and opens again when unblocked', async () => {
+      await ok(addFriend('ana', 'ben'))
+      await ok(block('ana', 'ben'))
+      await no(list('ben'))
+      await no(fs.getDoc(ref('ben')))
+      // a block the other way (Ben blocking Ana) doesn't close Ana's profile to Ben
+      await ok(block('ben', 'ana'))
+      await ok(unblock('ana', 'ben'))
+      await ok(list('ben'))
+    })
+
+    it('is written only by its owner, never by friends or strangers', async () => {
+      await ok(addFriend('ana', 'ben'))
+      await no(fs.setDoc(ref('ben', 'profiles/ana/showcase/r9'), entry()))
+      await no(fs.updateDoc(ref('ben'), { rating: 1 }))
+      await no(fs.deleteDoc(ref('ben')))
+      await no(fs.setDoc(ref('cat', 'profiles/ana/showcase/r9'), entry()))
+      await no(fs.setDoc(ref(null, 'profiles/ana/showcase/r9'), entry()))
+      // nor anything outside a showcase
+      await no(fs.setDoc(fs.doc(as('ana'), 'profiles/ana'), { bio: 'hi' }))
+      await no(fs.setDoc(fs.doc(as('ana'), 'profiles/ana/other/x'), entry()))
+    })
+
+    it('must be well formed: a favourite or 1 to 5 stars, a snapshot, within the limits', async () => {
+      await no(fs.setDoc(ref('ana'), entry({ favorite: false, rating: null })))
+      await no(fs.setDoc(ref('ana'), entry({ rating: 0 })))
+      await no(fs.setDoc(ref('ana'), entry({ rating: 6 })))
+      await no(fs.setDoc(ref('ana'), entry({ rating: '5' })))
+      await no(fs.setDoc(ref('ana'), entry({ favorite: 'yes' })))
+      await no(fs.setDoc(ref('ana'), entry({ title: '' })))
+      await no(fs.setDoc(ref('ana'), entry({ title: 'x'.repeat(201) })))
+      await no(fs.setDoc(ref('ana'), entry({ thumb: 'x'.repeat(60_001) })))
+      await no(fs.setDoc(ref('ana'), entry({ image: 'x'.repeat(2049) })))
+      await no(fs.setDoc(ref('ana'), entry({ recipe: 'a string' })))
+      await no(fs.setDoc(ref('ana'), entry({ updatedAt: 'today' })))
+      await no(fs.setDoc(ref('ana'), entry({ notes: 'PRIVATE' })))
+      await no(fs.setDoc(ref('ana'), entry({ aiKey: 'sk-ant-xyz' })))
+      await no(fs.setDoc(ref('ana', 'profiles/ana/showcase/' + 'r'.repeat(129)), entry()))
+      await ok(fs.setDoc(ref('ana'), entry({ rating: 4.5, favorite: false, title: 'x'.repeat(200) })))
+    })
+  })
+
+  // -----------------------------------------------------------------------------------------------------------
   describe('comment threads', () => {
     const thread = (owner: string, members: string[], extra: Record<string, unknown> = {}) => ({
       owner, recipeId: 'r1', title: 'Lemon tart', members, updatedAt: now(), ...extra,

@@ -1,0 +1,96 @@
+.pq {
+  margin-top: 16px;
+}
+.pq-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 4px 8px;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.pq-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pq-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.pq-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.pq-row.failed .pq-icon {
+  color: var(--ink-3);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.pq-spin {
+  animation: pq-spin 0.9s linear infinite;
+}
+@keyframes pq-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pq-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.pq-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pq-text .faint {
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.pq-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.pq-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--ink-3);
+}
+.pq-tip {
+  margin: 8px 4px 0;
+  font-size: 12.5px;
+  font-weight: 550;
+}

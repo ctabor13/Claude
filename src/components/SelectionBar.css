@@ -1,5 +1,12 @@
-/* The selection bar takes the tab bar's place while recipes are being selected (html.selecting). On wide screens
-   the navigation rail stays: the bar floats beside it. */
+/* The selection bar takes the tab bar's place while things are being selected (html.selecting). On wide screens
+   the navigation rail stays: the bar floats beside it. The lists get room to scroll their last rows above it. */
+html.selecting :is(.tab-scroll, .cbs-scroll) {
+  padding-bottom: calc(var(--safe-bottom) + 170px);
+}
+/* toasts rise above the bar */
+html.selecting .toaster {
+  bottom: calc(var(--safe-bottom) + 164px);
+}
 @media (max-width: 899.98px) {
   html.selecting .tabbar,
   html.selecting .tabbar-fade {
@@ -218,4 +225,50 @@
   left: auto;
   right: 12px;
   margin-top: -15px;
+}
+
+/* Share several: a little fan of their photos and their names */
+.bshare-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.bshare-fan {
+  position: relative;
+  flex: none;
+  height: 54px;
+}
+.bshare-thumb {
+  position: absolute;
+  top: 4px;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px var(--surface-2), var(--shadow-1);
+}
+.bshare-thumb .rimg {
+  width: 100%;
+  height: 100%;
+}
+.bshare-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.bshare-text b {
+  font-size: 16px;
+  font-weight: 750;
+}
+.bshare-text span {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }

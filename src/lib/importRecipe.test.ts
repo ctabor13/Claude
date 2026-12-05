@@ -17,6 +17,7 @@ vi.mock('./platform', () => ({
     return { text: await platform.fetchText(final, opts), url: final }
   },
   fetchBlob: (url: string) => platform.fetchBlob(url),
+  fetchImage: (url: string) => platform.fetchBlob(url),
 }))
 vi.mock('./images', () => ({
   storeImage: vi.fn(async () => ({ ref: 'img:stored1', color: '#336699' })),
