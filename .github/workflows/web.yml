@@ -1,0 +1,57 @@
+name: Web
+
+# Publishes the web version of Igloo Eats to GitHub Pages on every push to the app branch, so a browser (an Echo
+# Show 15's Silk, a laptop) can open it at https://ctabor13.github.io/Claude/. Needs GitHub Pages switched on once:
+# repository Settings > Pages > Build and deployment > Source: GitHub Actions. Commits marked [skip ci] don't publish.
+
+on:
+  push:
+    branches: [claude/ultimate-recipe-app-lnmdav]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the web app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -140,7 +140,12 @@ p {
   scroll-snap-type: x proximity;
 }
 
-/* App frame: phone-width column, centred on large screens */
+/* App frame: a phone-width column, centred on tablets; wide screens (a kitchen display like the Echo Show 15, a
+   laptop) get the whole width and their own layouts. Wide = min-width 900px; --rail-w is the navigation rail's width
+   there (0 on phones), for anything that has to sit beside it. */
+:root {
+  --rail-w: 0px;
+}
 .app {
   position: relative;
   height: 100%;
@@ -149,6 +154,14 @@ p {
   overflow: hidden;
   background: var(--bg);
   isolation: isolate;
+}
+@media (min-width: 900px) {
+  :root {
+    --rail-w: 92px;
+  }
+  .app {
+    max-width: none;
+  }
 }
 /* The atmosphere: a fixed, static layer (painted once) behind every tab. A ~3% film grain
    (static SVG noise tile) dithers the glow so it never bands on 8-bit Android panels. */
@@ -521,6 +534,11 @@ p {
   margin: 0 auto;
   z-index: 100;
   pointer-events: none;
+}
+@media (min-width: 900px) {
+  #overlays {
+    max-width: none;
+  }
 }
 #overlays > * {
   pointer-events: auto;
