@@ -21,23 +21,25 @@ function defaultSlot(r: Recipe): MealSlot {
   return 'dinner'
 }
 
-/** Pick a day and meal for a recipe. */
-export function AddToPlanSheet({ open, onClose, recipe, servings }: { open: boolean; onClose: () => void; recipe: Recipe; servings?: number }) {
+/** Pick a day and meal for a recipe. `onAdded` runs once it is planned (before the sheet has gone). */
+export function AddToPlanSheet({ open, onClose, recipe, servings, onAdded }: { open: boolean; onClose: () => void; recipe: Recipe; servings?: number; onAdded?: (entryId: string) => void }) {
   const days = Array.from({ length: 14 }, (_, i) => addDays(new Date(), i))
   const [day, setDay] = useState(0)
   const [slot, setSlot] = useState<MealSlot>(() => defaultSlot(recipe))
   const addPlanEntry = useData((s) => s.addPlanEntry)
   const updatePlanEntry = useData((s) => s.updatePlanEntry)
+  const removePlanEntry = useData((s) => s.removePlanEntry)
 
   const add = () => {
     const d = days[day]
     const id = addPlanEntry(toKey(d), slot, recipe.id)
     if (servings && servings !== recipe.servings) updatePlanEntry(id, { servings })
     buzz('success')
+    onAdded?.(id)
     onClose()
     const rel = relativeDay(toKey(d))
     const when = rel ? rel.toLowerCase() : fmtWeekdayLong(d)
-    toast({ text: `Planned for ${when}, ${slot}`, icon: 'calendar' })
+    toast({ text: `Planned for ${when}, ${slot}`, icon: 'calendar', action: { label: 'Undo', run: () => void removePlanEntry(id) } }, 5000)
   }
 
   return (
