@@ -20,7 +20,7 @@ export type Route =
   | { name: 'collection'; id: ID | 'favorites' | 'all' }
   | { name: 'settings' }
   /** messages + recipes shared with me (lib/cloud/social) */
-  | { name: 'inbox'; tab?: 'messages' | 'shared' }
+  | { name: 'inbox'; tab?: 'messages' | 'shared' | 'friends' }
   /** the one-to-one chat with this person */
   | { name: 'chat'; uid: string }
   /** a recipe someone sent me (a share), before or after saving it */

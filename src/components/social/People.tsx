@@ -7,8 +7,8 @@ import { Avatar, Spinner } from '../AccountSheets'
 import { buzz } from '../../lib/haptics'
 import { spring } from '../../lib/motion'
 import { nav } from '../../store/nav'
-import { displayName, recentPeople, useSocial, type Profile } from '../../lib/cloud/social'
-import { useLookup, usePerson } from './usePeople'
+import { displayName, friendList, recentPeople, useSocial, type Profile } from '../../lib/cloud/social'
+import { useLookup, usePerson, type Lookup } from './usePeople'
 import './social.css'
 
 // Avatars without a photo get a hue of their own (from the holographic palette), so people tell each other apart.
@@ -84,9 +84,70 @@ export function Tick({ on }: { on: boolean }) {
   )
 }
 
+/** The @handle search field, with a spinner while it looks. */
+export function HandleField({ text, onChange, look, onEnter, autoFocus, placeholder = 'Find a friend by @handle' }: {
+  text: string
+  onChange: (t: string) => void
+  look: Lookup
+  onEnter?: () => void
+  autoFocus?: boolean
+  placeholder?: string
+}) {
+  return (
+    <label className="field so-find">
+      <AtSign size={19} strokeWidth={2.4} />
+      <input
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        aria-label="Friend’s handle"
+        autoFocus={autoFocus}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') onEnter?.()
+        }}
+      />
+      {look.state === 'checking' && <Spinner size={17} />}
+    </label>
+  )
+}
+
+/** What a handle search found: the person (rendered by the caller), or a line saying why not. */
+export function LookupResult({ look, found }: { look: Lookup; found: (p: Profile) => ReactNode }) {
+  return (
+    <AnimatePresence initial={false} mode="popLayout">
+      {look.state !== 'idle' && (
+        <motion.div
+          key={look.state === 'found' ? 'found-' + look.person.uid : look.state}
+          className="so-lookup"
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, transition: { duration: 0.1 } }}
+          transition={spring.settle}
+        >
+          {look.state === 'found' ? (
+            found(look.person)
+          ) : (
+            <p className={`so-hint ${look.state === 'error' || look.state === 'none' ? 'warn' : ''}`}>
+              {look.state === 'checking' && <><Search size={15} /> Looking for @{look.handle}…</>}
+              {look.state === 'invalid' && <>{look.message}</>}
+              {look.state === 'none' && <><UserX size={15} /> No one has the handle @{look.handle}</>}
+              {look.state === 'self' && <><UserRound size={15} /> That’s you</>}
+              {look.state === 'error' && <>{look.message}</>}
+            </p>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
 /**
- * Find people by @handle, plus the people you talk with. Multi-select (`selected` + `onToggle`) for sending a recipe,
- * or one tap (`onPick`) to start a chat.
+ * Find people by @handle, plus my friends (first) and the people I talk with. Multi-select (`selected` + `onToggle`)
+ * for sending a recipe, or one tap (`onPick`) to start a chat. Blocked people never appear.
  */
 export function PeoplePicker({ selected, onToggle, onPick, autoFocus }: {
   selected?: string[]
@@ -99,10 +160,13 @@ export function PeoplePicker({ selected, onToggle, onPick, autoFocus }: {
   const blocked = useSocial((s) => s.blocked)
   const chats = useSocial((s) => s.chats)
   const shares = useSocial((s) => s.shares)
-  const recent = useMemo(() => recentPeople({ chats, shares, blocked }).slice(0, 12), [chats, shares, blocked])
+  const friendsMap = useSocial((s) => s.friends)
+  const people = useSocial((s) => s.people)
+  const friends = useMemo(() => friendList({ friends: friendsMap, blocked, people }).map((f) => f.uid), [friendsMap, blocked, people])
+  const recent = useMemo(() => recentPeople({ chats, shares, blocked }).filter((u) => !friendsMap[u]).slice(0, 12), [chats, shares, blocked, friendsMap])
   // People found by handle stay listed once picked, even after the search is cleared.
   const [found, setFound] = useState<string[]>([])
-  const listed = useMemo(() => [...found.filter((u) => !recent.includes(u)), ...recent], [found, recent])
+  const others = useMemo(() => [...found.filter((u) => !recent.includes(u) && !friendsMap[u] && !blocked[u]), ...recent], [found, recent, friendsMap, blocked])
   const sel = new Set(selected ?? [])
 
   const choose = (uid: string) => {
@@ -116,80 +180,40 @@ export function PeoplePicker({ selected, onToggle, onPick, autoFocus }: {
     if (!sel.has(p.uid)) choose(p.uid)
     setText('')
   }
+  const mark = (u: string) => (onPick ? <MessageCircle size={20} className="so-row-icon" /> : <Tick on={sel.has(u)} />)
+  const group = (label: string, uids: string[]) =>
+    uids.length > 0 && (
+      <>
+        <p className="so-label">{label}</p>
+        <div className="so-list">
+          {uids.map((u) => (
+            <PersonRow key={u} uid={u} onClick={() => choose(u)} selected={sel.has(u)} right={mark(u)} />
+          ))}
+        </div>
+      </>
+    )
 
   return (
     <div className="so-picker">
-      <label className="field so-find">
-        <AtSign size={19} strokeWidth={2.4} />
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Find a friend by @handle"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          aria-label="Friend’s handle"
-          autoFocus={autoFocus}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && look.state === 'found') pickFound(look.person)
-          }}
-        />
-        {look.state === 'checking' && <Spinner size={17} />}
-      </label>
-
-      <AnimatePresence initial={false} mode="popLayout">
-        {look.state !== 'idle' && (
-          <motion.div
-            key={look.state === 'found' ? 'found-' + look.person.uid : look.state}
-            className="so-lookup"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, transition: { duration: 0.1 } }}
-            transition={spring.settle}
-          >
-            {look.state === 'found' ? (
-              <PersonRow
-                uid={look.person.uid}
-                person={look.person}
-                onClick={() => pickFound(look.person)}
-                selected={sel.has(look.person.uid)}
-                right={onPick ? <MessageCircle size={20} className="so-row-icon" /> : <Tick on={sel.has(look.person.uid)} />}
-              />
-            ) : (
-              <p className={`so-hint ${look.state === 'error' || look.state === 'none' ? 'warn' : ''}`}>
-                {look.state === 'checking' && <><Search size={15} /> Looking for @{look.handle}…</>}
-                {look.state === 'invalid' && <>{look.message}</>}
-                {look.state === 'none' && <><UserX size={15} /> No one has the handle @{look.handle}</>}
-                {look.state === 'self' && <><UserRound size={15} /> That’s you</>}
-                {look.state === 'error' && <>{look.message}</>}
-              </p>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {listed.length > 0 ? (
-        <>
-          <p className="so-label">{found.length ? 'People' : 'Recent'}</p>
-          <div className="so-list">
-            {listed.map((u) => (
-              <PersonRow
-                key={u}
-                uid={u}
-                onClick={() => choose(u)}
-                selected={sel.has(u)}
-                right={onPick ? <MessageCircle size={20} className="so-row-icon" /> : <Tick on={sel.has(u)} />}
-              />
-            ))}
-          </div>
-        </>
-      ) : (
-        look.state === 'idle' && (
-          <p className="so-empty-hint">
-            Type a friend’s @handle. They’ll find it in <b>Settings</b>, under their name.
-          </p>
-        )
+      <HandleField text={text} onChange={setText} look={look} autoFocus={autoFocus} onEnter={() => look.state === 'found' && pickFound(look.person)} />
+      <LookupResult
+        look={look}
+        found={(p) =>
+          blocked[p.uid] ? (
+            <p className="so-hint warn">
+              <UserX size={15} /> You blocked @{p.handle}. Unblock them in your inbox first.
+            </p>
+          ) : (
+            <PersonRow uid={p.uid} person={p} onClick={() => pickFound(p)} selected={sel.has(p.uid)} right={mark(p.uid)} />
+          )
+        }
+      />
+      {group('Friends', friends)}
+      {group(recent.length ? 'Recent' : 'People', others)}
+      {friends.length + others.length === 0 && look.state === 'idle' && (
+        <p className="so-empty-hint">
+          Type a friend’s @handle. They’ll find it in <b>Settings</b>, under their name.
+        </p>
       )}
     </div>
   )

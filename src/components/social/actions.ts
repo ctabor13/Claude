@@ -1,10 +1,10 @@
-// Saving a recipe someone sent: one tap, from the inbox or the recipe's page.
+// Social actions with their feedback (buzz + toast): saving a recipe someone sent, adding and removing friends.
 import type { Recipe } from '../../types'
 import { nav } from '../../store/nav'
 import { toast } from '../../store/toast'
 import { buzz } from '../../lib/haptics'
 import { friendlyMessage } from '../../lib/cloud'
-import { social, type Share } from '../../lib/cloud/social'
+import { shortName, social, type Friend, type Profile, type Share } from '../../lib/cloud/social'
 
 /** The id of my copy of this share, if I saved it. */
 export function savedCopyOf(recipes: Record<string, Recipe>, share: Pick<Share, 'id'>): string | null {
@@ -27,5 +27,28 @@ export async function saveShareNow(share: Share, opts: { opening?: boolean } = {
     buzz('error')
     toast({ text: friendlyMessage(err) ?? 'Couldn’t save it. Try again.', icon: 'info' })
     return null
+  }
+}
+
+/** Adds someone to my friends, with a toast. */
+export async function addFriendNow(p: Pick<Profile, 'uid' | 'handle' | 'displayName'>): Promise<void> {
+  buzz('success')
+  try {
+    await social.addFriend(p)
+    toast({ text: `${shortName(p)} is in your friends`, icon: 'check' })
+  } catch (err) {
+    buzz('error')
+    toast({ text: friendlyMessage(err) ?? 'Couldn’t add them. Try again.', icon: 'info' })
+  }
+}
+
+/** Removes a friend, with Undo. */
+export async function removeFriendNow(f: Friend, name: string): Promise<void> {
+  buzz('warning')
+  try {
+    await social.removeFriend(f.uid)
+    toast({ text: `Removed ${name} from your friends`, icon: 'trash', action: { label: 'Undo', run: () => void social.addFriend(f).catch(() => {}) } })
+  } catch (err) {
+    toast({ text: friendlyMessage(err) ?? 'Couldn’t remove them. Try again.', icon: 'info' })
   }
 }

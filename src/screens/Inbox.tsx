@@ -1,6 +1,6 @@
 // Inbox: chats ("Messages") and recipes friends sent ("Shared with you"). Opened from the Library header.
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
-import { ArrowLeft, AtSign, Check, ChefHat, ChevronRight, Gift, MessageCircle, SquarePen, UserX } from 'lucide-react'
+import { ArrowLeft, AtSign, Check, ChefHat, ChevronRight, Gift, MessageCircle, SquarePen, UserPlus, UserX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { nav } from '../store/nav'
 import { useData } from '../store/data'
@@ -17,10 +17,18 @@ import { RecipeImage } from '../components/RecipeImage'
 import { PeoplePicker, PersonAvatar, PersonRow, SignInPrompt } from '../components/social/People'
 import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
-import { savedCopyOf, saveShareNow } from '../components/social/saving'
+import { AddFriendSheet, FriendsList } from '../components/social/Friends'
+import { savedCopyOf, saveShareNow } from '../components/social/actions'
 import './Inbox.css'
 
-type Tab = 'messages' | 'shared'
+type Tab = 'messages' | 'shared' | 'friends'
+
+/** Tab content slides the way the segmented control moved (the exiting one reads the new direction via `custom`). */
+const SLIDE = {
+  enter: (d: number) => ({ opacity: 0, x: d * 18 }),
+  center: { opacity: 1, x: 0 },
+  exit: (d: number) => ({ opacity: 0, x: d * -18, transition: { duration: 0.12 } }),
+}
 
 const SEEN_KEY = 'mise:social:sharedSeen:'
 /** Not saved, and arrived since I last looked at the list (still arriving counts too). */
@@ -39,7 +47,7 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
   const profileReady = useAuth((s) => s.profileReady)
   const signedIn = status === 'signedIn'
   const [tab, setTab] = useState<Tab>(initial ?? 'messages')
-  const [sheet, setSheet] = useState<null | 'new' | 'blocked' | 'handle'>(null)
+  const [sheet, setSheet] = useState<null | 'new' | 'blocked' | 'handle' | 'add'>(null)
 
   const scroller = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll({ container: scroller })
@@ -65,8 +73,11 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
     }
   }, [tab, user])
 
+  const ORDER: Tab[] = ['messages', 'shared', 'friends']
+  const [dir, setDir] = useState(1)
   const pick = (t: Tab) => {
     if (t === tab) return
+    setDir(ORDER.indexOf(t) > ORDER.indexOf(tab) ? 1 : -1)
     buzz('selection')
     setTab(t)
     scroller.current?.scrollTo({ top: 0 })
@@ -84,7 +95,8 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
               {(
                 [
                   ['messages', 'Messages', unread],
-                  ['shared', 'Shared with you', fresh],
+                  ['shared', 'Shared', fresh],
+                  ['friends', 'Friends', 0],
                 ] as const
               ).map(([k, label, n]) => (
                 <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pick(k)}>
@@ -120,18 +132,14 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
                 <ChevronRight size={18} className="faint" />
               </button>
             )}
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={tab}
-                initial={{ opacity: 0, x: tab === 'shared' ? 18 : -18 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: tab === 'shared' ? -18 : 18, transition: { duration: 0.12 } }}
-                transition={spring.settle}
-              >
+            <AnimatePresence mode="wait" initial={false} custom={dir}>
+              <motion.div key={tab} custom={dir} variants={SLIDE} initial="enter" animate="center" exit="exit" transition={spring.settle}>
                 {tab === 'messages' ? (
                   <Messages me={user!.uid} onNew={() => setSheet('new')} onBlocked={() => setSheet('blocked')} />
-                ) : (
+                ) : tab === 'shared' ? (
                   <SharedWithYou seenAt={seenAt} />
+                ) : (
+                  <FriendsList onAdd={() => setSheet('add')} />
                 )}
               </motion.div>
             </AnimatePresence>
@@ -147,7 +155,11 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
         <motion.h2 className="inb-bar-title" style={{ opacity: barBg }}>
           Inbox
         </motion.h2>
-        {signedIn ? (
+        {signedIn && tab === 'friends' ? (
+          <button type="button" className="icon-btn inb-btn" aria-label="Add a friend" onClick={() => setSheet('add')}>
+            <UserPlus size={21} />
+          </button>
+        ) : signedIn ? (
           <button type="button" className="icon-btn inb-btn" aria-label="New message" onClick={() => setSheet('new')}>
             <SquarePen size={21} />
           </button>
@@ -168,6 +180,9 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
       </OnDemand>
       <OnDemand open={sheet === 'blocked'}>
         <BlockedSheet open={sheet === 'blocked'} onClose={() => setSheet(null)} />
+      </OnDemand>
+      <OnDemand open={sheet === 'add'}>
+        <AddFriendSheet open={sheet === 'add'} onClose={() => setSheet(null)} />
       </OnDemand>
       <OnDemand open={sheet === 'handle'}>
         <HandleSheet open={sheet === 'handle'} onClose={() => setSheet(null)} />

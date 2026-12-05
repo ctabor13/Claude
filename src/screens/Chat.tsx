@@ -1,7 +1,7 @@
 // A one-to-one chat: text messages and recipe cards, live. The newest message sits at the bottom (a column-reverse
 // scroller keeps it anchored there as messages arrive and the keyboard opens).
 import { motion } from 'motion/react'
-import { ArrowLeft, ArrowUp, ChefHat, Clock, MoreHorizontal, ShieldOff, UserX } from 'lucide-react'
+import { ArrowLeft, ArrowUp, ChefHat, Clock, MoreHorizontal, ShieldOff, UserMinus, UserPlus, UserX } from 'lucide-react'
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { nav } from '../store/nav'
 import { toast } from '../store/toast'
@@ -16,6 +16,7 @@ import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
 import { MenuItem } from './RecipeDetail'
 import { PersonAvatar } from '../components/social/People'
+import { addFriendNow, removeFriendNow } from '../components/social/actions'
 import { usePerson } from '../components/social/usePeople'
 import { clock, dayLabel, daysBetween } from '../components/social/time'
 import './Chat.css'
@@ -30,6 +31,7 @@ export function ChatScreen({ uid }: { uid: string }) {
   const chatId = me ? chatIdFor(me, uid) : null
   const chat = useSocial((s) => (chatId ? s.chats[chatId] : undefined))
   const blocked = useSocial((s) => !!s.blocked[uid])
+  const friend = useSocial((s) => s.friends[uid])
   const [count, setCount] = useState(PAGE)
   const [msgs, setMsgs] = useState<Message[] | null>(null)
   const [more, setMore] = useState(false)
@@ -153,6 +155,28 @@ export function ChatScreen({ uid }: { uid: string }) {
       <OnDemand open={sheet === 'more'}>
         <Sheet open={sheet === 'more'} onClose={() => setSheet(null)}>
           <div className="menu">
+            {!blocked &&
+              (friend ? (
+                <MenuItem
+                  icon={<UserMinus size={20} />}
+                  label="Remove from friends"
+                  onClick={() => {
+                    setSheet(null)
+                    void removeFriendNow(friend, shortName(p))
+                  }}
+                />
+              ) : (
+                p && (
+                  <MenuItem
+                    icon={<UserPlus size={20} />}
+                    label={`Add ${shortName(p)} to friends`}
+                    onClick={() => {
+                      setSheet(null)
+                      void addFriendNow(p)
+                    }}
+                  />
+                )
+              ))}
             {blocked ? (
               <MenuItem icon={<ShieldOff size={20} />} label={`Unblock ${shortName(p)}`} onClick={unblock} />
             ) : (

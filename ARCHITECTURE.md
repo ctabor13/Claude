@@ -225,8 +225,9 @@ lib/cloud/social/
   model.ts    main   types, ids, LIMITS, recipeSnapshot (what travels), draftFromShare (what is saved), isUnread, names
   index.ts    main   useSocial store + initSocial() (App) + social.* actions; loads ./api with loadCloud() on first use
   api.ts      lazy   Firestore: live lists, batched writes, photos (encodePhoto + a ~300px thumbnail), counts
-components/social/   People (avatars, rows, useLookup, PeoplePicker, SignInPrompt), SendSheet, Comments, saving, time
-screens/             Inbox (Messages | Shared with you), Chat, SharedRecipe (a received recipe; reuses RecipeDetail.css)
+components/social/   People (avatars, rows, HandleField, LookupResult, PeoplePicker, SignInPrompt), usePeople (usePerson,
+                     useLookup), Friends (list + add sheet), SendSheet, Comments, actions (save, add/remove friend), time
+screens/             Inbox (Messages | Shared | Friends), Chat, SharedRecipe (a received recipe; reuses RecipeDetail.css)
 ```
 
 **Data model (Firestore).** All top-level, all in the "Shared features" section of `firestore.rules`; nothing of anyone
@@ -241,6 +242,7 @@ threads/{id}/comments/{id}       { from, text, at }
 chats/{uidA_uidB}                { members[2] (sorted), lastAt, lastFrom, lastText, lastKind, lastRead{uid: time} }
 chats/{id}/messages/{id}         { from, kind: 'text' | 'recipe', text, at, share?: { id, title, image, thumb } }
 blocks/{uid}/users/{otherUid}    { at }                     private to uid; the rules read it to refuse blocked senders
+users/{uid}/friends/{friendUid}  { handle, displayName, addedAt }   uid's friends list: owner only, one way, not synced data
 ```
 
 - *Sending a recipe* (`api.sendRecipeTo`) is one batch per recipient: thread (merge + `arrayUnion`: created the first
@@ -259,23 +261,27 @@ blocks/{uid}/users/{otherUid}    { at }                     private to uid; the 
   messages after my read mark (one read per 1000), taken once per new message. Reading writes `lastRead.<me>` only when
   something is unread. The chat on screen (`setActiveChat`) is read as messages arrive and gets no toast; any other
   chat that changes while the app is open gets a toast and a buzz.
+- *Friends:* a private, one-way list (like saved contacts): `social.addFriend` / `removeFriend` write
+  `users/{me}/friends/{uid}` directly (live listener, not the sync engine, which only knows its own kinds). Nobody is
+  asked or told. Friends come first in `PeoplePicker` (sending a recipe, a new message), then recent people.
 - *Blocking:* `blocks/{me}/users/{them}`. Their messages, recipes and thread invitations are refused by the rules
-  (one way: I can still write to them); their chat, shares and comments are hidden from me; they aren't told.
+  (one way: I can still write to them); their chat, shares, comments and friend entry are hidden from me (and from every picker); they aren't told.
 - Queries are single-field (`array-contains`, `==`, or ordering within one subcollection), so no composite indexes need
   deploying; lists are sorted on the device.
 - Limits (`LIMITS` in model.ts, mirrored in the rules): message 2000 characters, comment 1000, note 500, title 200,
   thumbnail 60 000 characters, 50 people per thread, photo 1 MB.
 
 **UI.** Library header: inbox button (`MessageCircle`) with the unread badge, next to Settings. Inbox: a segmented
-control (Messages with unread count, Shared with you with "new" count), a compose button (`PeoplePicker` by exact
+control (Messages with unread count, Shared (with you) with "new" count, Friends: rows with message and remove, and
+"Add a friend" by @handle), a compose button (add friend on the Friends tab) (`PeoplePicker` by exact
 @handle, plus recent people from chats and shares), a "pick a handle" banner for people without one, blocked people.
 Chat: column-reverse scroller (newest at the bottom, stays pinned), bubbles grouped per sender, day headings, "Seen",
-recipe cards, linkified URLs, older messages on scroll-up, block/unblock. RecipeDetail: Share opens `SendSheet`
+recipe cards, linkified URLs, older messages on scroll-up, add/remove friend, block/unblock. RecipeDetail: Share opens `SendSheet`
 (friends, or "Share to other apps" for the system sheet); notes are headed "Private notes · Only you"; comments say who
 can see them ("Visible to you, Ana and Ben").
 
 **Tests.** `social/model.test.ts` (npm test). `social/social.rules.cloud.test.ts` (every allow and deny of the shared
-features, including people reaching into others' chats, shares and threads, and blocked senders) and
-`social/social.cloud.test.ts` (three people end to end through `api.ts`: send with photo, save, one thread for
-everyone, chat both ways with unread counts, block/unblock, removal) run in `npm run test:cloud`.
+features, including people reaching into others' chats, shares, threads and friends lists, and blocked senders) and
+`social/social.cloud.test.ts` (three people end to end through `api.ts`: friends, send with photo, save, one thread
+for everyone, chat both ways with unread counts, block/unblock, removal) run in `npm run test:cloud`.
 

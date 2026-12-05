@@ -13,6 +13,7 @@ rules_version = '2';
 //   chats/{uidA_uidB}           a one-to-one chat                    read + write: its two members
 //     /messages/{id}
 //   blocks/{uid}/users/{other}  people uid has blocked               read + write: uid only
+//   users/{uid}/friends/{other} uid's friends list (one way)         read + write: uid only
 // Anything not matched below is denied (Firestore's default).
 //
 // Extending (sharing, comments, messages): give each new feature its own top-level collection with its own
@@ -140,6 +141,20 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['at'])
         && request.resource.data.at == request.time;
       allow update: if false;
+    }
+
+    // ---- Friends: users/{uid}/friends/{friendUid} = { handle, displayName, addedAt } ---------------------------
+    // A private contact list, like saved contacts: no requests, nothing shown to the friend. Owner only, like the
+    // rest of users/{uid}/** (the sync engine doesn't touch it). The name and handle are as they were when added.
+    match /users/{uid}/friends/{friendUid} {
+      allow read, delete: if isUser(uid);
+      allow create, update: if isUser(uid)
+        && friendUid != uid
+        && request.resource.data.keys().hasOnly(['handle', 'displayName', 'addedAt'])
+        && (request.resource.data.get('handle', null) == null || validHandle(request.resource.data.handle))
+        && optString(request.resource.data, 'displayName', 80)
+        && (request.resource.data.addedAt == request.time
+          || (resource != null && request.resource.data.addedAt == resource.data.addedAt));
     }
 
     // ---- Comment threads: threads/{ownerUid_recipeId} = { owner, recipeId, title, members, updatedAt } ----------

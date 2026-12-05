@@ -17,7 +17,7 @@ import { useData } from '../../../store/data'
 import { nav, useNav } from '../../../store/nav'
 import { toast, useToast } from '../../../store/toast'
 import { buzz } from '../../haptics'
-import { clip, draftFromShare, isUnread, shortName, type Chat, type Comment, type Message, type Share, type Thread } from './model'
+import { clip, displayName, draftFromShare, isUnread, shortName, type Chat, type Comment, type Friend, type Message, type Share, type Thread } from './model'
 
 export * from './model'
 export type { Profile } from '../profiles'
@@ -33,13 +33,15 @@ export interface SocialState {
   /** comment threads I'm in */
   threads: Record<string, Thread>
   blocked: Record<string, true>
+  /** my friends list (one way) */
+  friends: Record<string, Friend>
   /** unread messages per chat (only chats with something unread) */
   counts: Record<string, number>
   /** profiles by uid; null = no such person */
   people: Record<string, Profile | null>
 }
 
-const EMPTY: SocialState = { me: null, ready: false, chats: {}, shares: {}, threads: {}, blocked: {}, counts: {}, people: {} }
+const EMPTY: SocialState = { me: null, ready: false, chats: {}, shares: {}, threads: {}, blocked: {}, friends: {}, counts: {}, people: {} }
 
 export const useSocial = create<SocialState>()(() => ({ ...EMPTY }))
 
@@ -142,6 +144,12 @@ class Session {
         }, err),
       ),
       resilient((c, err) =>
+        c.api.watchFriends(c.db, me, (list) => {
+          set({ friends: Object.fromEntries(list.map((f) => [f.uid, f])) })
+          need(list.map((f) => f.uid))
+        }, err),
+      ),
+      resilient((c, err) =>
         c.api.watchBlocks(c.db, me, (uids) => {
           set({ blocked: Object.fromEntries(uids.map((u) => [u, true as const])) })
         }, err),
@@ -234,7 +242,7 @@ async function announce(ch: Chat) {
   const cur = get().chats[ch.id]
   if (!cur || !isUnread(cur, get().me ?? '') || cur.id === activeChat) return
   const who = shortName(get().people[ch.other])
-  let text = `${who}: ${clip(ch.lastText, 90)}`
+  let text = `${who}: ${clip(ch.lastText, 60)}`
   if (ch.lastKind === 'recipe') {
     // the share itself usually lands with the chat; name the recipe when it has
     const latest = Object.values(get().shares)
@@ -406,6 +414,38 @@ async function deleteComment(threadId: string, id: string): Promise<void> {
   await c.api.deleteComment(c.db, threadId, id)
 }
 
+/** Adds someone to my friends list (they aren't asked or told). */
+async function addFriend(p: Pick<Profile, 'uid' | 'handle' | 'displayName'>): Promise<void> {
+  const me = myUid()
+  if (p.uid === me) throw new CloudError('That’s you.', 'cloud/self')
+  const c = await cloud()
+  const friend: Friend = { uid: p.uid, handle: p.handle, displayName: p.displayName, addedAt: get().friends[p.uid]?.addedAt ?? Date.now() }
+  set({ friends: { ...get().friends, [p.uid]: friend } })
+  try {
+    await c.api.addFriend(c.db, me, p)
+  } catch (err) {
+    const friends = { ...get().friends }
+    delete friends[p.uid]
+    set({ friends })
+    throw toCloudError(err)
+  }
+}
+
+async function removeFriend(uid: string): Promise<void> {
+  const me = myUid()
+  const c = await cloud()
+  const before = get().friends[uid]
+  const friends = { ...get().friends }
+  delete friends[uid]
+  set({ friends })
+  try {
+    await c.api.removeFriend(c.db, me, uid)
+  } catch (err) {
+    if (before) set({ friends: { ...get().friends, [uid]: before } })
+    throw toCloudError(err)
+  }
+}
+
 async function block(uid: string): Promise<void> {
   const me = myUid()
   const c = await cloud()
@@ -504,6 +544,8 @@ export const social = {
   watchComments,
   addComment,
   deleteComment,
+  addFriend,
+  removeFriend,
   block,
   unblock,
   getShare,
@@ -542,6 +584,14 @@ export function shareList(s: Pick<SocialState, 'shares' | 'blocked'>): Share[] {
   return Object.values(s.shares)
     .filter((x) => !s.blocked[x.from])
     .sort((a, b) => (b.createdAt ?? Date.now()) - (a.createdAt ?? Date.now()))
+}
+
+/** My friends, by name, without anyone I've blocked. Names come from their profiles when loaded. */
+export function friendList(s: Pick<SocialState, 'friends' | 'blocked' | 'people'>): Friend[] {
+  const name = (f: Friend) => displayName(s.people[f.uid] ?? f).toLowerCase()
+  return Object.values(s.friends)
+    .filter((f) => !s.blocked[f.uid])
+    .sort((a, b) => name(a).localeCompare(name(b)))
 }
 
 /** People I've talked with, most recent first (for "send to"). */

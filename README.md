@@ -20,9 +20,10 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
   it all up to a file (photos included) and restore or merge it later.
 - **Sync, if you want it.** Sign in (Google or email) and your recipes, photos, cookbooks, meal plan, shopping list and
   settings stay in step on every device. Signing in is optional: the app works the same signed out and offline.
-- **Share with friends.** Signed in, send a recipe to a friend by their @handle (photo and all; your private notes
-  stay yours). They save it in one tap, you both comment on it in one shared thread, and you can message each other,
-  with unread badges and blocking. The inbox is the chat bubble next to Settings on the Recipes screen.
+- **Share with friends.** Signed in, add friends by their @handle and send them a recipe (photo and all; your private
+  notes stay yours). They save it in one tap, you both comment on it in one shared thread, and you can message each
+  other, with unread badges and blocking. The inbox (messages, recipes shared with you, friends) is the chat bubble next
+  to Settings on the Recipes screen.
 
 ## Install on Android
 
@@ -115,6 +116,8 @@ nothing new in the console except the rules:
 2. That's all: no indexes to create (every query is single-field), no Cloud Storage, and it stays on the free Spark plan.
 
 People find each other by their exact @handle (*Settings > Account* sets it; the inbox asks people who have none).
+Friends are a private list of your own (*Inbox > Friends > Add a friend*): nobody is asked or told, and friends come
+first when you send a recipe or start a chat.
 New messages show as a badge on the inbox button and a toast while the app is open. Notifications while the app is
 closed would need Cloud Functions and Firebase Cloud Messaging, which need the paid Blaze plan, so they aren't included.
 

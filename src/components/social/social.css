@@ -373,3 +373,93 @@
   font-variant-numeric: tabular-nums;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 12px -2px color-mix(in srgb, var(--accent) 90%, transparent);
 }
+
+/* Friends */
+.so-addrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% - var(--pad) * 2);
+  margin: 12px var(--pad) 6px;
+  padding: 11px 14px;
+  border-radius: var(--r-lg);
+  text-align: left;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+}
+.so-addrow-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 18px -8px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+.so-friends {
+  display: grid;
+  gap: 2px;
+  padding: 4px 8px 0;
+}
+.so-friend {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+.so-friend + .so-friend::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 66px;
+  right: 10px;
+  height: 1px;
+  background: var(--line);
+}
+.so-friend-person {
+  flex: 1;
+  min-width: 0;
+  min-height: 66px;
+}
+.so-friend-act {
+  color: var(--accent-ink);
+}
+.so-friend-remove {
+  margin-top: 0;
+  color: var(--ink-3);
+}
+.so-friends-empty {
+  padding-top: 30px;
+}
+.so-added {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--basil);
+  background: var(--basil-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--basil) 30%, transparent);
+}
+.so-add-btn {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.so-addfriend-note {
+  margin-top: 10px;
+  padding-bottom: 6px;
+}

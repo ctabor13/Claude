@@ -35,7 +35,7 @@ import { base64ToBlob, devicePhotos, encodePhoto, type CloudPhoto } from '../ima
 import { uid } from '../../id'
 import {
   LIMITS, chatIdFor, chatMembers, clip, devicePhotoOf, portableImage, previewOf, recipeSnapshot, threadIdFor,
-  type Chat, type Comment, type Message, type MessageKind, type Share, type ShareRef, type SharedRecipe, type Thread,
+  type Chat, type Comment, type Friend, type Message, type MessageKind, type Share, type ShareRef, type SharedRecipe, type Thread,
 } from './model'
 
 type OnError = (err: unknown) => void
@@ -160,6 +160,21 @@ export function watchThreads(db: Firestore, me: string, next: (threads: Thread[]
 /** The people I've blocked. */
 export function watchBlocks(db: Firestore, me: string, next: (uids: string[]) => void, error: OnError): Unsubscribe {
   return onSnapshot(collection(db, 'blocks', me, 'users'), (snap) => next(snap.docs.map((d) => d.id)), error)
+}
+
+/** My friends list. */
+export function watchFriends(db: Firestore, me: string, next: (friends: Friend[]) => void, error: OnError): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'users', me, 'friends'),
+    (snap) =>
+      next(
+        snap.docs.map((d) => {
+          const v = d.data(ESTIMATE)
+          return { uid: d.id, handle: str(v.handle), displayName: str(v.displayName), addedAt: ms(v.addedAt) }
+        }),
+      ),
+    error,
+  )
 }
 
 /** The latest `count` messages of a chat, oldest first. */
@@ -377,6 +392,22 @@ export function addComment(db: Firestore, me: string, threadId: string, text: st
 
 export async function deleteComment(db: Firestore, threadId: string, id: string): Promise<void> {
   await deleteDoc(doc(db, 'threads', threadId, 'comments', id))
+}
+
+// ---------------------------------------------------------------------------
+// Friends (one way: adding someone tells them nothing)
+// ---------------------------------------------------------------------------
+
+export async function addFriend(db: Firestore, me: string, p: { uid: string; handle: string | null; displayName: string | null }): Promise<void> {
+  await setDoc(doc(db, 'users', me, 'friends', p.uid), {
+    handle: p.handle,
+    displayName: clip(p.displayName, 80),
+    addedAt: serverTimestamp(),
+  })
+}
+
+export async function removeFriend(db: Firestore, me: string, uid: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', me, 'friends', uid))
 }
 
 // ---------------------------------------------------------------------------

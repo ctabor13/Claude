@@ -9,6 +9,7 @@
 //   chats/{uidA_uidB}                    { members[2], lastAt, lastFrom, lastText, lastKind, lastRead{uid: time} }
 //   chats/{id}/messages/{id}             { from, kind: 'text'|'recipe', text, at, share? }
 //   blocks/{uid}/users/{otherUid}        { at }                                                  who uid has blocked (owner only)
+//   users/{uid}/friends/{friendUid}      { handle, displayName, addedAt }                        uid's friends (owner only, one way)
 //
 // Security rules: firestore.rules, "Shared features".
 import type { ID, Recipe } from '../../../types'
@@ -101,6 +102,14 @@ export interface Thread {
   title: string
   members: string[]
   updatedAt: number | null
+}
+
+/** Someone in my friends list (one way, like a saved contact). Name and handle as they were when added. */
+export interface Friend {
+  uid: string
+  handle: string | null
+  displayName: string | null
+  addedAt: number | null
 }
 
 export interface Comment {

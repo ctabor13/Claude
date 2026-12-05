@@ -121,6 +121,46 @@ describe.skipIf(!RUN)('firestore.rules: shared features', () => {
   })
 
   // -----------------------------------------------------------------------------------------------------------
+  describe('friends', () => {
+    const friend = (extra: Record<string, unknown> = {}) => ({ handle: 'ben.bakes', displayName: 'Ben', addedAt: now(), ...extra })
+    const ref = (as_: string | null, path = 'users/ana/friends/ben') => fs.doc(as(as_), path)
+
+    it('are a private list: the owner adds, reads, lists and removes', async () => {
+      await ok(fs.setDoc(ref('ana'), friend()))
+      await ok(fs.getDoc(ref('ana')))
+      await ok(fs.getDocs(fs.collection(as('ana'), 'users/ana/friends')))
+      // re-adding (or refreshing the name) keeps or restamps the date
+      await ok(fs.setDoc(ref('ana'), friend({ displayName: 'Ben B' })))
+      await ok(fs.updateDoc(ref('ana'), { handle: 'ben.b' }))
+      await ok(fs.deleteDoc(ref('ana')))
+      // no handle (yet) is fine too
+      await ok(fs.setDoc(ref('ana', 'users/ana/friends/cat'), friend({ handle: null, displayName: null })))
+    })
+
+    it('are invisible and untouchable to everyone else, the friend included', async () => {
+      await ok(fs.setDoc(ref('ana'), friend()))
+      await no(fs.getDoc(ref('ben')))
+      await no(fs.getDocs(fs.collection(as('ben'), 'users/ana/friends')))
+      await no(fs.getDocs(fs.collectionGroup(as('ben'), 'friends')))
+      await no(fs.setDoc(ref('ben', 'users/ana/friends/eve'), friend()))
+      await no(fs.updateDoc(ref('ben'), { displayName: 'x' }))
+      await no(fs.deleteDoc(ref('ben')))
+      await no(fs.getDoc(ref(null)))
+      await no(fs.setDoc(ref(null, 'users/ana/friends/eve'), friend()))
+    })
+
+    it('must be well formed, server-stamped, and not yourself', async () => {
+      await no(fs.setDoc(ref('ana', 'users/ana/friends/ana'), friend()))
+      await no(fs.setDoc(ref('ana'), friend({ addedAt: past() })))
+      await no(fs.setDoc(ref('ana'), friend({ handle: 'Not A Handle' })))
+      await no(fs.setDoc(ref('ana'), friend({ displayName: 'x'.repeat(81) })))
+      await no(fs.setDoc(ref('ana'), friend({ email: 'ben@example.com' })))
+      await ok(fs.setDoc(ref('ana'), friend()))
+      await no(fs.updateDoc(ref('ana'), { addedAt: past() }))
+    })
+  })
+
+  // -----------------------------------------------------------------------------------------------------------
   describe('comment threads', () => {
     const thread = (owner: string, members: string[], extra: Record<string, unknown> = {}) => ({
       owner, recipeId: 'r1', title: 'Lemon tart', members, updatedAt: now(), ...extra,

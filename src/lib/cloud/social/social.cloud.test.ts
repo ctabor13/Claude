@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Recipe } from '../../../types'
 import type { Fb } from '../firebase'
-import type { Chat, Comment, Message, Share, Thread } from './model'
+import type { Chat, Comment, Friend, Message, Share, Thread } from './model'
 
 const RUN = !!process.env.FIRESTORE_EMULATOR_HOST
 const T = 30_000
@@ -27,6 +27,7 @@ type Person = Fb & {
   shares: Share[]
   threads: Thread[]
   blocked: string[]
+  friends: Friend[]
   stops: (() => void)[]
 }
 
@@ -48,7 +49,7 @@ describe.skipIf(!RUN)('sharing, comments and messages (emulators)', () => {
     const { user } = await auth.createUserWithEmailAndPassword(fb.auth, `${name}${tag}@example.com`, 'correct-horse-1')
     await profiles.ensureProfile(fb.db, { uid: user.uid, displayName: name[0].toUpperCase() + name.slice(1), photoURL: null })
     const handle = await profiles.claimHandle(fb.db, user.uid, `${name}_${tag}`)
-    const p: Person = { ...fb, uid: user.uid, handle, chats: [], shares: [], threads: [], blocked: [], stops: [] }
+    const p: Person = { ...fb, uid: user.uid, handle, chats: [], shares: [], threads: [], blocked: [], friends: [], stops: [] }
     const fail = (e: unknown) => {
       throw e
     }
@@ -57,6 +58,7 @@ describe.skipIf(!RUN)('sharing, comments and messages (emulators)', () => {
       api.watchShares(p.db, p.uid, (s) => (p.shares = s), fail),
       api.watchThreads(p.db, p.uid, (t) => (p.threads = t), fail),
       api.watchBlocks(p.db, p.uid, (b) => (p.blocked = b), fail),
+      api.watchFriends(p.db, p.uid, (f) => (p.friends = f), fail),
     )
     return p
   }
@@ -98,6 +100,24 @@ describe.skipIf(!RUN)('sharing, comments and messages (emulators)', () => {
   })
 
   let shareId: string
+
+  it('keeps a private, one-way friends list', async () => {
+    const ben_ = await profiles.findByHandle(ana.db, '@' + ben.handle)
+    await api.addFriend(ana.db, ana.uid, { uid: ben_!.uid, handle: ben_!.handle, displayName: ben_!.displayName })
+    await api.addFriend(ana.db, ana.uid, { uid: cat.uid, handle: cat.handle, displayName: 'Cat' })
+    await until('Ana’s friends', () => ana.friends.length === 2)
+    expect(ana.friends.find((f) => f.uid === ben.uid)).toMatchObject({ handle: ben.handle, displayName: 'Ben' })
+    expect(typeof ana.friends[0].addedAt).toBe('number')
+    // one way: Ben's list is untouched, and nobody else can see or change Ana's
+    await sleep(200)
+    expect(ben.friends).toHaveLength(0)
+    const fs = await import('firebase/firestore')
+    await expect(fs.getDocs(fs.collection(ben.db, 'users', ana.uid, 'friends'))).rejects.toMatchObject({ code: 'permission-denied' })
+    await expect(api.removeFriend(ben.db, ana.uid, cat.uid)).rejects.toMatchObject({ code: 'permission-denied' })
+    await expect(api.addFriend(ana.db, ana.uid, { uid: ana.uid, handle: ana.handle, displayName: 'me' })).rejects.toMatchObject({ code: 'permission-denied' })
+    await api.removeFriend(ana.db, ana.uid, cat.uid)
+    await until('Cat removed', () => ana.friends.length === 1 && ana.friends[0].uid === ben.uid)
+  }, T)
 
   it('finds a friend by @handle', async () => {
     expect(await profiles.findByHandle(ana.db, '@' + ben.handle)).toMatchObject({ uid: ben.uid, displayName: 'Ben' })
