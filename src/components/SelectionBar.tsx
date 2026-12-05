@@ -1,49 +1,177 @@
-// The bar that takes the tab bar's place while recipes are being selected in the library: how many, select all,
-// done, and what to do with them (delete with one undo, add to a cookbook, plan one per day, add to the list).
+// The bar that takes the tab bar's place while things are selected: how many, select all, done, and what to do with
+// all of them at once. `SelectBar` is the shell (shared by recipes, planned meals and shopping items); `SelectionBar`
+// is the one for recipes, in the library or inside a cookbook.
 import { AnimatePresence, motion } from 'motion/react'
-import { BookPlus, CalendarPlus, CheckCheck, ShoppingBasket, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { BookPlus, CalendarPlus, CheckCheck, FolderInput, HeartOff, ListMinus, Share2, ShoppingBasket, Trash2, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ID } from '../types'
 import { useData } from '../store/data'
-import { useSelection } from '../store/selection'
+import { useNav } from '../store/nav'
+import { LIBRARY, useSelection, type SelectionStore } from '../store/selection'
 import { toast } from '../store/toast'
-import { BatchCookbookSheet, BatchPlanSheet } from './BatchSheets'
-import { onBackButton } from '../lib/platform'
+import { BatchCookbookSheet, BatchPlanSheet, BatchShareSheet } from './BatchSheets'
+import { canSendToFriends, shareOut } from '../lib/shareOut'
+import { OnDemand } from './Sheet'
+import { useBackHandler } from '../lib/back'
 import { buzz } from '../lib/haptics'
 import { useReduceMotion } from '../lib/motionPref'
+import { flyToTab, recipeImages } from '../lib/fly'
+import { recipesText } from '../lib/shareText'
 import './SelectionBar.css'
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
-/** `all`: the recipes "Select all" picks (what the list is showing right now). */
-export function SelectionBar({ all }: { all: ID[] }) {
-  const active = useSelection((s) => s.active)
-  const ids = useSelection((s) => s.ids)
-  const clear = useSelection((s) => s.clear)
-  const setAll = useSelection((s) => s.setAll)
-  const [sheet, setSheet] = useState<null | 'cookbook' | 'plan'>(null)
-  const reduce = useReduceMotion()
+export interface BarAction {
+  key: string
+  icon: ReactNode
+  label: string
+  onClick: () => void
+  danger?: boolean
+}
 
-  // Android back ends select mode before it does anything else; so does leaving the screen.
+/** html.selecting hides the tab bar on a phone; counted, in case two bars overlap for a moment. */
+let selecting = 0
+
+/**
+ * The shell: shows while `store` is selecting in `scope`. `live` are the selected ids that still exist, `all` what
+ * "All" picks. Back, Escape and the X end select mode; on a big screen Ctrl/Cmd+A selects all and Delete runs the
+ * danger action.
+ */
+export function SelectBar({ store, scope, noun, live, all, actions, label }: {
+  store: SelectionStore
+  scope: string
+  /** singular and plural, e.g. ['recipe', 'recipes'] */
+  noun: [string, string]
+  live: ID[]
+  all: ID[]
+  actions: BarAction[]
+  label: string
+}) {
+  const active = store((s) => s.active && s.scope === scope)
+  const reduce = useReduceMotion()
+  const n = live.length
+  const everything = n > 0 && all.length > 0 && all.every((id) => live.includes(id))
+
+  // Back (Android, the browser, Escape) ends select mode before it does anything else; so does leaving the screen.
+  useBackHandler(active, () => store.getState().clear(scope))
   useEffect(() => {
     if (!active) return
+    selecting++
     document.documentElement.classList.add('selecting')
-    const off = onBackButton(() => {
-      useSelection.getState().clear()
-      return true
-    })
     return () => {
-      off()
-      document.documentElement.classList.remove('selecting')
+      if (--selecting <= 0) document.documentElement.classList.remove('selecting')
     }
   }, [active])
-  useEffect(() => () => useSelection.getState().clear(), [])
+  useEffect(() => () => store.getState().clear(scope), [store, scope])
+  // Switching tabs (the rail stays on screen on a big screen) ends it too.
+  useEffect(() => {
+    if (!active) return
+    return useNav.subscribe((s, prev) => {
+      if (s.tab !== prev.tab) store.getState().clear(scope)
+    })
+  }, [active, store, scope])
+
+  // Keys on a big screen.
+  const latest = useRef({ all, actions })
+  useLayoutEffect(() => {
+    latest.current = { all, actions }
+  })
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('input, textarea, [contenteditable="true"], .sheet')) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        store.getState().setAll(latest.current.all)
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const danger = latest.current.actions.find((a) => a.danger)
+        if (!danger || !store.getState().ids.length) return
+        e.preventDefault()
+        danger.onClick()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active, store])
+
+  const spring = reduce ? { duration: 0 } : { type: 'spring' as const, stiffness: 520, damping: 38 }
+
+  return (
+    <AnimatePresence>
+      {active && (
+        <motion.div
+          className="selbar"
+          role="toolbar"
+          aria-label={label}
+          initial={{ y: 120, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 120, opacity: 0 }}
+          transition={spring}
+        >
+          <div className="selbar-top">
+            <button type="button" className="selbar-x" aria-label="Done selecting" onClick={() => { buzz('selection'); store.getState().clear(scope) }}>
+              <X size={20} strokeWidth={2.4} />
+            </button>
+            <div className="selbar-count" aria-live="polite">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.b key={n} initial={{ y: reduce ? 0 : 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: reduce ? 0 : -10, opacity: 0 }} transition={{ duration: 0.16 }}>
+                  {n}
+                </motion.b>
+              </AnimatePresence>
+              <span>{n === 1 ? `${noun[0]} selected` : `${noun[1]} selected`}</span>
+            </div>
+            <button
+              type="button"
+              className="selbar-all"
+              onClick={() => {
+                buzz('selection')
+                if (everything) store.setState({ ids: [] })
+                else store.getState().setAll(all)
+              }}
+            >
+              <CheckCheck size={17} strokeWidth={2.4} />
+              {everything ? 'None' : 'All'}
+            </button>
+          </div>
+          <div className="selbar-actions" style={{ gridTemplateColumns: `repeat(${actions.length}, 1fr)` }}>
+            {actions.map((a) => (
+              <Action key={a.key} icon={a.icon} label={a.label} danger={a.danger} disabled={!n} onClick={a.onClick} />
+            ))}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+/**
+ * Recipes. `scope` is where the selection lives (LIBRARY, or 'col:<id>' inside a cookbook), `origin` the cards'
+ * shared-element prefix (to find their photos, which fly to where they went), `all` what "All" picks. Inside a
+ * cookbook the actions are Move and Remove (from the cookbook) instead of Cookbook and Delete.
+ */
+export function SelectionBar({ all, scope = LIBRARY, origin = 'grid', cookbook }: {
+  all: ID[]
+  scope?: string
+  origin?: string
+  cookbook?: { id: string; name: string }
+}) {
+  const ids = useSelection((s) => (s.scope === scope ? s.ids : NONE))
+  const [sheet, setSheetState] = useState<null | 'cookbook' | 'plan' | 'share'>(null)
+  // What a sheet acts on, fixed as it opens (the selection clears as the sheet closes, and it must not empty mid-exit).
+  const [picked, setPicked] = useState<ID[]>(NONE)
+  const clear = () => useSelection.getState().clear(scope)
 
   // Recipes deleted elsewhere (another device) drop out of the selection.
   const recipes = useData((s) => s.recipes)
   const live = ids.filter((id) => recipes[id])
   const n = live.length
-  const everything = n > 0 && all.length > 0 && all.every((id) => live.includes(id))
+  const real = cookbook && cookbook.id !== 'all' && cookbook.id !== 'favorites' ? cookbook : null
+  const setSheet = (kind: 'cookbook' | 'plan' | 'share' | null) => {
+    if (kind) setPicked(live)
+    setSheetState(kind)
+  }
+  const favs = cookbook?.id === 'favorites'
 
   const remove = () => {
     if (!n) return
@@ -53,70 +181,88 @@ export function SelectionBar({ all }: { all: ID[] }) {
     toast({ text: `Deleted ${plural(n, 'recipe')}`, icon: 'trash', action: { label: 'Undo', run: undo } }, 6000)
   }
 
-  const toList = () => {
-    if (!n) return
-    const touched = useData.getState().addRecipesToGroceries(live)
-    buzz('success')
+  const takeOut = () => {
+    if (!n || !real) return
+    const undo = useData.getState().removeRecipesFromCollection(live, real.id)
+    buzz('warning')
     clear()
-    toast({ text: touched ? `Added ${plural(n, 'recipe')} to your list` : 'Those recipes have no ingredients yet', icon: 'cart' })
+    toast({ text: `Took ${plural(n, 'recipe')} out of ${real.name}`, icon: 'trash', action: { label: 'Undo', run: undo } }, 6000)
   }
 
-  const spring = reduce ? { duration: 0 } : { type: 'spring' as const, stiffness: 520, damping: 38 }
+  const unfavourite = () => {
+    if (!n) return
+    const was = live.filter((id) => recipes[id]?.favorite)
+    const { updateRecipe } = useData.getState()
+    for (const id of was) updateRecipe(id, { favorite: false })
+    buzz('warning')
+    clear()
+    toast({
+      text: `Took ${plural(was.length, 'recipe')} out of Favourites`,
+      icon: 'trash',
+      action: { label: 'Undo', run: () => was.forEach((id) => useData.getState().updateRecipe(id, { favorite: true })) },
+    }, 6000)
+  }
+
+  const toList = () => {
+    if (!n) return
+    const flying = recipeImages(live, origin)
+    let touched = 0
+    const undo = useData.getState().trackGroceries(() => (touched = useData.getState().addRecipesToGroceries(live)))
+    buzz(touched ? 'success' : 'light')
+    clear()
+    if (!touched) return toast({ text: 'Those recipes have no ingredients yet', icon: 'info' })
+    toast({ text: `Added ${plural(n, 'recipe')} to your list`, icon: 'cart', action: { label: 'Undo', run: undo } }, 6000)
+    flyToTab(flying, 'groceries')
+  }
+
+  const shareIt = () => {
+    if (!n) return
+    if (canSendToFriends()) return setSheet('share')
+    const list = live.map((id) => recipes[id])
+    clear()
+    void shareOut(list.length === 1 ? list[0].title : `${list.length} recipes`, recipesText(list), 'Recipes copied to clipboard')
+  }
+
+  const actions: BarAction[] = [
+    real
+      ? { key: 'move', icon: <FolderInput size={20} />, label: 'Move', onClick: () => setSheet('cookbook') }
+      : { key: 'cookbook', icon: <BookPlus size={20} />, label: 'Cookbook', onClick: () => setSheet('cookbook') },
+    { key: 'plan', icon: <CalendarPlus size={20} />, label: 'Plan', onClick: () => setSheet('plan') },
+    { key: 'list', icon: <ShoppingBasket size={20} />, label: 'List', onClick: toList },
+    { key: 'share', icon: <Share2 size={20} />, label: 'Share', onClick: shareIt },
+    real
+      ? { key: 'remove', icon: <ListMinus size={20} />, label: 'Remove', danger: true, onClick: takeOut }
+      : favs
+        ? { key: 'unfav', icon: <HeartOff size={20} />, label: 'Remove', danger: true, onClick: unfavourite }
+        : { key: 'delete', icon: <Trash2 size={20} />, label: 'Delete', danger: true, onClick: remove },
+  ]
 
   return (
     <>
-      <AnimatePresence>
-        {active && (
-          <motion.div
-            className="selbar"
-            role="toolbar"
-            aria-label="Selected recipes"
-            initial={{ y: 120, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 120, opacity: 0 }}
-            transition={spring}
-          >
-            <div className="selbar-top">
-              <button type="button" className="selbar-x" aria-label="Done selecting" onClick={() => { buzz('selection'); clear() }}>
-                <X size={20} strokeWidth={2.4} />
-              </button>
-              <div className="selbar-count" aria-live="polite">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.b key={n} initial={{ y: reduce ? 0 : 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: reduce ? 0 : -10, opacity: 0 }} transition={{ duration: 0.16 }}>
-                    {n}
-                  </motion.b>
-                </AnimatePresence>
-                <span>{n === 1 ? 'recipe selected' : 'recipes selected'}</span>
-              </div>
-              <button
-                type="button"
-                className="selbar-all"
-                onClick={() => {
-                  buzz('selection')
-                  if (everything) useSelection.setState({ ids: [] })
-                  else setAll(all)
-                }}
-              >
-                <CheckCheck size={17} strokeWidth={2.4} />
-                {everything ? 'None' : 'All'}
-              </button>
-            </div>
-            <div className="selbar-actions">
-              <Action icon={<BookPlus size={20} />} label="Cookbook" disabled={!n} onClick={() => setSheet('cookbook')} />
-              <Action icon={<CalendarPlus size={20} />} label="Plan" disabled={!n} onClick={() => setSheet('plan')} />
-              <Action icon={<ShoppingBasket size={20} />} label="List" disabled={!n} onClick={toList} />
-              <Action icon={<Trash2 size={20} />} label="Delete" danger disabled={!n} onClick={remove} />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <BatchCookbookSheet open={sheet === 'cookbook'} onClose={() => setSheet(null)} ids={live} onDone={clear} />
-      <BatchPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} ids={live} onDone={clear} />
+      <SelectBar store={useSelection} scope={scope} noun={['recipe', 'recipes']} live={live} all={all} actions={actions} label="Selected recipes" />
+      <OnDemand open={sheet === 'cookbook'}>
+        <BatchCookbookSheet
+          open={sheet === 'cookbook'}
+          onClose={() => setSheet(null)}
+          ids={picked}
+          onDone={clear}
+          origin={origin}
+          move={real ? { from: real.id, name: real.name } : undefined}
+        />
+      </OnDemand>
+      <OnDemand open={sheet === 'plan'}>
+        <BatchPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} ids={picked} onDone={clear} origin={origin} />
+      </OnDemand>
+      <OnDemand open={sheet === 'share'}>
+        <BatchShareSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipes={picked.map((id) => recipes[id]).filter(Boolean)} onDone={clear} />
+      </OnDemand>
     </>
   )
 }
 
-function Action({ icon, label, onClick, disabled, danger }: { icon: React.ReactNode; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
+const NONE: ID[] = []
+
+function Action({ icon, label, onClick, disabled, danger }: { icon: ReactNode; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
     <motion.button
       type="button"

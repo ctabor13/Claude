@@ -329,6 +329,64 @@
     transform: scale(1);
   }
 }
+/* Something just flew into this tab (lib/fly.ts): the icon catches it with a bounce and a violet flash. */
+.tab.catch .tab-icon svg {
+  animation: tab-catch 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.tab.catch .tab-icon::after,
+.toast-icon.catch::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 22px 2px color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: tab-catch-ring 620ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+.toast-icon {
+  position: relative;
+}
+.toast-icon.catch {
+  animation: tab-catch 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes tab-catch {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.32) translateY(2px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes tab-catch-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+/* A copy of a recipe photo on its way to a tab (lib/fly.ts) */
+.fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 300;
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, #fff 70%, transparent),
+    0 0 24px -2px color-mix(in srgb, var(--accent) 90%, transparent),
+    var(--shadow-2);
+}
+
 /* The + button: a holographic glass gem. */
 .tab-add {
   position: relative;

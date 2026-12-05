@@ -28,6 +28,7 @@ export function TabBar() {
         key={t.id}
         type="button"
         className={`tab ${on ? 'on' : ''} ${on && tapped ? 'pop' : ''}`}
+        data-tab={t.id}
         aria-current={on ? 'page' : undefined}
         onClick={() => {
           tapped = true

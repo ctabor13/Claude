@@ -5,7 +5,7 @@ import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
 import { RecipeCard, useCardEnter } from '../components/RecipeCard'
 import { SelectionBar } from '../components/SelectionBar'
-import { useSelection } from '../store/selection'
+import { LIBRARY, useSelection } from '../store/selection'
 import { RecipeImage } from '../components/RecipeImage'
 import { Sheet } from '../components/Sheet'
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
@@ -41,6 +41,23 @@ export function Library() {
   const enter = useCardEnter()
 
   const scroller = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+
+  // A keyboard (a big screen, a laptop): "/" jumps to the search box from anywhere on the Recipes tab.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      const n = useNav.getState()
+      if (n.tab !== 'recipes' || n.stack.length || n.addOpen || document.querySelector('.sheet-layer')) return
+      e.preventDefault()
+      scroller.current?.scrollTo({ top: 0, behavior: 'smooth' })
+      search.current?.focus({ preventScroll: true })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // A tag tapped on a recipe page: show just that tag's recipes.
   const libraryTag = useNav((s) => s.libraryTag)
@@ -127,8 +144,16 @@ export function Library() {
         <label className="field lib-search">
           <Search size={19} strokeWidth={2.4} />
           <input
+            ref={search}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Escape clears the search first (then, with nothing typed, leaves the box)
+              if (e.key === 'Escape' && query) {
+                e.preventDefault()
+                setQuery('')
+              }
+            }}
             placeholder="Search recipes, ingredients, tags"
             enterKeyHint="search"
             type="search"
@@ -207,8 +232,8 @@ export function Library() {
                 onClick={() => {
                   buzz('selection')
                   const sel = useSelection.getState()
-                  if (sel.active) sel.clear()
-                  else useSelection.setState({ active: true, ids: [] })
+                  if (sel.active && sel.scope === LIBRARY) sel.clear()
+                  else sel.begin(LIBRARY)
                 }}
               >
                 <ListChecks size={19} />

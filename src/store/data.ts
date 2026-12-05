@@ -16,6 +16,7 @@ import { aggregateGroceries, aisleFor, groceryKey, parseIngredient } from '../li
 import { setPhrasePlural } from '../lib/parse/util'
 import { buildSeed } from '../data/load'
 import { deleteImage } from '../lib/images'
+import { addDays, fromKey, toKey } from '../lib/dates'
 
 export interface Data {
   version: 1
@@ -54,15 +55,40 @@ interface Actions {
   setRecipeCollections(recipeId: ID, ids: ID[]): void
   /** Puts several recipes in a cookbook (ones already in it are left as they are). Returns how many were added. */
   addRecipesToCollection(recipeIds: ID[], collectionId: ID): number
+  /** Takes several recipes out of a cookbook (they stay in the library). The undo puts them back. */
+  removeRecipesFromCollection(recipeIds: ID[], collectionId: ID): () => void
+  /** Moves several recipes from one cookbook to another. Returns how many moved and an undo. */
+  moveRecipesToCollection(recipeIds: ID[], fromId: ID, toId: ID): { moved: number; undo: () => void }
   // plan
   addPlanEntry(date: string, slot: MealSlot, recipeId: ID | null, note?: string | null): ID
   updatePlanEntry(id: ID, patch: Partial<PlanEntry>): void
   removePlanEntry(id: ID): () => void
+  /**
+   * Plans recipes one per day from `from` at `slot`. With `skipTaken`, days that already have that meal are passed
+   * over. Returns the new entries' ids, in the recipes' order.
+   */
+  planRecipes(recipeIds: ID[], from: string, slot: MealSlot, opts?: { skipTaken?: boolean }): ID[]
+  /** Removes several planned meals; one undo brings them all back. */
+  removePlanEntries(ids: ID[]): () => void
+  /** Moves planned meals to another day (each keeps its meal). The undo puts them back where they were. */
+  movePlanEntries(ids: ID[], date: string): () => void
+  /**
+   * Copies `days` days of meals starting `from` to the same weekdays starting `to` ("repeat last week"). A meal
+   * already there is not doubled. Returns the new entries' ids.
+   */
+  copyPlanDays(from: string, to: string, days: number): ID[]
   // groceries
   addRecipeToGroceries(recipeId: ID, factor?: number, ingredientIds?: ID[]): number
   /** Every ingredient of several recipes, merged into the list in one go. Returns the items touched. */
   addRecipesToGroceries(recipeIds: ID[]): number
   addPlanToGroceries(fromKey: string, toKey: string): number
+  /** The ingredients of these planned meals (at their servings). Returns the items touched. */
+  addPlanEntriesToGroceries(ids: ID[]): number
+  /**
+   * Runs a change to the shopping list and returns an undo for just that change: lines it added go, amounts it merged
+   * go back, and anything changed since (a tick, a new line) stays.
+   */
+  trackGroceries(change: () => void): () => void
   /** Adds typed lines; a line matching an unchecked item (same name + unit) adds to it. Returns the ids touched. */
   addGroceryText(text: string): ID[]
   toggleGrocery(id: ID): void
@@ -70,6 +96,10 @@ interface Actions {
   removeGrocery(id: ID): () => void
   clearCheckedGroceries(): () => void
   clearGroceries(): () => void
+  /** Ticks (or unticks) several items. The undo sets each back as it was. */
+  setGroceriesChecked(ids: ID[], checked: boolean): () => void
+  /** Removes several items; the undo puts them back where they were. */
+  removeGroceries(ids: ID[]): () => void
   // settings & data
   setSettings(patch: Partial<Settings>): void
   replaceAll(data: Data): void
@@ -323,6 +353,43 @@ export const useData = create<Store>()((set, get) => {
       return added
     },
 
+    removeRecipesFromCollection(recipeIds, collectionId) {
+      const undo = collectionsUndo(recipeIds)
+      let removed = 0
+      commit((s) => {
+        const recipes = { ...s.recipes }
+        const now = Date.now()
+        for (const id of recipeIds) {
+          const r = recipes[id]
+          if (!r || !r.collectionIds.includes(collectionId)) continue
+          recipes[id] = { ...r, collectionIds: r.collectionIds.filter((c) => c !== collectionId), updatedAt: now }
+          removed++
+        }
+        return removed ? { recipes } : {}
+      })
+      return removed ? undo : () => {}
+    },
+
+    moveRecipesToCollection(recipeIds, fromId, toId) {
+      if (!get().collections[toId] || fromId === toId) return { moved: 0, undo: () => {} }
+      const undo = collectionsUndo(recipeIds)
+      let moved = 0
+      commit((s) => {
+        const recipes = { ...s.recipes }
+        const now = Date.now()
+        for (const id of recipeIds) {
+          const r = recipes[id]
+          if (!r) continue
+          const ids = r.collectionIds.filter((c) => c !== fromId)
+          if (!ids.includes(toId)) ids.push(toId)
+          recipes[id] = { ...r, collectionIds: ids, updatedAt: now }
+          moved++
+        }
+        return moved ? { recipes } : {}
+      })
+      return { moved, undo: moved ? undo : () => {} }
+    },
+
     addPlanEntry(date, slot, recipeId, note) {
       const id = uid('p')
       commit((s) => ({
@@ -342,6 +409,53 @@ export const useData = create<Store>()((set, get) => {
       const entry = get().plan.find((p) => p.id === id)
       commit((s) => ({ plan: s.plan.filter((p) => p.id !== id) }))
       return () => entry && commit((s) => ({ plan: [...s.plan, entry] }))
+    },
+
+    planRecipes(recipeIds, from, slot, opts) {
+      const ids = recipeIds.filter((id) => get().recipes[id])
+      if (!ids.length) return []
+      const days = planDays(get().plan, from, ids.length, slot, !!opts?.skipTaken)
+      const added: PlanEntry[] = []
+      commit((s) => {
+        const plan = [...s.plan]
+        ids.forEach((recipeId, i) => {
+          const date = days[i]
+          const entry: PlanEntry = { id: uid('p'), date, slot, recipeId, note: null, order: plan.filter((p) => p.date === date).length }
+          plan.push(entry)
+          added.push(entry)
+        })
+        return { plan }
+      })
+      return added.map((p) => p.id)
+    },
+
+    removePlanEntries(ids) {
+      const gone = new Set(ids)
+      const removed = get().plan.filter((p) => gone.has(p.id))
+      if (!removed.length) return () => {}
+      commit((s) => ({ plan: s.plan.filter((p) => !gone.has(p.id)) }))
+      return () =>
+        commit((s) => {
+          const have = new Set(s.plan.map((p) => p.id))
+          return { plan: [...s.plan, ...removed.filter((p) => !have.has(p.id))] }
+        })
+    },
+
+    movePlanEntries(ids, date) {
+      const moving = new Set(ids)
+      const before = new Map(get().plan.filter((p) => moving.has(p.id)).map((p) => [p.id, { date: p.date, order: p.order }]))
+      if (!before.size) return () => {}
+      commit((s) => {
+        let order = s.plan.filter((p) => p.date === date && !moving.has(p.id)).length
+        return { plan: s.plan.map((p) => (moving.has(p.id) && p.date !== date ? { ...p, date, order: order++ } : p)) }
+      })
+      return () =>
+        commit((s) => ({
+          plan: s.plan.map((p) => {
+            const b = before.get(p.id)
+            return b && p.date === date ? { ...p, ...b } : p
+          }),
+        }))
     },
 
     addRecipeToGroceries(recipeId, factor = 1, ingredientIds) {
@@ -364,17 +478,44 @@ export const useData = create<Store>()((set, get) => {
       return mergeIntoGroceries(inputs)
     },
 
-    addPlanToGroceries(fromKey, toKey) {
+    copyPlanDays(from, to, days) {
+      const shift = Math.round((fromKey(to).getTime() - fromKey(from).getTime()) / 86_400_000)
+      const last = toKey(addDays(fromKey(from), days - 1))
       const s = get()
-      const inputs: Parameters<typeof aggregateGroceries>[0] = []
-      for (const p of s.plan) {
-        if (p.date < fromKey || p.date > toKey || !p.recipeId) continue
-        const r = s.recipes[p.recipeId]
-        if (!r) continue
-        const factor = p.servings && r.servings ? p.servings / r.servings : 1
-        for (const ingredient of r.ingredients) inputs.push({ ingredient, factor, recipeId: r.id, title: r.title })
-      }
-      return mergeIntoGroceries(inputs)
+      const src = s.plan.filter((p) => p.date >= from && p.date <= last && (p.recipeId ? s.recipes[p.recipeId] : p.note))
+      if (!src.length || !shift) return []
+      const same = (a: PlanEntry, date: string, b: PlanEntry) =>
+        a.date === date && a.slot === b.slot && a.recipeId === b.recipeId && (a.recipeId || a.note === b.note)
+      const added: ID[] = []
+      commit((st) => {
+        const plan = [...st.plan]
+        for (const p of src) {
+          const date = toKey(addDays(fromKey(p.date), shift))
+          if (plan.some((x) => same(x, date, p))) continue
+          const id = uid('p')
+          plan.push({ ...p, id, date, order: plan.filter((x) => x.date === date).length })
+          added.push(id)
+        }
+        return added.length ? { plan } : {}
+      })
+      return added
+    },
+
+    addPlanToGroceries(fromKey, toKey) {
+      return mergeIntoGroceries(planInputs((p) => p.date >= fromKey && p.date <= toKey))
+    },
+
+    addPlanEntriesToGroceries(ids) {
+      const want = new Set(ids)
+      return mergeIntoGroceries(planInputs((p) => want.has(p.id)))
+    },
+
+    trackGroceries(change) {
+      const before = get().groceries
+      change()
+      const after = get().groceries
+      if (after === before) return () => {}
+      return () => commit((s) => ({ groceries: revertGroceryChange(before, after, s.groceries) }))
     },
 
     addGroceryText(text) {
@@ -438,6 +579,20 @@ export const useData = create<Store>()((set, get) => {
       return removeGroceriesWhere(() => true)
     },
 
+    setGroceriesChecked(ids, checked) {
+      const want = new Set(ids)
+      const flipped = get().groceries.filter((g) => want.has(g.id) && g.checked !== checked).map((g) => g.id)
+      if (!flipped.length) return () => {}
+      const set = new Set(flipped)
+      commit((s) => ({ groceries: s.groceries.map((g) => (set.has(g.id) ? { ...g, checked } : g)) }))
+      return () => commit((s) => ({ groceries: s.groceries.map((g) => (set.has(g.id) && g.checked === checked ? { ...g, checked: !checked } : g)) }))
+    },
+
+    removeGroceries(ids) {
+      const gone = new Set(ids)
+      return removeGroceriesWhere((g) => gone.has(g.id))
+    },
+
     setSettings(patch) {
       commit((s) => ({ settings: { ...s.settings, ...patch } }))
     },
@@ -454,6 +609,39 @@ export const useData = create<Store>()((set, get) => {
     applyRemote(patch) {
       commit((s) => applyRemotePatch(snapshot(s), patch))
     },
+  }
+
+  /** An undo that sets these recipes' cookbooks back to what they are now (other edits to them stay). */
+  function collectionsUndo(ids: ID[]): () => void {
+    const before = new Map<ID, ID[]>()
+    for (const id of ids) {
+      const r = get().recipes[id]
+      if (r) before.set(id, r.collectionIds)
+    }
+    return () =>
+      commit((s) => {
+        const recipes = { ...s.recipes }
+        const now = Date.now()
+        for (const [id, collectionIds] of before) {
+          const r = recipes[id]
+          if (r) recipes[id] = { ...r, collectionIds, updatedAt: now }
+        }
+        return { recipes }
+      })
+  }
+
+  /** Ingredient lines for the planned meals that match, each at its meal's servings. */
+  function planInputs(match: (p: PlanEntry) => boolean): Parameters<typeof aggregateGroceries>[0] {
+    const s = get()
+    const inputs: Parameters<typeof aggregateGroceries>[0] = []
+    for (const p of s.plan) {
+      if (!p.recipeId || !match(p)) continue
+      const r = s.recipes[p.recipeId]
+      if (!r) continue
+      const factor = p.servings && r.servings ? p.servings / r.servings : 1
+      for (const ingredient of r.ingredients) inputs.push({ ingredient, factor, recipeId: r.id, title: r.title })
+    }
+    return inputs
   }
 
   /** Removes matching grocery items. The undo puts back only those items, at their old positions,
@@ -502,6 +690,58 @@ export const useData = create<Store>()((set, get) => {
     return touched
   }
 })
+
+/**
+ * The days `count` recipes land on when planned one per day from `from` at `slot`. With `skipTaken`, a day that
+ * already has that meal is passed over (so "plan 3 dinners" fills the gaps in the week).
+ */
+export function planDays(plan: PlanEntry[], from: string, count: number, slot: MealSlot, skipTaken: boolean): string[] {
+  const taken = new Set(skipTaken ? plan.filter((p) => p.slot === slot).map((p) => p.date) : [])
+  const out: string[] = []
+  let d = fromKey(from)
+  // (a year of full days is the most it will ever look ahead)
+  for (let guard = 0; out.length < count && guard < count + 366; guard++, d = addDays(d, 1)) {
+    const key = toKey(d)
+    if (!taken.has(key)) out.push(key)
+  }
+  return out
+}
+
+/**
+ * The shopping list as it was before a change (`before` -> `after`), applied to how it is now (`current`): lines the
+ * change added go, fields it changed go back unless they have changed again since, lines it removed come back. A tick or
+ * a new line made in between is kept.
+ */
+export function revertGroceryChange(before: GroceryItem[], after: GroceryItem[], current: GroceryItem[]): GroceryItem[] {
+  const was = new Map(before.map((g) => [g.id, g]))
+  const now = new Map(after.map((g) => [g.id, g]))
+  const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+  const items: GroceryItem[] = []
+  for (const c of current) {
+    const b = was.get(c.id)
+    const a = now.get(c.id)
+    if (!b) {
+      if (a) continue // the change added it
+      items.push(c)
+      continue
+    }
+    if (!a) {
+      items.push(c)
+      continue
+    }
+    let next = c
+    for (const k of new Set([...Object.keys(b), ...Object.keys(a)]) as Set<keyof GroceryItem>) {
+      if (!same(b[k], a[k]) && same(c[k], a[k])) next = { ...next, [k]: b[k] }
+    }
+    items.push(next)
+  }
+  // lines the change removed come back at their old places
+  const have = new Set(items.map((g) => g.id))
+  before.forEach((g, i) => {
+    if (!now.has(g.id) && !have.has(g.id)) items.splice(Math.min(i, items.length), 0, g)
+  })
+  return items
+}
 
 /** A counted item with no unit reads with the right number after a merge: "1 lemon" + "1 lemon" -> "2 lemons". */
 function countName(name: string, unit: string | null | undefined, quantity: number | null | undefined): string {

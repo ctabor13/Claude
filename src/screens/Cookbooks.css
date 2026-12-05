@@ -960,36 +960,6 @@ button.arc-row-more:active {
   color: var(--a-danger, #d93a45);
 }
 
-.cb-del {
-  display: grid;
-  gap: 12px;
-  padding-bottom: 4px;
-}
-.cb-del-book {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  font-size: 16px;
-}
-.cb-del-book b {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cb-del p {
-  font-size: 15px;
-  line-height: 1.5;
-  margin: 2px 2px 8px;
-}
-.cb-danger {
-  background: var(--a-danger, #d93a45);
-  color: #fff;
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--a-danger, #d93a45) 35%, transparent);
-}
-
 .cb-hint {
   font-size: 13.5px;
   font-weight: 600;
@@ -1155,6 +1125,18 @@ button.arc-row-more:active {
 }
 .cbs-add svg {
   color: color-mix(in srgb, var(--c) 65%, var(--ink));
+}
+.cbs-tools-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cbs-select {
+  color: var(--ink-2);
+}
+.cbs-select.on {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--c) 26%, transparent);
 }
 .cbs-sort {
   display: inline-flex;

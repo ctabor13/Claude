@@ -23,6 +23,7 @@ import { appWidth, fade, originEl, spring as springs } from '../lib/motion'
 import { useAuth } from '../lib/cloud'
 import { useWide } from '../lib/useWide'
 import { SendSheet } from '../components/social/SendSheet'
+import { flyToTab } from '../lib/fly'
 import { RecipeComments } from '../components/social/Comments'
 import './RecipeDetail.css'
 
@@ -186,8 +187,8 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   const actionsPart = (
     <>
       <div className="d-actions">
-        <Action icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
-        <Action icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
+        <Action act="plan" icon={<CalendarPlus size={21} />} label="Plan" onClick={() => setSheet('plan')} />
+        <Action act="shop" icon={<ShoppingBasket size={21} />} label="Shop" onClick={() => setSheet('groceries')} />
         <Action
           icon={<BookMarked size={21} />}
           label={cookbookNames.length ? 'Saved' : 'Save'}
@@ -359,6 +360,10 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
     </>
   )
 
+  // The recipe's photo flies from the button that did it into the toast that says where it went.
+  const flyFrom = (tab: 'plan' | 'groceries') =>
+    flyToTab(scroller.current?.closest('.stack-screen')?.querySelector(`[data-act="${tab === 'plan' ? 'plan' : 'shop'}"]`), tab, { picture: hero.current })
+
   const startCooking = () => {
     buzz('medium')
     useNav.getState().push({ name: 'cook', id: r.id, servings, system })
@@ -389,7 +394,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   const sheets = (
     <>
         <OnDemand open={sheet === 'plan'}>
-          <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} />
+          <AddToPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} recipe={r} servings={servings} onAdded={() => flyFrom('plan')} />
         </OnDemand>
         <OnDemand open={sheet === 'cookbooks'}>
           <CookbookPickerSheet open={sheet === 'cookbooks'} onClose={() => setSheet(null)} recipe={r} />
@@ -402,22 +407,12 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           factor={factor}
           system={system}
           onAdd={(ids) => {
-            const n = addRecipeToGroceries(r.id, factor, ids)
+            let n = 0
+            const undo = useData.getState().trackGroceries(() => (n = addRecipeToGroceries(r.id, factor, ids)))
             setSheet(null)
             buzz('success')
-            toast({
-              text: `${plural(n, 'item')} added to your list`,
-              icon: 'cart',
-              // Same as the planner's: jump to the list (closing the screens on top of it).
-              action: {
-                label: 'View',
-                run: () => {
-                  const { stack, popTo, setTab } = useNav.getState()
-                  setTab('groceries')
-                  if (stack.length) popTo(stack[0].key)
-                },
-              },
-            })
+            toast({ text: `${plural(n, 'item')} added to your list`, icon: 'cart', action: { label: 'Undo', run: undo } }, 5000)
+            flyFrom('groceries')
           }}
         />
         </OnDemand>
@@ -760,9 +755,9 @@ function Stat({ icon, label, value }: { icon?: ReactNode; label: string; value: 
   )
 }
 
-function Action({ icon, label, onClick, active }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean }) {
+function Action({ icon, label, onClick, active, act }: { icon: ReactNode; label: string; onClick: () => void; active?: boolean; act?: string }) {
   return (
-    <button type="button" className={`d-action press ${active ? 'on' : ''}`} onClick={() => { buzz('light'); onClick() }}>
+    <button type="button" className={`d-action press ${active ? 'on' : ''}`} data-act={act} onClick={() => { buzz('light'); onClick() }}>
       <span className="d-action-icon">{icon}</span>
       <span>{label}</span>
     </button>

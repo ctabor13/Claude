@@ -2,8 +2,8 @@ import {
   AnimatePresence, motion, Reorder, useDragControls, useMotionValueEvent, useScroll, useTransform, type MotionStyle, type MotionValue,
 } from 'motion/react'
 import {
-  ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpDown, BookMarked, Check, GripVertical, Heart, LibraryBig, MoreHorizontal, Pencil,
-  Plus, Search, Trash2, X,
+  ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpDown, BookMarked, Check, GripVertical, Heart, LibraryBig, ListChecks, MoreHorizontal, Pencil,
+  Plus, Search, Share2, Trash2, X,
 } from 'lucide-react'
 import {
   memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent,
@@ -13,8 +13,13 @@ import type { Collection, Recipe } from '../types'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
 import { toast } from '../store/toast'
-import { Sheet } from '../components/Sheet'
+import { OnDemand, Sheet } from '../components/Sheet'
 import { RecipeCard, useCardEnter } from '../components/RecipeCard'
+import { SelectionBar } from '../components/SelectionBar'
+import { BatchShareSheet } from '../components/BatchSheets'
+import { canSendToFriends, shareOut } from '../lib/shareOut'
+import { useSelection } from '../store/selection'
+import { recipesText } from '../lib/shareText'
 import { RecipeImage } from '../components/RecipeImage'
 import { COLLECTION_COLORS, COLLECTION_ICONS, CollectionIcon } from '../components/CollectionIcon'
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
@@ -97,11 +102,25 @@ function createCookbook(name: string, color: string, icon: string): string {
   return useData.getState().addCollection(name, color, icon)
 }
 
-/** Deletes a cookbook (its recipes stay) with an Undo toast that restores it and its memberships. */
+/** Deletes a cookbook at once (its recipes stay) with an Undo toast that restores it and its memberships. */
 function deleteCookbook(c: Collection) {
   const undo = useData.getState().deleteCollection(c.id)
   buzz('warning')
-  toast({ text: `Deleted “${c.name}”`, icon: 'trash', action: { label: 'Undo', run: undo } })
+  toast({ text: `Deleted “${c.name}”. Its recipes stay.`, icon: 'trash', action: { label: 'Undo', run: undo } }, 6000)
+}
+
+/**
+ * Shares a cookbook's recipes: the send sheet (friends or other apps) where accounts exist, else straight to other
+ * apps as text.
+ */
+function shareCookbook(name: string, recipes: Recipe[], openSheet: () => void) {
+  if (!recipes.length) {
+    toast({ text: `${name} has no recipes yet`, icon: 'info' })
+    return
+  }
+  buzz('light')
+  if (canSendToFriends()) openSheet()
+  else void shareOut(name, recipesText(recipes, name), 'Cookbook copied to clipboard')
 }
 
 /**
@@ -686,7 +705,7 @@ export function Cookbooks() {
 
   const [editor, setEditor] = useState<{ open: boolean; id: string | null }>({ open: false, id: null })
   const [menu, setMenu] = useState<Collection | null>(null)
-  const [confirm, setConfirm] = useState<Collection | null>(null)
+  const [sharing, setSharing] = useState<Collection | null>(null)
   const [arrange, setArrange] = useState(false)
   const [reveal, setReveal] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -866,17 +885,29 @@ export function Cookbooks() {
             }}
           />
           <MenuRow
+            icon={<Share2 size={20} />}
+            label="Share cookbook"
+            onClick={() => {
+              const c = menu!
+              setMenu(null)
+              shareCookbook(c.name, members[c.id] ?? [], () => setSharing(c))
+            }}
+          />
+          <MenuRow
             icon={<Trash2 size={20} />}
             label="Delete cookbook"
             danger
             onClick={() => {
               const c = menu!
               setMenu(null)
-              setConfirm(c)
+              deleteCookbook(c)
             }}
           />
         </div>
       </Sheet>
+      <OnDemand open={!!sharing}>
+        <BatchShareSheet open={!!sharing} onClose={() => setSharing(null)} recipes={sharing ? (members[sharing.id] ?? []) : []} heading={sharing?.name} />
+      </OnDemand>
 
       <CookbookEditorSheet
         open={editor.open}
@@ -886,16 +917,6 @@ export function Cookbooks() {
         onCreated={setReveal}
         onDelete={(c) => {
           setEditor((e) => ({ ...e, open: false }))
-          setConfirm(c)
-        }}
-      />
-      <DeleteCookbookSheet
-        collection={confirm}
-        count={confirm ? (members[confirm.id]?.length ?? 0) : 0}
-        onClose={() => setConfirm(null)}
-        onConfirm={() => {
-          const c = confirm!
-          setConfirm(null)
           deleteCookbook(c)
         }}
       />
@@ -1125,41 +1146,6 @@ function CookbookEditorSheet({
   )
 }
 
-function DeleteCookbookSheet({
-  collection, count, onClose, onConfirm,
-}: {
-  collection: Collection | null
-  count: number
-  onClose: () => void
-  onConfirm: () => void
-}) {
-  return (
-    <Sheet open={!!collection} onClose={onClose} title="Delete cookbook?">
-      {collection && (
-        <div className="cb-del">
-          <div className="cb-del-book">
-            <span className="cb-menu-icon" style={tint(collection.color)}>
-              <CollectionIcon name={collection.icon} size={18} strokeWidth={2.4} />
-            </span>
-            <b>{collection.name}</b>
-          </div>
-          <p className="muted">
-            {count > 0
-              ? `The ${plural(count, 'recipe')} in it stay in your library. Only the cookbook goes.`
-              : 'It’s empty, so nothing else changes.'}
-          </p>
-          <motion.button type="button" className="btn btn-block cb-danger" whileTap={{ scale: 0.96 }} onClick={onConfirm}>
-            <Trash2 size={18} /> Delete cookbook
-          </motion.button>
-          <button type="button" className="btn btn-soft btn-block" onClick={onClose}>
-            Keep it
-          </button>
-        </div>
-      )}
-    </Sheet>
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Arrange (drag to reorder)
 // ---------------------------------------------------------------------------
@@ -1274,9 +1260,11 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
   const [query, setQuery] = useState('')
   const q = useDeferredValue(query)
   const [sort, setSort] = useState<SortKey>('recent')
-  const [sheet, setSheet] = useState<null | 'sort' | 'add' | 'edit'>(null)
-  const [confirm, setConfirm] = useState<Collection | null>(null)
+  const [sheet, setSheet] = useState<null | 'sort' | 'add' | 'edit' | 'share'>(null)
   const enter = useCardEnter()
+  // Long-press a recipe to select several here (store/selection.ts); they act on this cookbook (Move, Remove).
+  const scope = `col:${book.id}`
+  const selecting = useSelection((s) => s.active && s.scope === scope)
 
   const list = useMemo(() => (q.trim() ? searchRecipes(recipes, q) : sortRecipes(recipes, sort)), [recipes, q, sort])
 
@@ -1375,19 +1363,35 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
               <motion.button type="button" className="btn btn-soft cbs-add" whileTap={{ scale: 0.95 }} onClick={openAdd}>
                 <Plus size={18} strokeWidth={2.6} /> {isAll ? 'New recipe' : isFav ? 'Add favourites' : 'Add recipes'}
               </motion.button>
-              {!q.trim() && (
+              <span className="cbs-tools-end">
+                {!q.trim() && (
+                  <button
+                    type="button"
+                    className="cbs-sort"
+                    onClick={() => {
+                      buzz('light')
+                      setSheet('sort')
+                    }}
+                  >
+                    <ArrowDownUp size={16} strokeWidth={2.4} />
+                    {sortLabel}
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="cbs-sort"
+                  className={`icon-btn cbs-select ${selecting ? 'on' : ''}`}
+                  aria-label="Select recipes"
+                  aria-pressed={selecting}
                   onClick={() => {
-                    buzz('light')
-                    setSheet('sort')
+                    buzz('selection')
+                    const sel = useSelection.getState()
+                    if (sel.active && sel.scope === scope) sel.clear()
+                    else sel.begin(scope)
                   }}
                 >
-                  <ArrowDownUp size={16} strokeWidth={2.4} />
-                  {sortLabel}
+                  <ListChecks size={19} />
                 </button>
-              )}
+              </span>
             </div>
           )}
 
@@ -1419,13 +1423,14 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
           ) : (
             <div className="cbs-grid">
               {list.map((r, i) => (
-                <RecipeCard key={r.id} recipe={r} origin={`col-${book.id}`} index={i} enter={enter} />
+                <RecipeCard key={r.id} recipe={r} origin={`col-${book.id}`} index={i} enter={enter} selectable scope={scope} />
               ))}
             </div>
           )}
           <div style={{ height: 'calc(var(--safe-bottom) + 48px)' }} />
         </div>
       </div>
+      <SelectionBar all={list.map((r) => r.id)} scope={scope} origin={`col-${book.id}`} cookbook={{ id: book.id, name: book.name }} />
 
       <div className="cbs-bar" style={tint(book.color)}>
         <motion.div className="cbs-bar-bg" style={{ opacity: barBg }} />
@@ -1435,6 +1440,16 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
         <motion.h2 className="cbs-bar-title" style={{ opacity: barBg }}>
           {book.name}
         </motion.h2>
+        {recipes.length > 0 && (
+          <button
+            type="button"
+            className="icon-btn cbs-btn"
+            aria-label={`Share ${book.name}`}
+            onClick={() => shareCookbook(book.name, recipes, () => setSheet('share'))}
+          >
+            <Share2 size={19} strokeWidth={2.4} />
+          </button>
+        )}
         {book.collection && (
           <button
             type="button"
@@ -1481,22 +1496,15 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
             onClose={() => setSheet(null)}
             onDelete={(c) => {
               setSheet(null)
-              setConfirm(c)
-            }}
-          />
-          <DeleteCookbookSheet
-            collection={confirm}
-            count={recipes.length}
-            onClose={() => setConfirm(null)}
-            onConfirm={() => {
-              const c = confirm!
-              setConfirm(null)
               nav.pop()
               deleteCookbook(c)
             }}
           />
         </>
       )}
+      <OnDemand open={sheet === 'share'}>
+        <BatchShareSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipes={recipes} heading={book.name} />
+      </OnDemand>
     </>
   )
 }
