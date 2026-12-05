@@ -13,7 +13,7 @@
 import type { DiscoverResult } from '../discover/types'
 import { withTimeout } from '../discover/search'
 import type { PhotoCandidate, PhotoQuery, PhotoSourceId } from './types'
-import { appendFound, photoQuery, prepare, queryWords, rankAll } from './rank'
+import { appendFound, cleanTitle, photoQuery, prepare, queryWords, rankAll } from './rank'
 import { pagePhotos } from './page'
 import { bingUrl, parseBing } from './bing'
 import { DDG_HEADERS, ddgImagesUrl, ddgTokenUrl, parseDdg, readVqd } from './duckduckgo'
@@ -69,6 +69,8 @@ interface Pager {
 
 export class PhotoSearch {
   readonly query: string
+  /** recipe sites search their own posts' words: the dish without the cuisine in front */
+  private readonly siteQuery: string
   private readonly q: PhotoQuery
   private readonly deps: PhotoSearchDeps
   private readonly words: string[]
@@ -87,6 +89,7 @@ export class PhotoSearch {
     this.deps = deps
     this.onUpdate = onUpdate
     this.query = photoQuery(q)
+    this.siteQuery = q.text?.trim() || cleanTitle(q.title || '') || this.query
     this.words = queryWords(this.query)
   }
 
@@ -150,7 +153,7 @@ export class PhotoSearch {
     if (sites) {
       track(
         this.task('discover', async () =>
-          discoverPhotos(await sites(this.query, (partial) => this.arrive('discover', discoverPhotos(partial)))),
+          discoverPhotos(await sites(this.siteQuery, (partial) => this.arrive('discover', discoverPhotos(partial)))),
         ),
         false,
       )

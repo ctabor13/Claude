@@ -1,0 +1,474 @@
+/* "Find a photo" (prefix .pf-: the gallery sheet) and the photo stage (prefix .pc-: look, frame, fly home).
+   Loaded with the finder. */
+
+/* ------------------------------------------------------------------ gallery */
+
+.pf-search {
+  height: 48px;
+  margin-bottom: 12px;
+}
+.pf-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 4px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.pf-note svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent-ink);
+}
+
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 44%), 1fr));
+  gap: 14px 12px;
+}
+.pf-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  text-align: left;
+  animation: pf-in 460ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 34ms);
+}
+@keyframes pf-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+}
+.pf-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  border-radius: 16px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface-3) 62%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-1);
+  transform: translateZ(0);
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.pf-tile:active .pf-thumb {
+  transform: scale(0.965);
+}
+/* Shimmer while the picture is on its way: a soft band of light sweeping across (transform only). */
+.pf-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(100deg, transparent 22%, rgba(255, 255, 255, 0.06) 40%, rgba(196, 178, 255, 0.13) 50%, rgba(255, 255, 255, 0.06) 60%, transparent 78%);
+  transform: translateX(-100%);
+  animation: pf-shimmer 1.35s ease-in-out infinite;
+  pointer-events: none;
+}
+.pf-thumb[data-ready]::before {
+  animation: none;
+  opacity: 0;
+}
+@keyframes pf-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+.pf-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.08);
+  transition: opacity 380ms var(--ease-out), transform 640ms var(--ease-out);
+}
+.pf-thumb[data-ready] img {
+  opacity: 1;
+  transform: none;
+}
+/* the picture is out on the stage: its tile waits empty for it */
+.pf-tile[data-lifted] .pf-thumb img,
+.pf-tile[data-lifted] .pf-device-in {
+  visibility: hidden;
+}
+.pf-site {
+  min-height: 16px;
+  padding: 0 3px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a picture that won't do leaves quietly */
+.pf-tile[data-leaving] {
+  pointer-events: none;
+  animation: pf-out 200ms var(--ease-out) forwards;
+}
+@keyframes pf-out {
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+.pf-ghost {
+  pointer-events: none;
+}
+.pf-ghost .pf-site {
+  width: 58%;
+  height: 11px;
+  min-height: 0;
+  margin: 3px 3px 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-3) 60%, transparent);
+}
+/* the phone's own photos: a dashed glass tile */
+.pf-device .pf-thumb {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  background: radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 75%), var(--surface);
+  box-shadow: none;
+}
+.pf-device .pf-thumb::before {
+  display: none;
+}
+.pf-device-in {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  color: var(--accent-ink);
+  font-size: 14px;
+}
+.pf-device-in b {
+  font-weight: 750;
+  color: var(--ink);
+}
+.pf-more {
+  margin-top: 20px;
+}
+.pf-empty {
+  padding-top: 40px;
+}
+.pf-empty p {
+  max-width: 340px;
+  line-height: 1.5;
+}
+.pf-empty-art {
+  color: var(--accent-ink);
+}
+
+@media (min-width: 900px) {
+  .sheet.pf-sheet {
+    max-width: min(1080px, 100%);
+  }
+  .pf-grid {
+    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    gap: 20px 16px;
+  }
+  .pf-search {
+    max-width: 520px;
+  }
+}
+@media (min-width: 1400px) {
+  .sheet.pf-sheet {
+    max-width: 1240px;
+  }
+  .pf-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------------ stage */
+
+.pc {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #f4f1ff;
+}
+/* always the dark of a photo viewer, whatever the theme */
+.pc-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(110% 60% at 50% 42%, rgba(72, 48, 160, 0.32), transparent 72%),
+    rgba(6, 4, 13, 0.97);
+}
+/* flying home: taps already go to the screen underneath */
+.pc[data-phase='fly'] {
+  pointer-events: none;
+}
+.pc-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pc-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 50% 50%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.pc[data-moving] .pc-img {
+  will-change: transform;
+}
+
+/* The frame: the hero's 4:5, everything outside it dimmed. */
+.pc-frame {
+  position: absolute;
+  z-index: 1;
+  border-radius: 22px;
+  pointer-events: none;
+  box-shadow: 0 0 0 200vmax rgba(6, 4, 13, 0.68);
+  opacity: 0;
+  transition: opacity 280ms var(--ease-out);
+}
+.pc-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.82),
+    0 0 0 1px rgba(196, 178, 255, 0.22),
+    0 0 40px -6px color-mix(in srgb, var(--violet-glow) 70%, transparent);
+}
+.pc[data-phase='crop'] .pc-frame,
+.pc[data-phase='saving'] .pc-frame {
+  opacity: 1;
+}
+.pc[data-phase='fly'] .pc-frame,
+.pc[data-phase='leave'] .pc-frame {
+  opacity: 0;
+  transition-duration: 120ms;
+}
+/* saving: a flash along the frame, like a shutter */
+.pc[data-phase='saving'] .pc-frame::after {
+  animation: pc-capture 700ms var(--ease-out);
+}
+@keyframes pc-capture {
+  0% {
+    box-shadow: inset 0 0 0 3px #fff, 0 0 0 1px rgba(196, 178, 255, 0.5), 0 0 70px 0 color-mix(in srgb, var(--violet-glow) 90%, transparent);
+  }
+}
+/* thirds, while the picture moves */
+.pc-grid {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 220ms;
+  background:
+    linear-gradient(to right, transparent calc(33.333% - 0.5px), rgba(255, 255, 255, 0.34) calc(33.333% - 0.5px), rgba(255, 255, 255, 0.34) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.667% - 0.5px), rgba(255, 255, 255, 0.34) calc(66.667% - 0.5px), rgba(255, 255, 255, 0.34) calc(66.667% + 0.5px), transparent calc(66.667% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.333% - 0.5px), rgba(255, 255, 255, 0.34) calc(33.333% - 0.5px), rgba(255, 255, 255, 0.34) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.667% - 0.5px), rgba(255, 255, 255, 0.34) calc(66.667% - 0.5px), rgba(255, 255, 255, 0.34) calc(66.667% + 0.5px), transparent calc(66.667% + 0.5px));
+}
+.pc[data-moving][data-phase='crop'] .pc-grid {
+  opacity: 1;
+}
+.pc-corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 0 solid #fff;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.4));
+}
+.pc-corner.tl {
+  top: -2px;
+  left: -2px;
+  border-top-width: 3.5px;
+  border-left-width: 3.5px;
+  border-top-left-radius: 23px;
+}
+.pc-corner.tr {
+  top: -2px;
+  right: -2px;
+  border-top-width: 3.5px;
+  border-right-width: 3.5px;
+  border-top-right-radius: 23px;
+}
+.pc-corner.bl {
+  bottom: -2px;
+  left: -2px;
+  border-bottom-width: 3.5px;
+  border-left-width: 3.5px;
+  border-bottom-left-radius: 23px;
+}
+.pc-corner.br {
+  bottom: -2px;
+  right: -2px;
+  border-bottom-width: 3.5px;
+  border-right-width: 3.5px;
+  border-bottom-right-radius: 23px;
+}
+
+/* Bars: close, what this is, reset; the actions below. They come in just after the picture starts to grow. */
+.pc-top,
+.pc-bottom {
+  position: relative;
+  z-index: 2;
+  animation: pc-chrome 380ms var(--ease-out) 90ms backwards;
+  transition: opacity 140ms;
+}
+@keyframes pc-chrome {
+  from {
+    opacity: 0;
+  }
+}
+.pc[data-phase='leave'] .pc-top,
+.pc[data-phase='leave'] .pc-bottom,
+.pc[data-phase='fly'] .pc-top,
+.pc[data-phase='fly'] .pc-bottom {
+  opacity: 0;
+  pointer-events: none;
+}
+.pc-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(var(--safe-top) + 10px) 14px 6px;
+}
+.pc-heading {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.pc-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-hint {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(236, 232, 246, 0.66);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 300ms;
+}
+.pc-hint[data-off] {
+  opacity: 0;
+}
+.pc .icon-btn.glass {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f1ff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.pc-reset {
+  opacity: 0;
+  transform: scale(0.6) rotate(40deg);
+  pointer-events: none;
+  transition: opacity 200ms, transform 340ms var(--ease-spring);
+}
+.pc-reset[data-on] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.pc-area {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  touch-action: none;
+}
+.pc[data-phase='crop'] .pc-area {
+  cursor: grab;
+}
+.pc[data-phase='crop'][data-moving] .pc-area {
+  cursor: grabbing;
+}
+
+.pc-bottom {
+  padding: 10px 16px calc(var(--safe-bottom) + 16px);
+}
+.pc-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 560px;
+  min-height: 56px;
+  margin: 0 auto;
+}
+.pc-meta {
+  flex: 1;
+  min-width: 0;
+}
+.pc-meta p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-meta-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+.pc-meta-src {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(236, 232, 246, 0.6);
+}
+.pc-note {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(236, 232, 246, 0.78);
+}
+.pc-use {
+  flex: none;
+  min-height: 52px;
+  padding: 0 22px;
+}
+.pc-bar .pc-asis {
+  flex: 1;
+  min-height: 52px;
+  color: rgba(236, 232, 246, 0.86);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.pc-bar .pc-asis + .pc-use {
+  flex: 1.3;
+}
+.pc-bar .pc-use:only-child {
+  flex: 1;
+}
+.pc-spin {
+  animation: pc-spin 0.9s linear infinite;
+}
+@keyframes pc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (min-width: 900px) {
+  .pc-top {
+    padding: calc(var(--safe-top) + 18px) 24px 8px;
+  }
+  .pc-bottom {
+    padding-bottom: calc(var(--safe-bottom) + 24px);
+  }
+}

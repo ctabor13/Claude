@@ -37,6 +37,8 @@ export function appDeps(): PhotoSearchDeps {
       const hit = cachedSearch(query)
       if (hit) return hit.results
       const out = await searchOnline(query, { fetchText: (u) => get(u), timeoutMs: 7000 }, (p) => onPartial(mergeResults(p.lists, query)))
+      // No site answered at all (offline, or a browser kept from every one): a failure, not "nothing found".
+      if (!out.answered) throw new Error('no recipe site answered')
       rememberSearch(out)
       return out.results
     },
