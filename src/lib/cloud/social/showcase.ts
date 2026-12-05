@@ -142,10 +142,14 @@ class Publisher {
     try {
       const c = await cloud()
       if (this.stopped) return
+      // Once per session (and after a refusal): are the rules that allow it published? One small read.
+      if (rulesLive !== true) {
+        rulesLive = await c.api.showcaseRulesLive(c.db, this.uid)
+        if (!rulesLive) throw Object.assign(new Error('The showcase rules aren’t published'), { code: 'permission-denied' })
+      }
       if (!this.published) {
         const saved = await load<Saved>(STORE_KEY + this.uid)
         this.published = saved && Date.now() - saved.at < STALE_MS ? saved : { keys: await c.api.publishedKeys(c.db, this.uid), at: Date.now() }
-        rulesLive = true
       }
       const { recipes, settings } = useData.getState()
       const picks = pickShowcase(Object.values(recipes), showcasePrefs(settings))
@@ -180,7 +184,6 @@ class Publisher {
           await save(STORE_KEY + this.uid, this.published)
         }
       }
-      rulesLive = true
       this.failures = 0
       useShowcase.setState({ status: 'live', count: picks.size })
     } catch (err) {
