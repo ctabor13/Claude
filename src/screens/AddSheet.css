@@ -106,6 +106,19 @@
   color: var(--gold-ink);
   box-shadow: none;
 }
+.add-tile-scan .add-tile-icon {
+  background: var(--basil-soft);
+  color: var(--basil);
+  box-shadow: none;
+}
+.add-tile-file .add-tile-icon {
+  background: color-mix(in srgb, #7fd6ff 16%, transparent);
+  color: #7fd6ff;
+  box-shadow: none;
+}
+:root[data-theme='light'] .add-tile-file .add-tile-icon {
+  color: #1d7fa8;
+}
 .add-tile-photo .add-tile-icon {
   background: var(--surface-3);
   color: var(--ink);

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Compass, Globe, Link2, LoaderCircle, PenLine, ScanSearch,
-  SearchX, Share2, Sparkles, TextQuote, WandSparkles, X,
+  ArrowLeft, ArrowRight, Camera, Check, ClipboardPaste, CloudOff, Compass, FileUp, Globe, Link2, LoaderCircle, PenLine,
+  ScanSearch, ScanText, SearchX, Share2, Sparkles, TextQuote, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sheet } from '../components/Sheet'
@@ -20,6 +20,8 @@ import type { ParsedRecipe } from '../lib/parse'
 import { openDiscover, preloadDiscover } from './DiscoverEntry'
 import { openLinkImport, preloadImport } from './ImportEntry'
 import { browserAvailable, openRecipeBrowser, preloadRecipeBrowser } from '../lib/browser'
+import { openPhotoImport, preloadPhotoImport } from '../lib/photoImport'
+import { openFileImport, preloadFileImport } from '../lib/fileImport'
 import './AddSheet.css'
 
 type Mode = 'menu' | 'link' | 'text' | 'ai'
@@ -57,7 +59,6 @@ export function AddSheet() {
   const urlInput = useRef<HTMLInputElement>(null)
   const textInput = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const aiFileInput = useRef<HTMLInputElement>(null)
 
   const close = () => setAddOpen(false)
 
@@ -294,7 +295,8 @@ export function AddSheet() {
                   useNav.getState().push({ name: 'edit' })
                 }}
                 onPhoto={() => fileInput.current?.click()}
-                onAi={aiImportAvailable() ? () => aiFileInput.current?.click() : undefined}
+                onScan={() => openPhotoImport()}
+                onFile={() => openFileImport()}
                 onDiscover={() => {
                   setAddOpen(false)
                   openDiscover()
@@ -391,18 +393,6 @@ export function AddSheet() {
           e.target.value = ''
         }}
       />
-      <input
-        ref={aiFileInput}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(e) => {
-          const files = [...(e.target.files ?? [])].slice(0, 4)
-          e.target.value = ''
-          if (files.length) void runAi({ image: files[0], images: files, sourceUrl: null })
-        }}
-      />
     </Sheet>
   )
 }
@@ -447,16 +437,20 @@ function AutoHeight({ children }: { children: ReactNode }) {
 
 /* ------------------------------------------------------------------ menu */
 
-function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi, onDiscover, onBrowse }: { photoBusy: boolean; onLink: () => void; onText: () => void; onWrite: () => void; onPhoto: () => void; onAi?: () => void; onDiscover: () => void; onBrowse?: () => void }) {
-  // The Discover, import and recipe browser code loads while the sheet is open, so their tiles open at once.
+function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onScan, onFile, onDiscover, onBrowse }: { photoBusy: boolean; onLink: () => void; onText: () => void; onWrite: () => void; onPhoto: () => void; onScan: () => void; onFile: () => void; onDiscover: () => void; onBrowse?: () => void }) {
+  // The Discover, import, scan, file and recipe browser code loads while the sheet is open, so their tiles open at once.
   useEffect(() => {
     preloadDiscover()
     preloadImport()
     preloadRecipeBrowser()
+    preloadPhotoImport()
+    preloadFileImport()
   }, [])
   const tiles: { key: string; icon: ReactNode; title: string; sub: string; onClick: () => void; tone: string }[] = [
     { key: 'link', icon: <Link2 size={24} strokeWidth={2.3} />, title: 'Paste a link', sub: 'Instagram, TikTok or any recipe site', onClick: onLink, tone: 'link' },
     { key: 'text', icon: <TextQuote size={24} strokeWidth={2.3} />, title: 'Paste text', sub: 'From a caption, a message or a note', onClick: onText, tone: 'text' },
+    { key: 'scan', icon: <ScanText size={24} strokeWidth={2.3} />, title: 'Scan recipe pages', sub: 'Cookbook pages or cards, one or many', onClick: onScan, tone: 'scan' },
+    { key: 'file', icon: <FileUp size={24} strokeWidth={2.3} />, title: 'Import a file', sub: 'PDF, Word, web page, app export…', onClick: onFile, tone: 'file' },
     { key: 'write', icon: <PenLine size={24} strokeWidth={2.3} />, title: 'Write it myself', sub: 'Start from a blank card', onClick: onWrite, tone: 'write' },
     {
       key: 'photo',
@@ -470,9 +464,6 @@ function Menu({ photoBusy, onLink, onText, onWrite, onPhoto, onAi, onDiscover, o
   tiles.push({ key: 'discover', icon: <Compass size={24} strokeWidth={2.3} />, title: 'Discover recipes', sub: 'Search food blogs online and save what you like', onClick: onDiscover, tone: 'discover' })
   if (onBrowse) {
     tiles.push({ key: 'browse', icon: <ScanSearch size={24} strokeWidth={2.3} />, title: 'Find it on Google', sub: 'Browse any site, then tap Import on the recipe', onClick: onBrowse, tone: 'browse' })
-  }
-  if (onAi) {
-    tiles.push({ key: 'ai', icon: <WandSparkles size={24} strokeWidth={2.3} />, title: 'Read it with AI', sub: 'Snap a cookbook page or a messy screenshot', onClick: onAi, tone: 'ai' })
   }
   return (
     <div className="add-menu">

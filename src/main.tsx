@@ -12,8 +12,8 @@ import { initKeyboardWatch } from './lib/keyboard'
 import { initUpdates, openUpdateSheet } from './lib/updates'
 import { hideSplash, isNative, onBackButton, onSharedContent, registerServiceWorker } from './lib/platform'
 import './lib/aiImport'
-import { aiImportAvailable, firstUrl, pendingImageColors } from './lib/importRecipe'
-import { storeImage } from './lib/images'
+import { openPhotoImport } from './lib/photoImport'
+import { openFileImport } from './lib/fileImport'
 import { toast } from './store/toast'
 import { initCloud } from './lib/cloud'
 import { isWalmartShare, receiveWalmartShare } from './lib/walmart'
@@ -33,31 +33,32 @@ onBackButton(() => {
   return false
 })
 
-// Links and text shared into the app from other apps open the import flow. Shared images (screenshots of
-// recipe posts, photos of cookbook pages) are read with AI when a key is saved, else they start a recipe as its cover.
+// Things shared into the app from other apps:
+//   a Walmart product        -> the Walmart cart sheet (a product pick)
+//   photos (one or several)  -> Scan a recipe: pages of one recipe, read with AI or on the phone
+//   any other files          -> Import anything (PDF, Word, web pages, emails, app exports, zips...)
+//   links and text           -> full-screen import ("Importing", then "Add to your recipes"), or the text pane
 onSharedContent((p) => {
-  // Send to Walmart: a Walmart product shared back from the Walmart app or browser is a product pick, not a recipe.
   if (isWalmartShare(p)) return void receiveWalmartShare(p)
   const text = [p.title, p.text, p.url].filter(Boolean).join('\n')
-  if (p.image) void receiveImage(p.image, text)
-  // A link opens full screen ("Importing", then "Add to your recipes"); a caption that is a recipe opens in the sheet.
-  else if (text) openSharedText(text)
+  if (p.files?.length) return void receiveFiles(p.files)
+  if (p.image) return void receiveImage(p.image)
+  if (text) openSharedText(text)
 })
 
-async function receiveImage(image: string, text: string) {
-  // On a cold start the share can arrive before saved settings (the API key) have loaded.
+const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name)
+
+async function receiveFiles(files: File[]) {
+  // On a cold start the share can arrive before saved settings (the AI key) have loaded.
   await whenDataReady()
-  if (aiImportAvailable()) {
-    useNav.getState().openImportImage(image, text)
-    return
-  }
+  if (files.every(isImageFile)) openPhotoImport(files)
+  else openFileImport(files)
+}
+
+async function receiveImage(image: string) {
+  await whenDataReady()
   try {
-    const blob = await (await fetch(image)).blob()
-    const { ref, color } = await storeImage(blob)
-    pendingImageColors.set(ref, color)
-    const nav = useNav.getState()
-    nav.setAddOpen(false)
-    nav.push({ name: 'edit', draft: { ingredients: [], steps: [], image: ref, sourceUrl: firstUrl(text) ?? undefined } })
+    openPhotoImport([await (await fetch(image)).blob()])
   } catch {
     toast({ text: "Couldn't open that image.", icon: 'info' })
   }
