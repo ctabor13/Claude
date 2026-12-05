@@ -9,7 +9,7 @@ import { nav } from '../store/nav'
 import { shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
-import { useIsSelected, useSelection } from '../store/selection'
+import { LIBRARY, useIsSelected, useSelection } from '../store/selection'
 
 /** How a card arrives: staggered with the first screenful of its list, a quick fade later (filters), or not at all. */
 export type CardEnter = 'stagger' | 'fade' | 'none'
@@ -21,8 +21,10 @@ interface Props {
   index?: number
   variant?: 'grid' | 'wide' | 'row'
   enter?: CardEnter
-  /** part of the library's main list: a long-press starts selecting several recipes */
+  /** part of a main list (the library, a cookbook): a long-press starts selecting several recipes */
   selectable?: boolean
+  /** where that selection lives (store/selection.ts): the library, or 'col:<id>' inside a cookbook */
+  scope?: string
 }
 
 /** Holding a card this long (without moving) starts select mode. */
@@ -32,7 +34,7 @@ const HOLD_MS = 440
  * Long-press for a card: fires once the finger has rested HOLD_MS; scrolling (moving more than a few pixels) or
  * lifting first cancels it. `fired` tells the click that follows a long-press to do nothing.
  */
-function useHold(onHold: () => void, enabled: boolean) {
+export function useHold(onHold: () => void, enabled: boolean) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const start = useRef<{ x: number; y: number } | null>(null)
   const fired = useRef(false)
@@ -92,13 +94,13 @@ const STAGGER_MAX = 10
  * Memoised: a list re-renders on every data change (a heart, a rating), and each card holds a shared-
  * element node; only cards whose recipe actually changed should re-render (and be re-measured).
  */
-export const RecipeCard = memo(function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid', enter = 'stagger', selectable = false }: Props) {
+export const RecipeCard = memo(function RecipeCard({ recipe: r, origin, index = 0, variant = 'grid', enter = 'stagger', selectable = false, scope = LIBRARY }: Props) {
   const toggleFavorite = useData((s) => s.toggleFavorite)
-  const selecting = useSelection((s) => s.active) && selectable
-  const selected = useIsSelected(r.id) && selectable
+  const selecting = useSelection((s) => s.active && s.scope === scope) && selectable
+  const selected = useIsSelected(r.id, scope) && selectable
   const hold = useHold(() => {
     buzz('medium')
-    useSelection.getState().start(r.id)
+    useSelection.getState().start(r.id, scope)
   }, selectable)
   const t = shortMinutes(totalMinutes(r))
   const layoutId = `img-${origin}-${r.id}`

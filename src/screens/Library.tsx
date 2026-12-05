@@ -5,7 +5,7 @@ import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
 import { RecipeCard, useCardEnter } from '../components/RecipeCard'
 import { SelectionBar } from '../components/SelectionBar'
-import { useSelection } from '../store/selection'
+import { LIBRARY, useSelection } from '../store/selection'
 import { RecipeImage } from '../components/RecipeImage'
 import { Sheet } from '../components/Sheet'
 import { searchRecipes, SORTS, sortRecipes, type SortKey } from '../lib/search'
@@ -207,8 +207,8 @@ export function Library() {
                 onClick={() => {
                   buzz('selection')
                   const sel = useSelection.getState()
-                  if (sel.active) sel.clear()
-                  else useSelection.setState({ active: true, ids: [] })
+                  if (sel.active && sel.scope === LIBRARY) sel.clear()
+                  else sel.begin(LIBRARY)
                 }}
               >
                 <ListChecks size={19} />
