@@ -265,3 +265,22 @@ describe('backups across the rename to Igloo Eats', () => {
     expect(() => parseBackup(body('other-app'))).toThrow(/another app/)
   })
 })
+
+describe('shared recipes in backups', () => {
+  it('keep the link back to the original (and its comment thread)', async () => {
+    const { parseBackupFile } = await import('./backup')
+    const file = JSON.stringify({
+      app: 'igloo-eats',
+      version: 1,
+      data: {
+        recipes: {
+          r1: { id: 'r1', title: 'Tart', origin: { uid: 'ana', recipeId: 'r9', shareId: 's1', name: 'Ana', handle: 'ana', savedAt: 5 } },
+          r2: { id: 'r2', title: 'Soup', origin: { uid: 42 } },
+        },
+      },
+    })
+    const parsed = parseBackupFile(file)
+    expect(parsed.data.recipes.r1.origin).toEqual({ uid: 'ana', recipeId: 'r9', shareId: 's1', name: 'Ana', handle: 'ana', savedAt: 5 })
+    expect(parsed.data.recipes.r2.origin).toBeUndefined()
+  })
+})

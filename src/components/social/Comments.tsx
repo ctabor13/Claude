@@ -36,7 +36,6 @@ export function CommentThread({ thread, me, heading = 'Comments' }: { thread: Th
   const [comments, setComments] = useState<Comment[] | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
-    setComments(null)
     return social.watchComments(thread.id, (c) => {
       setFailed(false)
       setComments(c)
@@ -54,7 +53,7 @@ export function CommentThread({ thread, me, heading = 'Comments' }: { thread: Th
 
   const shown = useMemo(() => (comments ?? []).filter((c) => !blocked[c.from]), [comments, blocked])
   const others = members.filter((u) => u !== me)
-  const audience = others.length ? `Visible to you and ${listNames(others.map((u) => shortName(people[u])), 3)}` : 'Only you, until you send it to someone'
+  const audience = others.length ? `Visible to ${listNames(['you', ...others.map((u) => shortName(people[u]))], 3)}` : 'Only you, until you send it to someone'
   // Rows that arrive after the first load animate in; the first batch just appears.
   const [firstIds, setFirstIds] = useState<Set<string> | null>(null)
   if (comments && !firstIds) setFirstIds(new Set(comments.map((c) => c.id)))

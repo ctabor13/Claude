@@ -15,7 +15,7 @@ import { CloudError, OFFLINE, toCloudError } from '../errors'
 import { loadCloud } from '..'
 import { useData } from '../../../store/data'
 import { nav, useNav } from '../../../store/nav'
-import { toast } from '../../../store/toast'
+import { toast, useToast } from '../../../store/toast'
 import { buzz } from '../../haptics'
 import { clip, draftFromShare, isUnread, shortName, type Chat, type Comment, type Message, type Share, type Thread } from './model'
 
@@ -244,6 +244,7 @@ async function announce(ch: Chat) {
   }
   buzz('light')
   toast({ text, icon: ch.lastKind === 'recipe' ? 'sparkles' : 'info', action: { label: 'Open', run: () => openChat(ch.other) } }, 5000)
+  toasted = { chat: ch.id, toast: useToast.getState().toast?.id ?? null }
 }
 
 // ---------------------------------------------------------------------------
@@ -251,10 +252,14 @@ async function announce(ch: Chat) {
 // ---------------------------------------------------------------------------
 
 let activeChat: string | null = null
+/** the toast that announced a message, so opening that chat can put it away */
+let toasted: { chat: string; toast: string | null } | null = null
 
 export function setActiveChat(chatId: string | null) {
   activeChat = chatId
-  if (chatId) markRead(chatId)
+  if (!chatId) return
+  markRead(chatId)
+  if (toasted?.chat === chatId && useToast.getState().toast?.id === toasted.toast) useToast.getState().hide()
 }
 
 const marking = new Set<string>()

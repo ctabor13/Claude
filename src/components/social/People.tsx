@@ -2,23 +2,14 @@
 // gentle prompt shown when nobody is signed in.
 import { AnimatePresence, motion } from 'motion/react'
 import { AtSign, MessageCircle, Search, UserRound, UserX } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Avatar, Spinner } from '../AccountSheets'
 import { buzz } from '../../lib/haptics'
 import { spring } from '../../lib/motion'
 import { nav } from '../../store/nav'
-import { friendlyMessage, handleProblem, isValidHandle, normalizeHandle, useAuth } from '../../lib/cloud'
-import { displayName, need, recentPeople, social, useSocial, type Profile } from '../../lib/cloud/social'
+import { displayName, recentPeople, useSocial, type Profile } from '../../lib/cloud/social'
+import { useLookup, usePerson } from './usePeople'
 import './social.css'
-
-/** A person's profile, loaded on first use. undefined while loading, null if there's no such person. */
-export function usePerson(uid: string | null | undefined): Profile | null | undefined {
-  const p = useSocial((s) => (uid ? s.people[uid] : undefined))
-  useEffect(() => {
-    if (uid) void need([uid])
-  }, [uid])
-  return p
-}
 
 // Avatars without a photo get a hue of their own (from the holographic palette), so people tell each other apart.
 const HUES = [0, -48, 52, 150, -105, 96]
@@ -91,42 +82,6 @@ export function Tick({ on }: { on: boolean }) {
       </svg>
     </span>
   )
-}
-
-type Lookup =
-  | { state: 'idle' }
-  | { state: 'invalid'; message: string }
-  | { state: 'checking'; handle: string }
-  | { state: 'found'; person: Profile }
-  | { state: 'none'; handle: string }
-  | { state: 'self' }
-  | { state: 'error'; message: string }
-
-/** Looks up an exact @handle as it's typed (after a short pause). */
-export function useLookup(text: string): Lookup {
-  const myHandle = useAuth((s) => s.user?.handle ?? null)
-  const handle = normalizeHandle(text)
-  const [result, setResult] = useState<{ handle: string; lookup: Lookup } | null>(null)
-  const valid = isValidHandle(handle)
-  useEffect(() => {
-    if (!valid || handle === myHandle) return
-    let live = true
-    const t = setTimeout(() => {
-      social
-        .findByHandle(handle)
-        .then((p) => live && setResult({ handle, lookup: p ? { state: 'found', person: p } : { state: 'none', handle } }))
-        .catch((err: unknown) => live && setResult({ handle, lookup: { state: 'error', message: friendlyMessage(err) ?? 'Couldn’t look that up.' } }))
-    }, 320)
-    return () => {
-      live = false
-      clearTimeout(t)
-    }
-  }, [handle, valid, myHandle])
-  if (!handle) return { state: 'idle' }
-  if (!valid) return { state: 'invalid', message: handleProblem(handle) ?? 'That isn’t a handle' }
-  if (handle === myHandle) return { state: 'self' }
-  if (result?.handle === handle) return result.lookup
-  return { state: 'checking', handle }
 }
 
 /**

@@ -20,6 +20,9 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
   it all up to a file (photos included) and restore or merge it later.
 - **Sync, if you want it.** Sign in (Google or email) and your recipes, photos, cookbooks, meal plan, shopping list and
   settings stay in step on every device. Signing in is optional: the app works the same signed out and offline.
+- **Share with friends.** Signed in, send a recipe to a friend by their @handle (photo and all; your private notes
+  stay yours). They save it in one tap, you both comment on it in one shared thread, and you can message each other,
+  with unread badges and blocking. The inbox is the chat bubble next to Settings on the Recipes screen.
 
 ## Install on Android
 
@@ -100,8 +103,25 @@ Firestore documents, so Cloud Storage (which needs the paid Blaze plan) isn't us
 If you ever publish through Google Play, also add the SHA-1 of Play's app signing key (Play Console > App signing) in
 *Project settings > Your apps*, then download `google-services.json` again.
 
+### Sharing, comments and messages
+
+These use the same Firebase project and the same `firestore.rules` file (its "Shared features" section). They need
+nothing new in the console except the rules:
+
+1. **Publish the updated rules** (whenever `firestore.rules` changes, including now): *Firestore Database > Rules*,
+   replace everything with the whole of `firestore.rules`, *Publish*; or
+   `npx firebase-tools@15 deploy --only firestore:rules --project <your-project-id>`. Until then, sending recipes and
+   messages fails with "Your account isn't allowed to do that." (the old rules deny the new collections).
+2. That's all: no indexes to create (every query is single-field), no Cloud Storage, and it stays on the free Spark plan.
+
+People find each other by their exact @handle (*Settings > Account* sets it; the inbox asks people who have none).
+New messages show as a badge on the inbox button and a toast while the app is open. Notifications while the app is
+closed would need Cloud Functions and Firebase Cloud Messaging, which need the paid Blaze plan, so they aren't included.
+
 **What it costs.** Nothing on Spark for personal use. Sync only reads what changed since a device last looked; each
-photo is one document of about 100-400 KB (downscaled to 1000 px), so 1 GiB holds a few thousand photos.
+photo is one document of about 100-400 KB (downscaled to 1000 px), so 1 GiB holds a few thousand photos. A message is
+2 writes; sending a recipe is 5 writes per person (its photo travels as one document per person); opening the app reads
+your chats, comment threads and the recipes sent to you (Spark allows 50 000 reads and 20 000 writes a day).
 
 ## Develop
 

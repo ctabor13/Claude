@@ -3,7 +3,7 @@
 // caller passes them in (see collectImages), and stored again on restore (see internImages).
 import type { Data } from '../store/data'
 import type {
-  AisleKey, Collection, Course, GroceryItem, Ingredient, MealSlot, Nutrition, PlanEntry, Recipe, Settings, Step,
+  AisleKey, Collection, Course, GroceryItem, Ingredient, MealSlot, Nutrition, PlanEntry, Recipe, RecipeOrigin, Settings, Step,
 } from '../types'
 import { uid } from './id'
 import { load, save, storageKind } from './persist'
@@ -348,6 +348,22 @@ function normNutrition(v: unknown): Nutrition | null {
   return Object.keys(out).length ? out : null
 }
 
+/** A shared recipe's link back to the original (and its comment thread). */
+function normOrigin(v: unknown): RecipeOrigin | undefined {
+  if (!isObj(v)) return undefined
+  const owner = str(v.uid)
+  const recipeId = str(v.recipeId)
+  if (!owner || !recipeId) return undefined
+  return compact({
+    uid: owner,
+    recipeId,
+    shareId: str(v.shareId) ?? undefined,
+    name: str(v.name) ?? undefined,
+    handle: str(v.handle) ?? undefined,
+    savedAt: num(v.savedAt) ?? undefined,
+  })
+}
+
 function normRecipe(v: unknown, now: number): Recipe | null {
   if (!isObj(v)) return null
   const title = str(v.title)?.trim()
@@ -383,6 +399,7 @@ function normRecipe(v: unknown, now: number): Recipe | null {
     rating: rating != null && rating >= 0 && rating <= 5 ? rating : undefined,
     notes: typeof v.notes === 'string' ? v.notes : undefined,
     nutrition: normNutrition(v.nutrition) ?? undefined,
+    origin: normOrigin(v.origin),
     timesCooked: Math.max(0, Math.round(num(v.timesCooked) ?? 0)),
     lastCookedAt: num(v.lastCookedAt) ?? undefined,
     createdAt,

@@ -15,7 +15,8 @@ import { OnDemand, Sheet } from '../components/Sheet'
 import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
 import { CommentThread } from '../components/social/Comments'
-import { PersonAvatar, usePerson } from '../components/social/People'
+import { PersonAvatar } from '../components/social/People'
+import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
 import { savedCopyOf, saveShareNow } from '../components/social/saving'
 import { IngredientRow, MenuItem } from './RecipeDetail'
@@ -231,7 +232,7 @@ function Preview({ share }: { share: Share }) {
             {!r.steps?.length && <p className="faint d-none">No steps listed.</p>}
           </section>
 
-          {thread && me && <CommentThread thread={thread} me={me} />}
+          {thread && me && <CommentThread key={thread.id} thread={thread} me={me} />}
 
           {r.sourceUrl && (
             <a className="d-link" href={r.sourceUrl} target="_blank" rel="noreferrer">

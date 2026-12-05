@@ -29,10 +29,12 @@ src/
   lib/images.ts         image refs -> URLs (useImageUrl), storeImage() for user photos
   lib/persist.ts        IndexedDB -> localStorage -> memory fallback
   lib/cloud/            accounts (Firebase Auth), profiles + @handles, local-first sync to Firestore (lazy-loaded)
+  lib/cloud/social/     sharing recipes, comment threads, one-to-one messages, blocking (Firestore part lazy-loaded)
   lib/dates.ts          local "YYYY-MM-DD" keys, week helpers, Intl formatting
   lib/format.ts         minutesLabel, shortMinutes, totalMinutes, hostname, plural
   lib/search.ts         searchRecipes, sortRecipes
   components/           shared UI (Sheet, StackScreen, RecipeCard, RecipeImage, HeartButton, Stars, TabBar, ...)
+  components/social/    share sheet, comment thread, people (avatars, @handle lookup, picker), time formats
   screens/              one file (+ .css) per screen
   data/                 bundled sample recipes (seed.ts) + illustrated covers (covers.ts, assets/covers/*.svg)
 ```
@@ -41,7 +43,7 @@ src/
 
 - Four tabs (`recipes`, `cookbooks`, `plan`, `groceries`) stay mounted once visited. Each tab's root element is
   `<div className="tab-scroll scroll-y" data-tab-scroll="<tab>">` so tapping the active tab scrolls it to top.
-- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings', ... })`, `nav.pop()`.
+- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings' | 'inbox' | 'chat' | 'shared', ... })`, `nav.pop()`.
   Routes are typed in `store/nav.ts`. `App.tsx` wraps each in `<StackScreen>` which animates it in, adds swipe-right-to-go-back,
   and registers it with the back stack. Recipe detail opened from a card uses a shared-element morph:
   the card image has `layoutId={\`img-${origin}-${id}\`}`, `data-origin={layoutId}` and `transition={spring.morph}`, and the
@@ -128,8 +130,8 @@ Firebase is configured in one place, `lib/cloud/config.ts` (`firebaseConfig`: em
 via `import.meta.glob`). When it is null, `useAuth().status` is `'disabled'` and no Firebase code ever loads.
 
 Bundles: only the small modules below marked *main* are in the main chunk. Everything that imports the Firebase SDK
-(`firebase.ts`, `session.ts`, `sync.ts`, `profiles.ts`, `images.ts`) is reached through `import()`, so the SDK lands in
-the lazy `session` chunk, which loads when someone opens the sign-in sheet or a signed-in session resumes at launch.
+(`firebase.ts`, `session.ts`, `sync.ts`, `profiles.ts`, `images.ts`, `social/api.ts`) is reached through `import()`, so the
+SDK lands in lazy chunks, which load when someone opens the sign-in sheet or a signed-in session resumes at launch.
 
 ```
 lib/cloud/
@@ -196,7 +198,7 @@ is the server's commit time (`serverTimestamp()`, enforced by the rules) and is 
 with validated envelopes; profiles are readable by signed-in users; handles are create-only by their claimer (and only
 together with the profile pointing at them), deletable by their owner; everything else is denied.
 
-**Building on it (sharing, comments, messages).**
+**Building on it.** (Sharing, comments and messages are built this way: see the next section.)
 - Get Firestore with `const { db, auth, profiles } = await loadCloud()` (lazy; rejects when accounts are off). Read
   `useAuth` for who is signed in, and gate the UI on `status === 'signedIn'`.
 - People: `profiles.findByHandle(db, '@ana')`, `profiles.getProfile(db, uid)`, `profiles.getProfiles(db, uids)`; show them
@@ -211,4 +213,69 @@ together with the profile pointing at them), deletable by their owner; everythin
 **Tests.** `core.test.ts` (pure logic) runs in `npm test`. `npm run test:cloud` runs `*.cloud.test.ts` (sync engine with
 two to four devices, profiles + handles, security rules) against the Auth + Firestore emulators via
 `firebase emulators:exec`; those files skip themselves when no emulator is running.
+
+## Sharing, comments and messages (lib/cloud/social/)
+
+Built on accounts: only for someone signed in (`useAuth().status === 'signedIn'`). Signed out, the inbox and the share
+sheet show "Sign in to share recipes and chat" with a button to Settings. In a build without accounts
+(`status === 'disabled'`) there is no inbox button and Share goes straight to the system share sheet, as before.
+
+```
+lib/cloud/social/
+  model.ts    main   types, ids, LIMITS, recipeSnapshot (what travels), draftFromShare (what is saved), isUnread, names
+  index.ts    main   useSocial store + initSocial() (App) + social.* actions; loads ./api with loadCloud() on first use
+  api.ts      lazy   Firestore: live lists, batched writes, photos (encodePhoto + a ~300px thumbnail), counts
+components/social/   People (avatars, rows, useLookup, PeoplePicker, SignInPrompt), SendSheet, Comments, saving, time
+screens/             Inbox (Messages | Shared with you), Chat, SharedRecipe (a received recipe; reuses RecipeDetail.css)
+```
+
+**Data model (Firestore).** All top-level, all in the "Shared features" section of `firestore.rules`; nothing of anyone
+else's ever goes under `users/{uid}/**`.
+
+```
+shares/{id}                      { from, to, recipeId, threadId, title, recipe, image, imageColor, thumb, hasPhoto, note,
+                                   createdAt, savedAt }     one recipe sent to one person; read by sender + recipient
+shares/{id}/photo/main           { data (base64 JPEG <= ~675 KB), type, w, h }
+threads/{ownerUid_recipeId}      { owner, recipeId, title, members[], updatedAt }   one comment thread per shared recipe
+threads/{id}/comments/{id}       { from, text, at }
+chats/{uidA_uidB}                { members[2] (sorted), lastAt, lastFrom, lastText, lastKind, lastRead{uid: time} }
+chats/{id}/messages/{id}         { from, kind: 'text' | 'recipe', text, at, share?: { id, title, image, thumb } }
+blocks/{uid}/users/{otherUid}    { at }                     private to uid; the rules read it to refuse blocked senders
+```
+
+- *Sending a recipe* (`api.sendRecipeTo`) is one batch per recipient: thread (merge + `arrayUnion`: created the first
+  time, the recipient added after that), share (a snapshot: no notes, rating, cookbooks, cooking log, origin; never the
+  AI key, which isn't on recipes), its photo document (the recipe's "img:" photo, encoded with the sync's
+  `encodePhoto`, once for all recipients), the chat's last-message fields, and a recipe-card message.
+- *Saving* (`social.saveShare`) stores the photo on the device (`devicePhotos.write`, the sync's photo store) and calls
+  `useData.addRecipe(draftFromShare(...))`; sync then takes the copy (and its photo) to the account. The copy carries
+  `Recipe.origin = { uid, recipeId, shareId, name, handle, savedAt }`: its comment thread is `origin.uid + '_' +
+  origin.recipeId`, the same one the sender sees on the original. Backups keep `origin`.
+- *Comments* show on RecipeDetail (and on a received recipe) for each thread of `threadIdsOf(recipe, me)` that is in my
+  live list of threads: the one it came from, and my own if I shared it. Only the owner adds members (one per write),
+  so passing on a copy you received starts your own thread for it.
+- *Messages:* every message is a batch with the chat's `last*` fields (server time), which is where the rules check
+  blocks. Unread = `lastAt` after my `lastRead` and not from me; the number per chat is an aggregation count of
+  messages after my read mark (one read per 1000), taken once per new message. Reading writes `lastRead.<me>` only when
+  something is unread. The chat on screen (`setActiveChat`) is read as messages arrive and gets no toast; any other
+  chat that changes while the app is open gets a toast and a buzz.
+- *Blocking:* `blocks/{me}/users/{them}`. Their messages, recipes and thread invitations are refused by the rules
+  (one way: I can still write to them); their chat, shares and comments are hidden from me; they aren't told.
+- Queries are single-field (`array-contains`, `==`, or ordering within one subcollection), so no composite indexes need
+  deploying; lists are sorted on the device.
+- Limits (`LIMITS` in model.ts, mirrored in the rules): message 2000 characters, comment 1000, note 500, title 200,
+  thumbnail 60 000 characters, 50 people per thread, photo 1 MB.
+
+**UI.** Library header: inbox button (`MessageCircle`) with the unread badge, next to Settings. Inbox: a segmented
+control (Messages with unread count, Shared with you with "new" count), a compose button (`PeoplePicker` by exact
+@handle, plus recent people from chats and shares), a "pick a handle" banner for people without one, blocked people.
+Chat: column-reverse scroller (newest at the bottom, stays pinned), bubbles grouped per sender, day headings, "Seen",
+recipe cards, linkified URLs, older messages on scroll-up, block/unblock. RecipeDetail: Share opens `SendSheet`
+(friends, or "Share to other apps" for the system sheet); notes are headed "Private notes · Only you"; comments say who
+can see them ("Visible to you, Ana and Ben").
+
+**Tests.** `social/model.test.ts` (npm test). `social/social.rules.cloud.test.ts` (every allow and deny of the shared
+features, including people reaching into others' chats, shares and threads, and blocked senders) and
+`social/social.cloud.test.ts` (three people end to end through `api.ts`: send with photo, save, one thread for
+everyone, chat both ways with unread counts, block/unblock, removal) run in `npm run test:cloud`.
 

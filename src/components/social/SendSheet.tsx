@@ -29,6 +29,14 @@ export function SendSheet({ open, onClose, recipe, onShareText }: { open: boolea
     <Sheet open={open} onClose={onClose} title={signedIn ? 'Send to a friend' : 'Share recipe'}>
       {signedIn ? (
         <SendBody recipe={recipe} onDone={onClose} onShareText={other} />
+      ) : status === 'loading' ? (
+        // a signed-in session resuming at launch
+        <div className="so-send-out">
+          <p className="so-hint so-connecting">
+            <Spinner size={17} /> Connecting to your account…
+          </p>
+          <OtherApps onClick={other} />
+        </div>
       ) : (
         <div className="so-send-out">
           <SignInPrompt onGo={onClose} />

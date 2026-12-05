@@ -156,6 +156,10 @@
   display: grid;
   gap: 4px;
 }
+.so-connecting {
+  justify-content: center;
+  min-height: 120px;
+}
 
 /* Send sheet */
 .so-send {
@@ -330,6 +334,10 @@
   field-sizing: content;
   line-height: 1.4;
   font-weight: 550;
+}
+.so-cinput:focus-visible {
+  /* the whole box shows focus */
+  outline: none;
 }
 .so-cinput::placeholder {
   color: var(--ink-3);

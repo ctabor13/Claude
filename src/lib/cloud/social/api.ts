@@ -303,12 +303,12 @@ export async function photoFor(image: string | null | undefined): Promise<{ phot
   return { photo, thumb }
 }
 
-/** A ~200px JPEG data URL for recipe cards. Null where there is no canvas (tests). */
+/** A ~300px JPEG data URL for recipe cards. Null where there is no canvas (tests). */
 async function makeThumb(photo: CloudPhoto): Promise<string | null> {
   if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return null
   const bmp = await createImageBitmap(base64ToBlob(photo.data, photo.type))
   try {
-    const side = 200
+    const side = 300
     const scale = Math.min(1, side / Math.min(bmp.width, bmp.height))
     const w = Math.max(1, Math.round(bmp.width * scale))
     const h = Math.max(1, Math.round(bmp.height * scale))
@@ -318,7 +318,7 @@ async function makeThumb(photo: CloudPhoto): Promise<string | null> {
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     ctx.drawImage(bmp, 0, 0, w, h)
-    for (const q of [0.72, 0.55]) {
+    for (const q of [0.7, 0.55, 0.4]) {
       const url = canvas.toDataURL('image/jpeg', q)
       if (url.length <= LIMITS.thumb) return url
     }

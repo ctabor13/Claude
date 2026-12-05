@@ -14,7 +14,8 @@ import {
 import { OnDemand, Sheet } from '../components/Sheet'
 import { HandleSheet, Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
-import { PeoplePicker, PersonAvatar, PersonRow, SignInPrompt, usePerson } from '../components/social/People'
+import { PeoplePicker, PersonAvatar, PersonRow, SignInPrompt } from '../components/social/People'
+import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
 import { savedCopyOf, saveShareNow } from '../components/social/saving'
 import './Inbox.css'
@@ -22,6 +23,8 @@ import './Inbox.css'
 type Tab = 'messages' | 'shared'
 
 const SEEN_KEY = 'mise:social:sharedSeen:'
+/** Not saved, and arrived since I last looked at the list (still arriving counts too). */
+const isFresh = (s: Share, seenAt: number) => !s.savedAt && (s.createdAt == null || s.createdAt > seenAt)
 function sharedSeen(uid: string | undefined): number {
   try {
     return Number(localStorage.getItem(SEEN_KEY + uid)) || 0
@@ -47,7 +50,7 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
   const blocked = useSocial((s) => s.blocked)
   // "New" recipes: arrived since I last looked at this list, and not saved yet.
   const [seenAt, setSeenAt] = useState(() => sharedSeen(user?.uid))
-  const fresh = useMemo(() => shareList({ shares, blocked }).filter((s) => !s.savedAt && (s.createdAt ?? Date.now()) > seenAt).length, [shares, blocked, seenAt])
+  const fresh = useMemo(() => shareList({ shares, blocked }).filter((s) => isFresh(s, seenAt)).length, [shares, blocked, seenAt])
   useEffect(() => {
     if (tab !== 'shared' || !user) return
     // marked seen on the way out, so the "New" dots stay while the list is open
@@ -331,7 +334,7 @@ function SharedWithYou({ seenAt }: { seenAt: number }) {
   return (
     <div className="inb-shares">
       {list.map((s, i) => (
-        <ShareCard key={s.id} share={s} isNew={!s.savedAt && (s.createdAt ?? Date.now()) > seenAt} enter={first.has(s.id) ? 'stagger' : 'fade'} i={i} />
+        <ShareCard key={s.id} share={s} isNew={isFresh(s, seenAt)} enter={first.has(s.id) ? 'stagger' : 'fade'} i={i} />
       ))}
     </div>
   )
