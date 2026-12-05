@@ -43,11 +43,17 @@ export function browserAvailable(): boolean {
   return platformName === 'android'
 }
 
-let plugin: Promise<RecipeBrowserPlugin> | null = null
+/**
+ * The native plugin, in a box. Capacitor's plugin objects answer every property name with a native call, `then`
+ * included, so one must never be the value of a promise: awaiting it would call the plugin's "then" and wait forever
+ * (the "Find it on Google does nothing" bug).
+ */
+type Boxed = { p: RecipeBrowserPlugin }
+let plugin: Promise<Boxed> | null = null
 let open = false
 
-function loadPlugin(): Promise<RecipeBrowserPlugin> {
-  return (plugin ??= (async () => {
+function loadPlugin(): Promise<Boxed> {
+  return (plugin ??= (async (): Promise<Boxed> => {
     const [{ registerPlugin }, controller] = await Promise.all([import('@capacitor/core'), import('./browserImport')])
     const p = registerPlugin<RecipeBrowserPlugin>('RecipeBrowser')
     await controller.attach(p, {
@@ -55,7 +61,7 @@ function loadPlugin(): Promise<RecipeBrowserPlugin> {
         open = false
       },
     })
-    return p
+    return { p }
   })().catch((e: unknown) => {
     plugin = null
     throw e
@@ -87,7 +93,7 @@ export function openRecipeBrowser(url: string): boolean {
   if (!browserAvailable()) return openExternal(href)
   open = true
   void (async () => {
-    const [p, { OVERLAY_SCRIPT }] = await Promise.all([loadPlugin(), import('./browserScript')])
+    const [{ p }, { OVERLAY_SCRIPT }] = await Promise.all([loadPlugin(), import('./browserScript')])
     await p.open({ url: href, script: OVERLAY_SCRIPT })
   })().catch(() => {
     open = false
@@ -100,7 +106,7 @@ export function openRecipeBrowser(url: string): boolean {
 export function closeRecipeBrowser(): void {
   if (!open || !plugin) return
   open = false
-  void plugin.then((p) => p.close({ reason: 'app' })).catch(() => {})
+  void plugin.then(({ p }) => p.close({ reason: 'app' })).catch(() => {})
 }
 
 /** Starts loading the browser's code, so a tap opens it without a pause. Safe to call often. */
