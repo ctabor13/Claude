@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "625415141199",
+    "project_id": "igloo-eats",
+    "storage_bucket": "igloo-eats.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:625415141199:android:1935f4e80d1dca1996373a",
+        "android_client_info": {
+          "package_name": "app.mise.recipes"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "625415141199-8ofdae6fh7g81al64olll0l2d50c3j11.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.mise.recipes",
+            "certificate_hash": "60d77e5520f9bf7a35f25a01e84924a6bbe3720f"
+          }
+        },
+        {
+          "client_id": "625415141199-5i4kqjfhbnv1gsgpf7ucpvdv12pr25ln.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAifi8-ohl36pHse6DfkNJxh5S1FZXpAEM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "625415141199-5i4kqjfhbnv1gsgpf7ucpvdv12pr25ln.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
