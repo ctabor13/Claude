@@ -3,7 +3,7 @@ import { useReduceMotion } from '../lib/motionPref'
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useBackHandler } from '../lib/back'
 import { buzz } from '../lib/haptics'
-import { appHeight, appWidth, fade, layerShift, PARALLAX, spring, velocityTracker } from '../lib/motion'
+import { appHeight, appWidth, coverLayer, fade, layerShift, PARALLAX, registerLayer, spring, velocityTracker } from '../lib/motion'
 import { useNav } from '../store/nav'
 
 export type ScreenKind = 'slide' | 'up' | 'morph'
@@ -66,9 +66,37 @@ export function StackScreen({ kind = 'slide', onBack, swipe = true, className = 
 
   // Only the owner of this depth moves the layer below (a screen replaced in place hands over).
   const ownsBelow = useRef(true)
+  // Fully in front and still: the layer below stops being drawn (lib/motion coverLayer). Any movement shows it again.
+  const coverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const covering = useRef(false)
+  const uncover = () => {
+    clearTimeout(coverTimer.current)
+    if (covering.current) {
+      covering.current = false
+      coverLayer(depth - 1, false)
+    }
+  }
+  const settle = (c: number) => {
+    if (c < 0.999 || !present.current || ref.current?.hasAttribute('data-dragging')) return uncover()
+    clearTimeout(coverTimer.current)
+    coverTimer.current = setTimeout(() => {
+      if (!present.current) return
+      covering.current = true
+      coverLayer(depth - 1, true)
+    }, 180)
+  }
   useMotionValueEvent(cover, 'change', (c) => {
     if (kind === 'slide' && !reduce && ownsBelow.current) below.set(-Math.max(0, Math.min(1, c)) * PARALLAX * size.current.w)
+    settle(c)
   })
+  useLayoutEffect(() => {
+    registerLayer(depth, ref.current)
+    return () => {
+      uncover()
+      registerLayer(depth, null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depth])
 
   const run = useRef<AnimationPlaybackControlsWithThen | null>(null)
   const go = (a: AnimationPlaybackControlsWithThen) => {
@@ -93,6 +121,7 @@ export function StackScreen({ kind = 'slide', onBack, swipe = true, className = 
   const frozen = useRef(false)
   useEffect(() => {
     if (isPresent) return
+    uncover()
     ownsBelow.current = useNav.getState().stack.length < depth
     let a: AnimationPlaybackControlsWithThen
     if (reduce) a = go(animate(bg, 0, { duration: 0.14 }))
@@ -159,6 +188,7 @@ export function StackScreen({ kind = 'slide', onBack, swipe = true, className = 
           /* pointer already gone */
         }
         el.dataset.dragging = ''
+        uncover()
       }
       const w = size.current.w
       const nx = Math.max(0, Math.min(w, g.base + e.clientX - g.sx))
@@ -184,7 +214,7 @@ export function StackScreen({ kind = 'slide', onBack, swipe = true, className = 
       const cur = x.get()
       const commit = e.type !== 'pointercancel' && present.current && (v > FLING || (cur > w * COMMIT_AT && v > -260))
       if (!commit) {
-        go(animate(x, 0, { ...spring.screen, velocity: v }))
+        void go(animate(x, 0, { ...spring.screen, velocity: v })).then(() => settle(cover.get()))
         return
       }
       buzz('light')

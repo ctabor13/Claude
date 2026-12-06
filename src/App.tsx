@@ -1,6 +1,6 @@
 import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useTransform } from 'motion/react'
 import { useMotionClass } from './lib/motionPref'
-import { memo, startTransition, useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useData } from './store/data'
 import { useNav, type StackItem, type Tab } from './store/nav'
 import { TabBar } from './components/TabBar'
@@ -32,7 +32,7 @@ import { HelpHost } from './components/HelpDoors'
 import { OrganizeHost } from './components/OrganizeDoors'
 import { setHapticsEnabled } from './lib/haptics'
 import { setStatusBar } from './lib/platform'
-import { layerShift, onIdle } from './lib/motion'
+import { coverLayer, layerShift, onIdle, registerLayer } from './lib/motion'
 
 const TAB_ORDER: Tab[] = ['recipes', 'cookbooks', 'plan', 'groceries']
 
@@ -98,6 +98,15 @@ export default function App() {
   // would otherwise be recomputed on every frame of the slide.
   const rootRef = useRef<HTMLDivElement>(null)
   useMotionValueEvent(rootShift, 'change', (v) => rootRef.current?.toggleAttribute('data-shifted', v !== 0))
+  // The tab root is the layer under the first screen (lib/motion registerLayer: covered layers aren't drawn).
+  useLayoutEffect(() => {
+    registerLayer(0, rootRef.current)
+    return () => registerLayer(0, null)
+  }, [ready])
+  // Nothing on top any more (the stack cleared at once): the tab root is always drawn.
+  useEffect(() => {
+    if (!stack.length) coverLayer(0, false)
+  }, [stack.length])
 
   if (!ready) return <div className="app" />
 

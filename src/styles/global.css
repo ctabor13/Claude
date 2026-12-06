@@ -574,3 +574,10 @@ p {
 #overlays > * {
   pointer-events: auto;
 }
+
+/* A layer fully covered by the screen in front isn't drawn (lib/motion coverLayer): its graphics memory goes to
+   what's on screen. It shows again the moment the screen in front starts to move. */
+.root-layer[data-covered],
+.stack-screen[data-covered] {
+  visibility: hidden;
+}

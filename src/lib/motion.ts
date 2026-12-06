@@ -87,6 +87,22 @@ export function layerShift(depth: number): MotionValue<number> {
 export const PARALLAX = 0.28
 
 /* ------------------------------------------------------------------------------------------------
+ * Covered layers aren't drawn. Once a screen has fully slid (or faded) over the layer below, that layer gets
+ * data-covered (visibility: hidden): a phone's graphics memory then holds the screen in front only, instead of
+ * every screen and tab under it (on phones short of it, parts of the screen were left undrawn). The layer comes
+ * back the moment the screen in front starts to move away (a swipe back, its exit).
+ * ---------------------------------------------------------------------------------------------- */
+const layers = new Map<number, HTMLElement>()
+export function registerLayer(depth: number, el: HTMLElement | null): void {
+  if (el) layers.set(depth, el)
+  else layers.delete(depth)
+}
+export function coverLayer(depth: number, covered: boolean): void {
+  const el = layers.get(depth)
+  if (el) el.toggleAttribute('data-covered', covered)
+}
+
+/* ------------------------------------------------------------------------------------------------
  * Shared-element origins. Every card that can morph into the detail screen carries
  * data-origin={layoutId} on its image. On the way back the detail screen looks it up: if the card is
  * gone (unfavourited, deleted, filtered away) the photo fades out in place instead of vanishing, and
