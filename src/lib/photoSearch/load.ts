@@ -70,7 +70,7 @@ async function fromBlob(blob: Blob, url: string): Promise<LoadedPhoto> {
  * pin): decoded whole they take a phone's graphics memory, and the stage can then show nothing or only part of them.
  * The kept photo is OUTPUT_MAX_SIDE (1600) at most, so this leaves room to zoom in and crop.
  */
-export const WORK_MAX_SIDE = 2800
+export const WORK_MAX_SIDE = 2000
 
 /** A smaller copy of a picture bigger than WORK_MAX_SIDE; null when it's already small enough (or can't be redrawn). */
 async function shrink(img: HTMLImageElement): Promise<{ src: string; img: HTMLImageElement; blob: Blob; size: Size } | null> {

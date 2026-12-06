@@ -340,7 +340,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
               aria-label={form.image ? 'Change photo' : 'Add photo'}
             >
               {form.image ? (
-                <RecipeImage image={form.image} color={form.imageColor} eager />
+                <RecipeImage image={form.image} color={form.imageColor} eager full />
               ) : (
                 <span className="ed-cover-empty">
                   <span className="ed-cover-icon">

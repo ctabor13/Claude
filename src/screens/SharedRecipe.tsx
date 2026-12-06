@@ -140,7 +140,7 @@ function Preview({ share }: { share: Share }) {
       <div className="d-scroll scroll-y" ref={scroller}>
         <div className="d-hero">
           <div className="d-hero-img">
-            <RecipeImage key={photo ? 'full' : 'thumb'} image={image} color={share.imageColor ?? r.imageColor} eager alt={share.title} />
+            <RecipeImage key={photo ? 'full' : 'thumb'} image={image} color={share.imageColor ?? r.imageColor} eager full alt={share.title} />
           </div>
         </div>
 

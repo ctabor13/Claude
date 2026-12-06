@@ -10,14 +10,21 @@ interface Props {
   className?: string
   /** eager for above-the-fold heroes */
   eager?: boolean
+  /**
+   * The full-size photo (heroes, the editor's cover). Otherwise a photo kept on the device shows as its small copy,
+   * which is plenty for cards and rows and keeps the phone's graphics memory free.
+   */
+  full?: boolean
 }
 
 /** URLs that have finished loading once this session: they show at once, with no fade, wherever they appear next. */
 const seen = new Set<string>()
 
 /** Cover image with a colour placeholder and a soft fade-in the first time it loads. */
-export function RecipeImage({ image, color, alt = '', className = '', eager }: Props) {
-  const url = useImageUrl(image)
+export function RecipeImage({ image, color, alt = '', className = '', eager, full }: Props) {
+  const url = useImageUrl(image, { thumb: !full })
+  // A full-size photo shows over its small copy, so a card growing into a hero never flashes empty.
+  const under = useImageUrl(full ? image : null, { thumb: true })
   const [loaded, setLoaded] = useState(() => !!url && seen.has(url))
   // Known images skip the fade (a hero mid-morph must never flash its placeholder colour). Decided once
   // per URL, so an image that is fading in right now finishes its fade.
@@ -30,6 +37,7 @@ export function RecipeImage({ image, color, alt = '', className = '', eager }: P
   }
   return (
     <div className={`rimg ${className}`} style={{ background: color || 'var(--surface-3)' }}>
+      {full && under && under !== url ? <img src={under} alt="" aria-hidden draggable={false} className="in now" /> : null}
       {url ? (
         <img
           src={url}

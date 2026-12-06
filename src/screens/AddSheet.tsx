@@ -667,7 +667,7 @@ function Found({ draft }: { draft: ParsedRecipe }) {
     <div className="add-progress">
       <div className="add-skel found">
         <motion.div className="add-skel-img" initial={{ scale: 0.92 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 22 }}>
-          <RecipeImage image={draft.image} eager />
+          <RecipeImage image={draft.image} eager full />
         </motion.div>
         <div className="add-skel-lines">
           <motion.h3 initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={spring}>

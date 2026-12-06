@@ -148,7 +148,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
       onLayoutAnimationStart={() => promote(hero.current, true)}
       onLayoutAnimationComplete={() => promote(hero.current, false)}
     >
-      <RecipeImage image={r.image} color={r.imageColor} eager alt={r.title} />
+      <RecipeImage image={r.image} color={r.imageColor} eager full alt={r.title} />
     </motion.div>
   )
 

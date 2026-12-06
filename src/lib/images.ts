@@ -26,10 +26,24 @@ async function resolveStored(image: string): Promise<string | undefined> {
   return url
 }
 
-export function useImageUrl(image?: string | null): string | undefined {
-  const [url, setUrl] = useState(() => resolveImageSync(image))
+/**
+ * A photo's address for showing. `thumb` asks for the small copy (THUMB_SIDE) of a photo kept on the device: cards,
+ * rows and lists use it, so a screen full of recipes doesn't hold dozens of full-size photos in the phone's graphics
+ * memory. The small copy is made once (when the photo is kept, or the first time it's shown) and kept beside it.
+ */
+export function useImageUrl(image?: string | null, opts: { thumb?: boolean } = {}): string | undefined {
+  const thumb = !!opts.thumb && !!image?.startsWith('img:')
+  const [url, setUrl] = useState(() => (thumb ? thumbUrls.get(image!) : resolveImageSync(image)))
   useEffect(() => {
     let live = true
+    if (thumb) {
+      const hit = thumbUrls.get(image!)
+      setUrl(hit)
+      if (!hit) void resolveThumb(image!).then((u) => live && setUrl(u))
+      return () => {
+        live = false
+      }
+    }
     const sync = resolveImageSync(image)
     setUrl(sync)
     if (!sync && image?.startsWith('img:')) {
@@ -38,8 +52,69 @@ export function useImageUrl(image?: string | null): string | undefined {
     return () => {
       live = false
     }
-  }, [image])
+  }, [image, thumb])
   return url
+}
+
+/** The longest side of the small copy of a kept photo (cards are at most ~250 px wide at 2.6x). */
+export const THUMB_SIDE = 640
+const thumbUrls = new Map<string, string>()
+let thumbQueue: Promise<unknown> = Promise.resolve()
+
+/** The small copy's address, making it the first time (one at a time, so a screenful doesn't decode all at once). */
+async function resolveThumb(image: string): Promise<string | undefined> {
+  const hit = thumbUrls.get(image)
+  if (hit) return hit
+  const id = image.slice(4)
+  const stored = await load<Blob | string>('image:' + id + ':t').catch(() => undefined)
+  if (stored) {
+    const url = typeof stored === 'string' ? stored : URL.createObjectURL(stored)
+    thumbUrls.set(image, url)
+    return url
+  }
+  const job = thumbQueue.then(async () => {
+    const again = thumbUrls.get(image)
+    if (again) return again
+    const full = await load<Blob | string>('image:' + id).catch(() => undefined)
+    if (!full) return undefined
+    try {
+      const blob = typeof full === 'string' ? await (await fetch(full)).blob() : full
+      const small = await shrinkBlob(blob, THUMB_SIDE)
+      if (!small) {
+        // Already small: the photo itself is the small copy.
+        const url = await resolveStored(image)
+        if (url) thumbUrls.set(image, url)
+        return url
+      }
+      await save('image:' + id + ':t', small).catch(() => {})
+      const url = URL.createObjectURL(small)
+      thumbUrls.set(image, url)
+      return url
+    } catch {
+      return resolveStored(image)
+    }
+  })
+  thumbQueue = job.catch(() => {})
+  return job
+}
+
+/** A JPEG no longer than `side` on its longest side; null when the picture is that small already. */
+async function shrinkBlob(blob: Blob, side: number): Promise<Blob | null> {
+  const bitmap = await loadBitmap(blob)
+  const long = Math.max(bitmap.width, bitmap.height)
+  if (long <= side * 1.15) {
+    if ('close' in bitmap) bitmap.close()
+    return null
+  }
+  const k = side / long
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * k)
+  canvas.height = Math.round(bitmap.height * k)
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  if ('close' in bitmap) bitmap.close()
+  return new Promise((res) => canvas.toBlob((b) => res(b), 'image/jpeg', 0.84))
 }
 
 /** Downscale a picked/fetched image and store it; returns the "img:<id>" reference and its dominant colour. */
@@ -69,6 +144,25 @@ export async function storeImage(file: Blob, maxSide = 1400): Promise<{ ref: str
   }
   const ref = 'img:' + id
   objectUrls.set(ref, URL.createObjectURL(blob))
+  // The small copy for cards, made now while the picture is decoded anyway.
+  try {
+    if (Math.max(w, h) > THUMB_SIDE * 1.15) {
+      const k = THUMB_SIDE / Math.max(w, h)
+      const small = document.createElement('canvas')
+      small.width = Math.round(w * k)
+      small.height = Math.round(h * k)
+      const sctx = small.getContext('2d')!
+      sctx.imageSmoothingQuality = 'high'
+      sctx.drawImage(canvas, 0, 0, small.width, small.height)
+      const t: Blob | null = await new Promise((res) => small.toBlob((b) => res(b), 'image/jpeg', 0.84))
+      if (t) {
+        await save('image:' + id + ':t', t)
+        thumbUrls.set(ref, URL.createObjectURL(t))
+      }
+    }
+  } catch {
+    /* made the first time it's shown instead */
+  }
   return { ref, color }
 }
 
@@ -77,7 +171,11 @@ export async function deleteImage(image?: string | null) {
   const u = objectUrls.get(image)
   if (u) URL.revokeObjectURL(u)
   objectUrls.delete(image)
+  const t = thumbUrls.get(image)
+  if (t && t !== u) URL.revokeObjectURL(t)
+  thumbUrls.delete(image)
   await remove('image:' + image.slice(4))
+  await remove('image:' + image.slice(4) + ':t')
 }
 
 async function loadBitmap(file: Blob): Promise<HTMLImageElement | ImageBitmap> {

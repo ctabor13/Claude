@@ -132,7 +132,7 @@ function Preview({ owner, entry, origin }: { owner: string; entry: ShowcaseEntry
       exit={!present && !document.querySelector(`[data-origin="${CSS.escape(layoutId ?? '')}"]`) ? { opacity: 0, transition: { duration: 0.18 } } : undefined}
       transition={spring.morph}
     >
-      <RecipeImage image={image} color={entry.imageColor ?? r.imageColor} eager alt={entry.title} />
+      <RecipeImage image={image} color={entry.imageColor ?? r.imageColor} eager full alt={entry.title} />
     </motion.div>
   )
 

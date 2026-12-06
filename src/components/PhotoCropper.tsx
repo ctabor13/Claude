@@ -112,6 +112,18 @@ export function PhotoStage({ source, from, startCrop, adjust, target, onLaunch, 
   const reduce = useReduceMotion()
   const wide = useWide()
   const [phase, setPhaseState] = useState<Phase>('enter')
+  // While the picture fills the screen, everything underneath stops being drawn: a phone's graphics memory then goes
+  // to the picture alone (with the recipe list, the editor and the gallery all still drawn, a phone can run short and
+  // leave parts of the picture or its buttons undrawn). They come back before the picture flies home.
+  const covering = phase === 'look' || phase === 'crop' || phase === 'saving'
+  useLayoutEffect(() => {
+    if (!covering) return
+    const t = setTimeout(() => document.documentElement.classList.add('pc-covered'), 320)
+    return () => {
+      clearTimeout(t)
+      document.documentElement.classList.remove('pc-covered')
+    }
+  }, [covering])
   const phaseRef = useRef<Phase>('enter')
   const setPhase = (p: Phase) => {
     phaseRef.current = p

@@ -478,3 +478,9 @@
   font-weight: 650;
   color: var(--ink-3);
 }
+
+/* The photo stage covers the screen: what's underneath isn't drawn meanwhile (see PhotoCropper). */
+html.pc-covered #root,
+html.pc-covered #overlays > .sheet-layer {
+  visibility: hidden;
+}

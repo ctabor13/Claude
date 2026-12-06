@@ -496,7 +496,7 @@ function PhonePanel({ id, onText, onResend, onClose }: { id: string | null; onTe
           {stage === 'done' && recipe ? (
             <motion.button type="button" className="imp-phone-recipe" onClick={open} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring.pop, delay: 0.08 }}>
               <span className="imp-phone-thumb">
-                <RecipeImage image={recipe.image} eager alt="" />
+                <RecipeImage image={recipe.image} eager full alt="" />
               </span>
               <b>{recipe.title || 'Untitled recipe'}</b>
             </motion.button>
@@ -658,7 +658,7 @@ function SiteCard({
         <motion.div layoutId={photoId} className="imp-sketch-img" data-lit={photo ? '' : undefined} transition={spring.morph}>
           {photo ? (
             <motion.div className="imp-sketch-photo" initial={{ opacity: 0, scale: 1.08 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
-              <RecipeImage image={photo} eager />
+              <RecipeImage image={photo} eager full />
             </motion.div>
           ) : (
             <span className="imp-sketch-ph">
@@ -838,7 +838,7 @@ function Review({
       <div className="imp-review-scroll scroll-y" ref={scroller}>
         <div className="imp-hero">
           <motion.div layoutId={photoId} className="imp-hero-img" transition={spring.morph}>
-            <RecipeImage image={draft.image} eager alt={title} />
+            <RecipeImage image={draft.image} eager full alt={title} />
           </motion.div>
           <span className="imp-hero-sheen" aria-hidden />
         </div>
