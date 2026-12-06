@@ -7,11 +7,11 @@
 //   <WatchButton>      "Watch it made" as a round button (cook mode)
 //   <ExplainButton>    under a step: explain it (Claude with a key, the glossary without)
 //   <TermMark>         a technique in step text, softly underlined; a tap opens its glossary card
-import { CircleQuestionMark, MessageCircleQuestionMark, MonitorPlay, Play, Sparkles } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
+import { ArrowUp, CircleQuestionMark, MessageCircleQuestionMark, MonitorPlay, Play, Sparkles } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Recipe } from '../types'
 import { buzz } from '../lib/haptics'
-import { explainStep, loadHelpLayer, openHelp, openTerm, ownVideo, preloadHelp, useHelp, watchItMade, type HelpTab } from '../lib/help/store'
+import { askAbout, explainStep, loadHelpLayer, openHelp, openTerm, ownVideo, preloadHelp, useHelp, watchItMade, type HelpTab } from '../lib/help/store'
 import { recipeTerms } from '../lib/help/terms'
 import { toast } from '../store/toast'
 import './HelpDoors.css'
@@ -77,6 +77,7 @@ export function CookingHelpCard({ recipe }: { recipe: Recipe }) {
           </span>
         </button>
       </div>
+      <AskField recipeId={recipe.id} />
       {terms.length > 0 && (
         <div className="hc-terms">
           <p className="hc-terms-title">Techniques in this recipe</p>
@@ -98,6 +99,52 @@ export function CookingHelpCard({ recipe }: { recipe: Recipe }) {
         </div>
       )}
     </section>
+  )
+}
+
+const QUICK = ['Can I make it ahead?', 'What can I swap?', 'How do I know it’s done?', 'Can I halve it?']
+
+/** Ask about this recipe right here: type a question (or tap a common one) and Claude's answer opens beside it. */
+function AskField({ recipeId }: { recipeId: string }) {
+  const [text, setText] = useState('')
+  const ask = (q: string) => {
+    const question = q.trim()
+    if (!question) return
+    buzz('light')
+    setText('')
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    askAbout(recipeId, question)
+  }
+  return (
+    <div className="hc-ask">
+      <form
+        className="hc-ask-field"
+        onSubmit={(e) => {
+          e.preventDefault()
+          ask(text)
+        }}
+      >
+        <Sparkles size={17} strokeWidth={2.3} aria-hidden />
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={preloadHelp}
+          placeholder="Ask AI anything about this recipe"
+          enterKeyHint="send"
+          aria-label="Ask a question about this recipe"
+        />
+        <button type="submit" className="hc-ask-send" aria-label="Ask" disabled={!text.trim()}>
+          <ArrowUp size={17} strokeWidth={2.6} />
+        </button>
+      </form>
+      <div className="hc-ask-quick scroll-x">
+        {QUICK.map((q) => (
+          <button key={q} type="button" className="hc-chip" onClick={() => ask(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

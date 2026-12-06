@@ -254,3 +254,64 @@
     display: inline;
   }
 }
+
+/* Ask about this recipe, right on the page */
+.hc-ask {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.hc-ask-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--r-pill);
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  transition: box-shadow 200ms;
+}
+.hc-ask-field:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 22px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.hc-ask-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--ink);
+  background: none;
+}
+.hc-ask-field input::placeholder {
+  color: var(--ink-3);
+}
+.hc-ask-send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  transition: opacity 160ms, transform 160ms;
+}
+.hc-ask-send:disabled {
+  opacity: 0.35;
+}
+.hc-ask-send:not(:disabled):active {
+  transform: scale(0.9);
+}
+.hc-ask-quick {
+  display: flex;
+  gap: 8px;
+}
+.hc-ask-quick .hc-chip {
+  text-decoration: none;
+}
