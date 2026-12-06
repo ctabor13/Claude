@@ -237,6 +237,12 @@ export default function PhotoFinderSheet({ open, mode, recipe, target, onPick, o
           />
         </form>
 
+        {result && !empty && (
+          <p className="pf-count" aria-live="polite">
+            {loading ? `Looking… ${items.length ? `${items.length} so far` : ''}` : `${items.length} ${items.length === 1 ? 'photo' : 'photos'}`}
+            {gone.size ? ` · ${gone.size} couldn’t load` : ''}
+          </p>
+        )}
         {result?.limited && !empty && (
           <p className="pf-note">
             <Smartphone size={16} strokeWidth={2.3} />

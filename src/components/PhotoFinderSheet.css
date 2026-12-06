@@ -36,9 +36,10 @@
   animation: pf-in 460ms var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 34ms);
 }
+/* Movement only: a tile is never hidden by its entrance, even where a phone holds animations back (the picture
+   itself fades in once it has loaded). */
 @keyframes pf-in {
   from {
-    opacity: 0;
     transform: translateY(14px) scale(0.94);
   }
 }
@@ -50,7 +51,6 @@
   overflow: hidden;
   background: color-mix(in srgb, var(--surface-3) 62%, var(--surface));
   box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-1);
-  transform: translateZ(0);
   transition: transform var(--t-fast) var(--ease-out);
 }
 .pf-tile:active .pf-thumb {
@@ -471,4 +471,10 @@
   .pc-bottom {
     padding-bottom: calc(var(--safe-bottom) + 24px);
   }
+}
+.pf-count {
+  margin: -2px 4px 12px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
 }
