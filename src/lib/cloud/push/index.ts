@@ -6,9 +6,9 @@
 //   enablePush()     asks Android for permission (Android 13+), then registers
 //   setPushPref()    messages / recipes / comments on or off for this phone
 //
-// The sending happens in Cloud Functions (/functions): a message, a recipe or a comment written to Firestore wakes one,
-// which looks up the recipient's devices here and sends through Firebase Cloud Messaging. While the app is open,
-// the inbox's own toasts say it instead (Android doesn't show a notification for the app in front).
+// The sending happens in Cloud Functions (/functions): a message, a recipe, a cookbook or a comment written to
+// Firestore wakes one, which looks up the recipient's devices here and sends through Firebase Cloud Messaging. While
+// the app is open, the inbox's own toasts say it instead (Android doesn't show a notification for the app in front).
 import { create } from 'zustand'
 import type { Firestore } from 'firebase/firestore'
 import { useAuth } from '../auth'
@@ -162,6 +162,11 @@ export function openTarget(t: PushTarget): void {
     nav.push({ name: 'chat', uid: t.uid })
   } else if (t.type === 'share') {
     nav.push({ name: 'shared', id: t.shareId })
+  } else if (t.type === 'cookbook') {
+    // its preview, with Save cookbook (not twice, when it's already open)
+    const top = nav.stack.at(-1)?.route
+    if (top?.name === 'cookbookShare' && top.id === t.id) return
+    nav.push({ name: 'cookbookShare', id: t.id })
   } else {
     // A comment: the recipe it's on, as it was shared with this person, else the inbox's shared list.
     const share = Object.values(useSocial.getState().shares).find((s) => s.threadId === t.threadId)

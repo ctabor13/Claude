@@ -22,7 +22,7 @@ import type { CloudPhoto } from '../images'
 import { toShare } from './api'
 import { LIMITS, SHOWCASE, devicePhotoOf, showcaseKey, type Share, type SharedRecipe, type ShowcaseEntry } from './model'
 
-export { storePhoto } from './api'
+export { cookbooksSentTo, storePhoto } from './api'
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 

@@ -4,7 +4,7 @@
 //   startShowcase(uid)   (the social Session calls it) keeps my showcase in step with my recipes: my most recent
 //                        favourites and rated recipes, as Settings > Your profile allows, a few seconds after changes
 //   useShowcase          how publishing is going (Settings shows it)
-//   useProfiles          per person: their showcase, the recipes I sent them, and why there's nothing to show
+//   useProfiles          per person: their showcase, the recipes and cookbooks I sent them, and why there's nothing to show
 //   loadProfile(uid)     reads someone's profile (kept for a minute); refusals become `why`, never errors
 //   saveFromShowcase     saves one of their recipes into my box
 import { create } from 'zustand'
@@ -18,7 +18,7 @@ import { useSync } from '../syncStatus'
 import { CloudError, toCloudError } from '../errors'
 import { loadCloud } from '..'
 import {
-  devicePhotoOf, draftFromShowcase, pickShowcase, planShowcase, showcaseDoc, showcasePrefs, type Share, type ShowcaseEntry,
+  devicePhotoOf, draftFromShowcase, pickShowcase, planShowcase, showcaseDoc, showcasePrefs, type CookbookShare, type Share, type ShowcaseEntry,
 } from './model'
 
 type Api = typeof import('./profileApi')
@@ -247,14 +247,16 @@ export interface ProfileView {
   /** their favourites and rated recipes, newest first; null until loaded (or when refused) */
   entries: ShowcaseEntry[] | null
   why: ProfileWhy | null
-  /** recipes I sent them; null until loaded */
+  /** recipes I sent them (on their own, or in a cookbook); null until loaded */
   sent: Share[] | null
+  /** cookbooks I sent them; null until loaded */
+  sentCookbooks: CookbookShare[] | null
   /** when it was last read (ms), 0 while it never has been */
   at: number
   loading: boolean
 }
 
-const EMPTY_VIEW: ProfileView = { entries: null, why: null, sent: null, at: 0, loading: false }
+const EMPTY_VIEW: ProfileView = { entries: null, why: null, sent: null, sentCookbooks: null, at: 0, loading: false }
 
 export const useProfiles = create<Record<string, ProfileView>>()(() => ({}))
 
@@ -285,7 +287,11 @@ export function loadProfile(uid: string, force = false): Promise<void> {
       patch(uid, { loading: false, why: cur?.entries ? null : 'offline', at: Date.now() })
       return
     }
-    const [show, sent] = await Promise.allSettled([c.api.getShowcase(c.db, uid), c.api.sharesSentTo(c.db, me, uid)])
+    const [show, sent, books] = await Promise.allSettled([
+      c.api.getShowcase(c.db, uid),
+      c.api.sharesSentTo(c.db, me, uid),
+      c.api.cookbooksSentTo(c.db, me, uid),
+    ])
     const next: Partial<ProfileView> = { loading: false, at: Date.now() }
     if (show.status === 'fulfilled') {
       next.entries = show.value
@@ -300,6 +306,9 @@ export function loadProfile(uid: string, force = false): Promise<void> {
     }
     if (sent.status === 'fulfilled') next.sent = sent.value
     else if (!cur?.sent) next.sent = []
+    // (refused too while the cookbook rules aren't published: then there are none to show)
+    if (books.status === 'fulfilled') next.sentCookbooks = books.value
+    else if (!cur?.sentCookbooks) next.sentCookbooks = []
     patch(uid, next)
   })().finally(() => inflight.delete(uid))
   inflight.set(uid, job)

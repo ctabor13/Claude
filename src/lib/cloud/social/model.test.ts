@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Recipe } from '../../../types'
 import {
-  LIMITS, chatIdFor, chatMembers, cleanComment, cleanMessage, copyOf, devicePhotoOf, displayName, draftFromShare, draftFromShowcase, isUnread,
-  isUntouchedSample, listNames, pickShowcase, planShowcase, portableImage, previewOf, recipeSnapshot, shortName, showcaseDoc, showcaseKey,
-  showcasePrefs, threadIdFor, threadIdsOf, type Chat, type Share, type ShowcaseEntry,
+  COOKBOOK_BATCH, LIMITS, chatIdFor, chatMembers, cleanComment, cleanMessage, cookbookMeta, cookbookSaved, copyOf, coversOf, devicePhotoOf,
+  displayName, draftFromShare, draftFromShowcase, isLoose, isUnread, isUntouchedSample, listNames, pickShowcase, planBatches, planCookbookSave,
+  planShowcase, portableImage, previewOf, recipeCount, recipeSnapshot, safeCover, sameName, sharesIn, shortName, showcaseDoc, showcaseKey,
+  showcasePrefs, threadIdFor, threadIdsOf, type Chat, type CookbookShare, type Share, type ShowcaseEntry,
 } from './model'
 
 const recipe = (extra: Partial<Recipe> = {}): Recipe => ({
@@ -78,7 +79,7 @@ describe('recipes in transit', () => {
     const share: Share = {
       id: 'sh1', from: 'ana', to: 'ben', recipeId: 'r1', threadId: 'ana_r1', title: 'Lemon tart',
       recipe: recipeSnapshot(recipe({ sourceName: null })), image: null, imageColor: '#f2c879', thumb: null, hasPhoto: true,
-      note: 'Try it', createdAt: 1, savedAt: null,
+      note: 'Try it', createdAt: 1, savedAt: null, cookbook: null, pos: null,
     }
     const d = draftFromShare(share, 'img:new', { name: 'Ana Cook', handle: 'ana' })
     expect(d).toMatchObject({
@@ -108,6 +109,8 @@ describe('chats', () => {
     expect(previewOf('text', '  hello\n\nthere ')).toBe('hello there')
     expect(previewOf('recipe', '', 'Lemon tart')).toBe('Shared a recipe: Lemon tart')
     expect(previewOf('recipe', 'so good', 'Lemon tart')).toBe('Shared a recipe: Lemon tart · so good')
+    expect(previewOf('cookbook', '', 'Weeknight', 12)).toBe('Shared a cookbook: Weeknight · 12 recipes')
+    expect(previewOf('cookbook', ' our usuals ', 'Soups', 1)).toBe('Shared a cookbook: Soups · 1 recipe · our usuals')
     expect(previewOf('text', 'x'.repeat(500)).length).toBeLessThanOrEqual(140)
   })
 
@@ -223,5 +226,74 @@ describe('the showcase (favourites and ratings on a profile)', () => {
     expect(d.rating).toBeUndefined()
     expect(copyOf({ c1: { id: 'c1', origin: d.origin } }, 'ana', 'r1')).toBe('c1')
     expect(copyOf({ c1: { id: 'c1', origin: d.origin } }, 'ben', 'r1')).toBeNull()
+  })
+})
+
+describe('cookbooks in transit', () => {
+  const share = (id: string, extra: Partial<Share> = {}): Share => ({
+    id, from: 'ana', to: 'ben', recipeId: 'r_' + id, threadId: 'ana_r_' + id, title: 'Recipe ' + id, recipe: recipeSnapshot(recipe()), image: null,
+    imageColor: null, thumb: null, hasPhoto: false, note: null, createdAt: 1, savedAt: null, cookbook: 'cb1', pos: 0, ...extra,
+  })
+  const cb: CookbookShare = { id: 'cb1', from: 'ana', to: 'ben', name: 'Weeknight', color: '#f08a24', icon: 'Zap', count: 3, note: null, createdAt: 1, savedAt: null }
+
+  it('go in batches the rules and the request size allow, in order', () => {
+    expect(planBatches([])).toEqual([])
+    expect(planBatches([1, 1, 1, 1, 1, 1, 1, 1, 1])).toEqual([[0, 1, 2, 3], [4, 5, 6, 7], [8]])
+    // big photos close a batch early; one bigger than the limit goes alone
+    const max = { recipes: COOKBOOK_BATCH.recipes, bytes: 1000 }
+    expect(planBatches([400, 400, 400, 100], max)).toEqual([[0, 1], [2, 3]])
+    expect(planBatches([100, 5000, 100], max)).toEqual([[0], [1], [2]])
+    // a batch of recipes with photos stays well inside a request's 10 MB
+    expect(COOKBOOK_BATCH.bytes).toBeLessThan(10_000_000 - 1_000_000)
+  })
+
+  it('carry a name, colour and icon that are safe to show', () => {
+    expect(cookbookMeta({ name: '  Weeknight ', color: '#F08A24', icon: 'Zap' })).toEqual({ name: 'Weeknight', color: '#F08A24', icon: 'Zap' })
+    expect(cookbookMeta({ name: '', color: 'red; background: url(x)', icon: '<svg>' })).toEqual({ name: 'Cookbook', color: null, icon: null })
+    expect(cookbookMeta({ name: 'x'.repeat(200) }).name.length).toBe(LIMITS.cookbookName)
+    expect(recipeCount(1)).toBe('1 recipe')
+  })
+
+  it('show only pictures that are safe and small on their cards', () => {
+    expect(safeCover('cover:soup')).toBe('cover:soup')
+    expect(safeCover('https://example.com/a.jpg')).toBe('https://example.com/a.jpg')
+    expect(safeCover('data:image/jpeg;base64,AAAA')).toBe('data:image/jpeg;base64,AAAA')
+    expect(safeCover('img:abc')).toBeNull()
+    expect(safeCover('javascript:alert(1)')).toBeNull()
+    expect(safeCover('data:text/html;base64,AAAA')).toBeNull()
+    expect(safeCover('data:image/jpeg;base64,' + 'A'.repeat(LIMITS.cover))).toBeNull()
+    const shares = [share('a', { image: 'cover:a' }), share('b'), share('c', { thumb: 'data:image/jpeg;base64,BB' }), share('d', { image: 'cover:d' }), share('e', { image: 'cover:e' })]
+    expect(coversOf(shares)).toEqual(['cover:a', 'data:image/jpeg;base64,BB', 'cover:d'])
+  })
+
+  it('group the shares of one cookbook, from its sender to its recipient, in order', () => {
+    const list = [
+      share('c', { pos: 2 }),
+      share('a', { pos: 0 }),
+      share('b', { pos: 1 }),
+      share('loose', { cookbook: null, pos: null }),
+      share('other', { cookbook: 'cb2' }),
+      // someone else tagging their share with this id doesn't get it into the cookbook
+      share('sneaky', { from: 'cat', threadId: 'cat_r' }),
+    ]
+    expect(sharesIn(cb, list).map((s) => s.id)).toEqual(['a', 'b', 'c'])
+    expect(list.filter(isLoose).map((s) => s.id)).toEqual(['loose'])
+  })
+
+  it('save into my cookbook of the same name, skipping what I saved from these shares before', () => {
+    const shares = [share('a', { pos: 0 }), share('b', { pos: 1 }), share('c', { pos: 2 })]
+    const mine = { id: 'm1', origin: { uid: 'ana', recipeId: 'r_a', shareId: 'a' }, collectionIds: ['c_old'] }
+    const filed = { id: 'm2', origin: { uid: 'ana', recipeId: 'r_b', shareId: 'b' }, collectionIds: ['c_week'] }
+    // a copy of the same recipe from another share doesn't count: only these very shares do
+    const other = { id: 'm3', origin: { uid: 'ana', recipeId: 'r_c', shareId: 'zzz' }, collectionIds: [] }
+    const recipes = { m1: mine, m2: filed, m3: other }
+    const collections = { c_old: { id: 'c_old', name: 'Old', order: 0 }, c_week: { id: 'c_week', name: ' weeknight', order: 1 } }
+    expect(planCookbookSave(cb, shares, recipes, collections)).toEqual({ into: 'c_week', save: [shares[2]], file: ['m1'], have: 1 })
+    // no cookbook by that name: a new one, and every earlier copy goes into it
+    expect(planCookbookSave({ name: 'Soups' }, shares, recipes, collections)).toEqual({ into: null, save: [shares[2]], file: ['m1', 'm2'], have: 0 })
+    expect(sameName('Date  Night', 'date night ')).toBe(true)
+    expect(cookbookSaved(shares, recipes)).toBe(false)
+    expect(cookbookSaved(shares.slice(0, 2), recipes)).toBe(true)
+    expect(cookbookSaved([], recipes)).toBe(false)
   })
 })

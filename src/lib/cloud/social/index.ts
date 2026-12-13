@@ -2,13 +2,13 @@
 // is in ./api, loaded with Firebase (loadCloud) the first time it is needed. Nothing runs unless someone is signed in.
 //
 //   initSocial()        once, from App: follows useAuth, starts/stops the live lists for the signed-in person
-//   useSocial           chats, shares received, comment threads, blocked people, unread counts, profile cache
+//   useSocial           chats, shares and cookbooks received, comment threads, blocked people, unread counts, profiles
 //   useUnreadTotal()    the inbox badge
-//   social.*            actions: send a recipe or a message, save a share, comment, block...
+//   social.*            actions: send a recipe, a cookbook or a message, save a share or a cookbook, comment, block...
 //   ./showcase          profiles: my published favourites and ratings, and reading a friend's (re-exported here)
 import { create } from 'zustand'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
-import type { Recipe } from '../../../types'
+import type { ID, Recipe } from '../../../types'
 import type { Profile } from '../profiles'
 import type { CloudPhoto } from '../images'
 import { useAuth } from '../auth'
@@ -18,7 +18,12 @@ import { useData } from '../../../store/data'
 import { nav, useNav } from '../../../store/nav'
 import { toast, useToast } from '../../../store/toast'
 import { buzz } from '../../haptics'
-import { clip, displayName, draftFromShare, isUnread, shortName, type Chat, type Comment, type Friend, type Message, type Share, type Thread } from './model'
+import { takeSnapshot } from '../../safety'
+import {
+  COOKBOOK_BATCH, LIMITS, clip, cookbookMeta, displayName, draftFromShare, isLoose, isUnread, planBatches, planCookbookSave, portableImage, sharesIn,
+  shortName, type Chat, type Comment, type CookbookShare, type Friend, type Message, type Share, type Thread,
+} from './model'
+import type { CookbookRecipeOut } from './api'
 import { startShowcase } from './showcase'
 
 export * from './model'
@@ -34,8 +39,10 @@ export interface SocialState {
   /** the first chats snapshot has arrived */
   ready: boolean
   chats: Record<string, Chat>
-  /** recipes sent to me */
+  /** recipes sent to me (on their own, or in a cookbook) */
   shares: Record<string, Share>
+  /** cookbooks sent to me (their recipes are in `shares`, tagged with the cookbook's id) */
+  cookbooks: Record<string, CookbookShare>
   /** comment threads I'm in */
   threads: Record<string, Thread>
   blocked: Record<string, true>
@@ -47,7 +54,7 @@ export interface SocialState {
   people: Record<string, Profile | null>
 }
 
-const EMPTY: SocialState = { me: null, ready: false, chats: {}, shares: {}, threads: {}, blocked: {}, friends: {}, counts: {}, people: {} }
+const EMPTY: SocialState = { me: null, ready: false, chats: {}, shares: {}, cookbooks: {}, threads: {}, blocked: {}, friends: {}, counts: {}, people: {} }
 
 export const useSocial = create<SocialState>()(() => ({ ...EMPTY }))
 
@@ -142,6 +149,12 @@ class Session {
         c.api.watchShares(c.db, me, (list) => {
           set({ shares: Object.fromEntries(list.map((s) => [s.id, s])) })
           need(list.map((s) => s.from))
+        }, err),
+      ),
+      resilient((c, err) =>
+        c.api.watchCookbookShares(c.db, me, (list) => {
+          set({ cookbooks: Object.fromEntries(list.map((x) => [x.id, x])) })
+          need(list.map((x) => x.from))
         }, err),
       ),
       resilient((c, err) =>
@@ -251,7 +264,15 @@ async function announce(ch: Chat) {
   if (!cur || !isUnread(cur, get().me ?? '') || cur.id === activeChat) return
   const who = shortName(get().people[ch.other])
   let text = `${who}: ${clip(ch.lastText, 60)}`
-  if (ch.lastKind === 'recipe') {
+  let open = () => openChat(ch.other)
+  if (ch.lastKind === 'cookbook') {
+    // the cookbook document is written in the same batch as the chat
+    const latest = Object.values(get().cookbooks)
+      .filter((x) => x.from === ch.other)
+      .sort((a, b) => (b.createdAt ?? Date.now()) - (a.createdAt ?? Date.now()))[0]
+    text = latest ? `${who} shared a cookbook: ${clip(latest.name, 60)}` : `${who} shared a cookbook with you`
+    if (latest) open = () => openCookbookShare(latest.id)
+  } else if (ch.lastKind === 'recipe') {
     // the share itself usually lands with the chat; name the recipe when it has
     const latest = Object.values(get().shares)
       .filter((s) => s.from === ch.other)
@@ -259,7 +280,7 @@ async function announce(ch: Chat) {
     text = latest ? `${who} sent you “${clip(latest.title, 60)}”` : `${who} sent you a recipe`
   }
   buzz('light')
-  toast({ text, icon: ch.lastKind === 'recipe' ? 'sparkles' : 'info', action: { label: 'Open', run: () => openChat(ch.other) } }, 5000)
+  toast({ text, icon: ch.lastKind === 'text' ? 'info' : 'sparkles', action: { label: 'Open', run: open } }, 5000)
   toasted = { chat: ch.id, toast: useToast.getState().toast?.id ?? null }
 }
 
@@ -349,6 +370,13 @@ export function openChat(uid: string) {
   const top = useNav.getState().stack.at(-1)?.route
   if (top?.name === 'chat' && top.uid === uid) return
   nav.push({ name: 'chat', uid })
+}
+
+/** Opens a cookbook someone sent me (or I sent): its preview, with Save cookbook. */
+export function openCookbookShare(id: string) {
+  const top = useNav.getState().stack.at(-1)?.route
+  if (top?.name === 'cookbookShare' && top.id === id) return
+  nav.push({ name: 'cookbookShare', id })
 }
 
 /** Opens someone's profile (mine shows how my friends see me). Back to it instead, when it's the screen below. */
@@ -549,6 +577,238 @@ async function removeShare(share: Share): Promise<void> {
   await c.api.removeShare(c.db, share)
 }
 
+// ---------------------------------------------------------------------------
+// Cookbooks
+// ---------------------------------------------------------------------------
+
+export interface CookbookSendProgress {
+  /** recipes of the cookbook on their way so far */
+  sent: number
+  total: number
+  /** 0..1 over everything: every person, every batch */
+  fraction: number
+}
+
+export type CookbookSendResult = SendResult & {
+  /** the cookbook share made for each person it went to */
+  ids: Record<string, string>
+  /** how many recipes went (a cookbook bigger than LIMITS.cookbookRecipes goes as its first ones) */
+  count: number
+}
+
+const refusal = (err: unknown) => {
+  const e = toCloudError(err)
+  return e.code === 'permission-denied' ? 'They aren’t accepting recipes from you.' : e.message
+}
+
+/**
+ * Sends a cookbook (any list of recipes, under a cookbook's name, colour and icon) to each of these people as one
+ * thing: its recipes in batches (each photo encoded once for everyone), then the cookbook and one chat card each.
+ * Someone a batch fails for gets nothing more, and what had gone to them is taken back.
+ */
+async function sendCookbook(
+  book: { name: string; color?: string | null; icon?: string | null },
+  recipes: Recipe[],
+  to: string[],
+  note: string | null,
+  onProgress?: (p: CookbookSendProgress) => void,
+): Promise<CookbookSendResult> {
+  const me = myUid()
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new CloudError(OFFLINE, 'cloud/offline')
+  const c = await cloud()
+  const list = recipes.slice(0, LIMITS.cookbookRecipes)
+  const out: CookbookSendResult = { sent: [], queued: [], failed: [], ids: {}, count: list.length }
+  if (!list.length || !to.length) return out
+  const meta = cookbookMeta(book)
+  for (const u of to) out.ids[u] = c.api.newCookbookShareId(c.db)
+  const failed = new Map<string, string>()
+  /** people whose writes are slow to be confirmed: the rest goes out after them without waiting */
+  const slow = new Set<string>()
+  const later: Promise<void>[] = []
+  const written = new Map<string, { id: string; hasPhoto: boolean }[]>(to.map((u) => [u, []]))
+  const covers: string[] = []
+  const units = list.length * to.length + to.length
+  let done = 0
+  let sent = 0
+  const report = () => onProgress?.({ sent, total: list.length, fraction: Math.min(1, done / units) })
+  report()
+
+  /** Commits a write for one person: waits up to 25 s, after which it goes on in the background. */
+  const commit = async (u: string, job: Promise<void>): Promise<void> => {
+    const guarded = job.catch((err: unknown) => {
+      if (!failed.has(u)) failed.set(u, refusal(err))
+      throw err
+    })
+    if (slow.has(u)) {
+      later.push(guarded.catch(() => {}))
+      return
+    }
+    try {
+      if ((await withTimeout(guarded, 25_000)) === 'timeout') {
+        slow.add(u)
+        later.push(guarded.catch(() => {}))
+      }
+    } catch {
+      /* recorded in failed */
+    }
+  }
+
+  // A batch at a time (COOKBOOK_BATCH): its photos are encoded, it is split by size if need be, and sent to everyone.
+  const step = COOKBOOK_BATCH.recipes
+  for (let i = 0; i < list.length; i += step) {
+    const chunk: CookbookRecipeOut[] = []
+    for (let pos = i; pos < Math.min(list.length, i + step); pos++) {
+      const r = list[pos]
+      const { photo, thumb } = await c.api.photoFor(r.image)
+      chunk.push({ recipe: r, pos, photo, thumb })
+      if (covers.length < LIMITS.covers) {
+        const cover = portableImage(r.image) ?? (photo ? await c.api.makeThumb(photo, 150, LIMITS.cover).catch(() => null) : null)
+        if (cover) covers.push(cover)
+      }
+    }
+    const sizes = chunk.map((it) => (it.photo?.data.length ?? 0) + (it.thumb?.length ?? 0) + JSON.stringify(it.recipe).length)
+    for (const idx of planBatches(sizes)) {
+      const items = idx.map((k) => chunk[k])
+      for (const u of to) {
+        if (failed.has(u)) continue
+        const { shareIds, done: job } = c.api.sendCookbookPart(c.db, me, u, out.ids[u], items)
+        written.get(u)!.push(...shareIds.map((id, k) => ({ id, hasPhoto: !!items[k].photo })))
+        await commit(u, job)
+        done += items.length
+        report()
+      }
+      sent += items.length
+      report()
+    }
+    if (to.every((u) => failed.has(u))) break
+  }
+
+  // The cookbook itself, its chat card and the notification, once its recipes are there.
+  for (const u of to) {
+    if (failed.has(u)) continue
+    await commit(u, c.api.finishCookbook(c.db, me, u, out.ids[u], { ...meta, count: list.length, note, covers }))
+    done++
+    report()
+  }
+  const settle = (u: string) => {
+    if (!failed.has(u)) return
+    // Take back what went to them, so nothing half-sent lingers (they never saw it: no cookbook, no card).
+    void c.api.removeShares(c.db, written.get(u) ?? []).catch(() => {})
+  }
+  for (const u of to) {
+    if (failed.has(u)) {
+      out.failed.push({ uid: u, message: failed.get(u)! })
+      settle(u)
+    } else if (slow.has(u)) out.queued.push(u)
+    else out.sent.push(u)
+  }
+  if (out.queued.length) {
+    // Slow ones finish while the app stays open; say so if one fails after all.
+    void Promise.all(later).then(() => {
+      const lost = out.queued.filter((u) => failed.has(u))
+      for (const u of lost) settle(u)
+      if (lost.length) {
+        buzz('error')
+        toast({ text: `Couldn’t send ${meta.name} to ${lostNames(lost)}. ${failed.get(lost[0])}`, icon: 'info' }, 5000)
+      }
+    })
+  }
+  return out
+}
+
+const lostNames = (uids: string[]) => uids.map((u) => shortName(get().people[u])).join(', ')
+
+/** A cookbook share by id: from the ones sent to me, else read (a sender opening their own card). */
+async function getCookbookShare(id: string): Promise<CookbookShare | null> {
+  const have = get().cookbooks[id]
+  if (have) return have
+  const c = await cloud()
+  return c.api.getCookbookShare(c.db, id)
+}
+
+/** The recipes of a cookbook share, in order: from the live list when they're all in, else read. */
+async function cookbookRecipes(cb: CookbookShare): Promise<Share[]> {
+  const me = myUid()
+  if (cb.to === me) {
+    const have = sharesIn(cb, Object.values(get().shares))
+    if (have.length >= cb.count) return have
+  }
+  const c = await cloud()
+  return sharesIn(cb, await c.api.cookbookShareRecipes(c.db, me, cb))
+}
+
+export interface CookbookSaved {
+  /** the cookbook they went into */
+  into: ID
+  /** made for them (no cookbook of mine had that name) */
+  created: boolean
+  /** the new recipes, in the cookbook's order */
+  saved: ID[]
+  /** copies I had saved from these shares before, now in the cookbook too */
+  filed: ID[]
+  /** puts everything back: the new copies go, the earlier copies leave the cookbook, a cookbook made for it goes */
+  undo: () => void
+}
+
+/**
+ * Saves a cookbook someone sent me: into my cookbook with the same name (or a new one with their name, colour and
+ * icon), every recipe not saved from these shares before, photos and all. An earlier copy of my recipes and
+ * cookbooks is kept first (Settings > Your data > Earlier copies). `onEach` hears of each recipe as it lands.
+ */
+async function saveCookbook(cb: CookbookShare, shares: Share[], onEach?: (share: Share, id: ID, i: number, n: number) => void): Promise<CookbookSaved> {
+  myUid()
+  const c = await cloud()
+  const data = useData.getState()
+  void takeSnapshot('shared', data)
+  const plan = planCookbookSave(cb, shares, data.recipes, data.collections)
+  const meta = cookbookMeta(cb)
+  const created = !plan.into
+  const into = plan.into ?? data.addCollection(meta.name, meta.color ?? '#9d7fff', meta.icon ?? 'BookOpen')
+  const before = new Map(plan.file.map((id) => [id, useData.getState().recipes[id]?.collectionIds ?? []]))
+  if (plan.file.length) useData.getState().addRecipesToCollection(plan.file, into)
+
+  await need([cb.from])
+  const p = get().people[cb.from]
+  const sender = { name: p?.displayName ?? null, handle: p?.handle ?? null }
+  // Photos are fetched a few ahead of the one being saved, so they land one after another.
+  const photoOf = (s: Share) => (s.hasPhoto ? sharePhoto(s).catch(() => null) : Promise.resolve(null))
+  const ahead = new Map<string, Promise<CloudPhoto | null>>()
+  const fetch = (k: number) => {
+    const s = plan.save[k]
+    if (s && !ahead.has(s.id)) ahead.set(s.id, photoOf(s))
+  }
+  const saved: ID[] = []
+  for (let k = 0; k < plan.save.length; k++) {
+    for (let j = k; j < k + 3; j++) fetch(j)
+    const s = plan.save[k]
+    const photo = await ahead.get(s.id)!
+    ahead.delete(s.id)
+    const image = photo ? await c.api.storePhoto(photo).catch(() => null) : null
+    const id = useData.getState().addRecipe({ ...draftFromShare(s, image, sender), collectionIds: [into] })
+    saved.push(id)
+    onEach?.(s, id, k, plan.save.length)
+  }
+  // The sender sees it saved.
+  void c.api.markCookbookSaved(c.db, cb.id, plan.save.map((s) => s.id)).catch(() => {})
+
+  const undo = () => {
+    const st = useData.getState()
+    st.deleteRecipes(saved)
+    for (const [id, ids] of before) if (useData.getState().recipes[id]) useData.getState().setRecipeCollections(id, ids)
+    if (created && !Object.values(useData.getState().recipes).some((r) => r.collectionIds.includes(into))) useData.getState().deleteCollection(into)
+  }
+  return { into, created, saved, filed: plan.file, undo }
+}
+
+/** Takes a cookbook I sent back: its recipes (and their photos), then the cookbook itself. */
+async function unsendCookbook(cb: CookbookShare): Promise<void> {
+  const me = myUid()
+  if (cb.from !== me) throw new CloudError('Only the person who sent it can take it back.', 'permission-denied')
+  const c = await cloud()
+  const shares = await c.api.cookbookShareRecipes(c.db, me, cb)
+  await c.api.removeShares(c.db, shares, cb.id)
+}
+
 /** Warms up Firebase and the social code (e.g. when the share sheet opens), so the first tap doesn't wait. */
 function warm() {
   void cloud().catch(() => {})
@@ -557,6 +817,11 @@ function warm() {
 export const social = {
   findByHandle,
   sendRecipe,
+  sendCookbook,
+  getCookbookShare,
+  cookbookRecipes,
+  saveCookbook,
+  unsendCookbook,
   sendText,
   watchMessages,
   watchComments,
@@ -597,9 +862,16 @@ export function chatList(s: Pick<SocialState, 'chats' | 'blocked'>): Chat[] {
     .sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
 }
 
-/** Recipes sent to me, newest first, without blocked people's. */
+/** Recipes sent to me on their own (a cookbook's recipes show with it), newest first, without blocked people's. */
 export function shareList(s: Pick<SocialState, 'shares' | 'blocked'>): Share[] {
   return Object.values(s.shares)
+    .filter((x) => !s.blocked[x.from] && isLoose(x))
+    .sort((a, b) => (b.createdAt ?? Date.now()) - (a.createdAt ?? Date.now()))
+}
+
+/** Cookbooks sent to me, newest first, without blocked people's. */
+export function cookbookShareList(s: Pick<SocialState, 'cookbooks' | 'blocked'>): CookbookShare[] {
+  return Object.values(s.cookbooks)
     .filter((x) => !s.blocked[x.from])
     .sort((a, b) => (b.createdAt ?? Date.now()) - (a.createdAt ?? Date.now()))
 }
@@ -613,9 +885,10 @@ export function friendList(s: Pick<SocialState, 'friends' | 'blocked' | 'people'
 }
 
 /** People I've talked with, most recent first (for "send to"). */
-export function recentPeople(s: Pick<SocialState, 'chats' | 'blocked' | 'shares'>): string[] {
+export function recentPeople(s: Pick<SocialState, 'chats' | 'blocked' | 'shares' | 'cookbooks'>): string[] {
   const seen = new Set<string>()
   for (const c of chatList(s)) seen.add(c.other)
   for (const x of shareList(s)) seen.add(x.from)
+  for (const x of cookbookShareList(s)) seen.add(x.from)
   return [...seen]
 }

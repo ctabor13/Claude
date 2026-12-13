@@ -3,8 +3,10 @@
 // how the emulator tests drive several people at once.
 //
 // Writes are few and batched: a message is one batch (the message + the chat's last-message fields), a recipe sent
-// to one person is one batch (thread membership + share + photo + chat + recipe card). Read marks are written only
-// when something is unread. Lists are listened to with single-field queries (no composite indexes to deploy).
+// to one person is one batch (thread membership + share + photo + chat + recipe card). A cookbook sent to one person
+// is a few batches of its recipes (thread + share + photo each, tagged with the cookbook), then one batch with the
+// cookbook document, the chat and its card. Read marks are written only when something is unread. Lists are listened
+// to with single-field queries (no composite indexes to deploy).
 import {
   arrayUnion,
   collection,
@@ -13,6 +15,7 @@ import {
   FieldPath,
   getCountFromServer,
   getDoc,
+  getDocs,
   limit,
   limitToLast,
   onSnapshot,
@@ -34,8 +37,9 @@ import { load } from '../../persist'
 import { base64ToBlob, devicePhotos, encodePhoto, type CloudPhoto } from '../images'
 import { uid } from '../../id'
 import {
-  LIMITS, chatIdFor, chatMembers, clip, devicePhotoOf, portableImage, previewOf, recipeSnapshot, threadIdFor,
-  type Chat, type Comment, type Friend, type Message, type MessageKind, type Share, type ShareRef, type SharedRecipe, type Thread,
+  LIMITS, chatIdFor, chatMembers, clip, cookbookMeta, devicePhotoOf, portableImage, previewOf, recipeSnapshot, safeCover, threadIdFor,
+  type Chat, type Comment, type CookbookRef, type CookbookShare, type Friend, type Message, type MessageKind, type Share, type ShareRef,
+  type SharedRecipe, type Thread,
 } from './model'
 
 type OnError = (err: unknown) => void
@@ -67,9 +71,19 @@ export function toChat(id: string, d: DocumentData, me: string): Chat | null {
     lastAt: ms(d.lastAt),
     lastFrom: str(d.lastFrom),
     lastText: str(d.lastText) ?? '',
-    lastKind: d.lastKind === 'recipe' ? 'recipe' : 'text',
+    lastKind: kindOf(d.lastKind),
     lastRead,
   }
+}
+
+const kindOf = (v: unknown): MessageKind => (v === 'recipe' || v === 'cookbook' ? v : 'text')
+const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null)
+
+function toCookbookRef(v: unknown): CookbookRef | null {
+  const c = v as Record<string, unknown> | null
+  if (!c || typeof c.id !== 'string') return null
+  const covers = Array.isArray(c.covers) ? c.covers.map(safeCover).filter((x): x is string => !!x).slice(0, LIMITS.covers) : []
+  return { id: c.id, ...cookbookMeta({ name: str(c.name) ?? 'A cookbook', color: str(c.color), icon: str(c.icon) }), count: Math.max(0, int(c.count) ?? 0), covers }
 }
 
 function toShareRef(v: unknown): ShareRef | null {
@@ -80,13 +94,15 @@ function toShareRef(v: unknown): ShareRef | null {
 
 function toMessage(s: QueryDocumentSnapshot): Message {
   const d = s.data(ESTIMATE)
+  const kind = kindOf(d.kind)
   return {
     id: s.id,
     from: str(d.from) ?? '',
-    kind: d.kind === 'recipe' ? 'recipe' : 'text',
+    kind,
     text: str(d.text) ?? '',
     at: ms(d.at) ?? Date.now(),
-    share: d.kind === 'recipe' ? toShareRef(d.share) : null,
+    share: kind === 'recipe' ? toShareRef(d.share) : null,
+    cookbook: kind === 'cookbook' ? toCookbookRef(d.cookbook) : null,
     pending: s.metadata.hasPendingWrites,
   }
 }
@@ -104,6 +120,21 @@ export function toShare(id: string, d: DocumentData): Share {
     imageColor: str(d.imageColor),
     thumb: str(d.thumb),
     hasPhoto: d.hasPhoto === true,
+    note: str(d.note),
+    createdAt: ms(d.createdAt),
+    savedAt: ms(d.savedAt),
+    cookbook: str(d.cookbook),
+    pos: int(d.pos),
+  }
+}
+
+export function toCookbookShare(id: string, d: DocumentData): CookbookShare {
+  return {
+    id,
+    from: str(d.from) ?? '',
+    to: str(d.to) ?? '',
+    ...cookbookMeta({ name: str(d.name) ?? 'A cookbook', color: str(d.color), icon: str(d.icon) }),
+    count: Math.max(0, int(d.count) ?? 0),
     note: str(d.note),
     createdAt: ms(d.createdAt),
     savedAt: ms(d.savedAt),
@@ -144,6 +175,15 @@ export function watchShares(db: Firestore, me: string, next: (shares: Share[]) =
   return onSnapshot(
     query(collection(db, 'shares'), where('to', '==', me)),
     (snap) => next(snap.docs.map((d) => toShare(d.id, d.data(ESTIMATE)))),
+    error,
+  )
+}
+
+/** Cookbooks people sent me. */
+export function watchCookbookShares(db: Firestore, me: string, next: (list: CookbookShare[]) => void, error: OnError): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, 'cookbookShares'), where('to', '==', me)),
+    (snap) => next(snap.docs.map((d) => toCookbookShare(d.id, d.data(ESTIMATE)))),
     error,
   )
 }
@@ -318,12 +358,14 @@ export async function photoFor(image: string | null | undefined): Promise<{ phot
   return { photo, thumb }
 }
 
-/** A ~300px JPEG data URL for recipe cards. Null where there is no canvas (tests). */
-async function makeThumb(photo: CloudPhoto): Promise<string | null> {
+/**
+ * A small JPEG data URL of a photo: ~300px for recipe cards, smaller for a cookbook card's covers (`side`, at most
+ * `max` characters). Null where there is no canvas (tests).
+ */
+export async function makeThumb(photo: CloudPhoto, side = 300, max: number = LIMITS.thumb): Promise<string | null> {
   if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return null
   const bmp = await createImageBitmap(base64ToBlob(photo.data, photo.type))
   try {
-    const side = 300
     const scale = Math.min(1, side / Math.min(bmp.width, bmp.height))
     const w = Math.max(1, Math.round(bmp.width * scale))
     const h = Math.max(1, Math.round(bmp.height * scale))
@@ -335,7 +377,7 @@ async function makeThumb(photo: CloudPhoto): Promise<string | null> {
     ctx.drawImage(bmp, 0, 0, w, h)
     for (const q of [0.7, 0.55, 0.4]) {
       const url = canvas.toDataURL('image/jpeg', q)
-      if (url.length <= LIMITS.thumb) return url
+      if (url.length <= max) return url
     }
     return null
   } finally {
@@ -379,6 +421,148 @@ export async function removeShare(db: Firestore, share: Pick<Share, 'id' | 'hasP
   if (share.hasPhoto) b.delete(doc(db, 'shares', share.id, 'photo', 'main'))
   b.delete(doc(db, 'shares', share.id))
   await b.commit()
+}
+
+// ---------------------------------------------------------------------------
+// Sharing cookbooks
+//
+// A cookbook sent to one person is cookbookShares/{id} plus one share per recipe tagged `cookbook: id` and `pos`.
+// The recipes go first, a few per batch (COOKBOOK_BATCH in ./model), in the cookbook's order; the last batch writes
+// the cookbook document, the chat's last-message fields and one cookbook card. So the recipient sees the cookbook
+// appear whole (the Shared list hides tagged shares until their cookbook is there), and it is that card alone that
+// notifies them: the recipes write no messages.
+// ---------------------------------------------------------------------------
+
+/** A new cookbook share's id (made on the device, so its recipes can carry it before it exists). */
+export function newCookbookShareId(db: Firestore): string {
+  return doc(collection(db, 'cookbookShares')).id
+}
+
+export interface CookbookRecipeOut {
+  recipe: Recipe
+  /** its place in the cookbook, from 0 */
+  pos: number
+  photo: CloudPhoto | null
+  thumb: string | null
+}
+
+/**
+ * One batch of a cookbook's recipes for one person: thread membership, share (tagged) and photo for each. The share
+ * ids are known at once (to take them back if the rest fails); `done` settles when the server has them.
+ */
+export function sendCookbookPart(db: Firestore, me: string, to: string, cookbookId: string, items: CookbookRecipeOut[]): { shareIds: string[]; done: Promise<void> } {
+  const b = writeBatch(db)
+  const shareIds: string[] = []
+  for (const it of items) {
+    const r = it.recipe
+    const snapshot = recipeSnapshot(r)
+    const threadId = threadIdFor(me, r.id)
+    b.set(doc(db, 'threads', threadId), { owner: me, recipeId: r.id, title: snapshot.title, members: arrayUnion(me, to), updatedAt: serverTimestamp() }, { merge: true })
+    const share = doc(collection(db, 'shares'))
+    shareIds.push(share.id)
+    b.set(share, {
+      from: me,
+      to,
+      recipeId: r.id,
+      threadId,
+      title: snapshot.title,
+      recipe: snapshot,
+      image: portableImage(r.image),
+      imageColor: r.imageColor ?? null,
+      thumb: it.thumb && it.thumb.length <= LIMITS.thumb ? it.thumb : null,
+      hasPhoto: !!it.photo,
+      note: null,
+      createdAt: serverTimestamp(),
+      savedAt: null,
+      cookbook: cookbookId,
+      pos: it.pos,
+    })
+    if (it.photo) b.set(doc(share, 'photo', 'main'), { data: it.photo.data, type: it.photo.type, w: it.photo.w, h: it.photo.h })
+  }
+  return { shareIds, done: b.commit() }
+}
+
+export interface CookbookOut {
+  name: string
+  color: string | null
+  icon: string | null
+  /** how many recipes went */
+  count: number
+  note: string | null
+  /** pictures for the chat card (see safeCover) */
+  covers: string[]
+}
+
+/** The last batch: the cookbook document, the chat's last-message fields and the cookbook card (which notifies them). */
+export async function finishCookbook(db: Firestore, me: string, to: string, cookbookId: string, out: CookbookOut): Promise<void> {
+  const meta = cookbookMeta(out)
+  const note = clip(out.note, LIMITS.note)
+  const covers = out.covers.map(safeCover).filter((c): c is string => !!c).slice(0, LIMITS.covers)
+  const b = writeBatch(db)
+  b.set(doc(db, 'cookbookShares', cookbookId), { from: me, to, ...meta, count: out.count, note, createdAt: serverTimestamp(), savedAt: null })
+  const chat = doc(db, 'chats', chatIdFor(me, to))
+  b.set(chat, chatStamp(me, to, 'cookbook', previewOf('cookbook', note ?? '', meta.name, out.count)), { merge: true })
+  b.set(doc(collection(chat, 'messages')), {
+    from: me,
+    kind: 'cookbook',
+    text: note ?? '',
+    at: serverTimestamp(),
+    cookbook: { id: cookbookId, ...meta, count: out.count, covers },
+  })
+  await b.commit()
+}
+
+/** A cookbook share I sent or received; null when it's gone (or not mine to read: the same answer). */
+export async function getCookbookShare(db: Firestore, id: string): Promise<CookbookShare | null> {
+  try {
+    const s = await getDoc(doc(db, 'cookbookShares', id))
+    return s.exists() ? toCookbookShare(s.id, s.data(ESTIMATE)) : null
+  } catch (err) {
+    if ((err as { code?: string }).code === 'permission-denied') return null
+    throw err
+  }
+}
+
+/** The recipes of a cookbook share (two equality filters: single-field indexes merge, nothing to deploy). */
+export async function cookbookShareRecipes(db: Firestore, me: string, cb: Pick<CookbookShare, 'id' | 'from' | 'to'>): Promise<Share[]> {
+  const side = cb.from === me ? 'from' : 'to'
+  const snap = await getDocs(query(collection(db, 'shares'), where(side, '==', me), where('cookbook', '==', cb.id)))
+  return snap.docs.map((d) => toShare(d.id, d.data(ESTIMATE)))
+}
+
+/** Cookbooks I sent this person. */
+export async function cookbooksSentTo(db: Firestore, me: string, to: string): Promise<CookbookShare[]> {
+  const snap = await getDocs(query(collection(db, 'cookbookShares'), where('from', '==', me), where('to', '==', to)))
+  return snap.docs.map((d) => toCookbookShare(d.id, d.data(ESTIMATE)))
+}
+
+/** I saved these recipes (and the cookbook they came in, when its id is given): the sender sees "Saved". */
+export async function markCookbookSaved(db: Firestore, cookbookId: string | null, shareIds: string[]): Promise<void> {
+  const ids = [...new Set(shareIds)]
+  for (let i = 0; i < Math.max(ids.length, 1); i += 400) {
+    const b = writeBatch(db)
+    for (const id of ids.slice(i, i + 400)) b.update(doc(db, 'shares', id), { savedAt: serverTimestamp() })
+    if (cookbookId && i === 0) b.update(doc(db, 'cookbookShares', cookbookId), { savedAt: serverTimestamp() })
+    await b.commit()
+  }
+}
+
+/**
+ * Takes shares back (the sender): each share and its photo, and the cookbook document when given (last, so the
+ * cookbook never shows empty). In batches of up to 400 writes.
+ */
+export async function removeShares(db: Firestore, shares: Pick<Share, 'id' | 'hasPhoto'>[], cookbookId?: string): Promise<void> {
+  const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = []
+  for (const s of shares) {
+    if (s.hasPhoto) ops.push((b) => b.delete(doc(db, 'shares', s.id, 'photo', 'main')))
+    ops.push((b) => b.delete(doc(db, 'shares', s.id)))
+  }
+  if (cookbookId) ops.push((b) => b.delete(doc(db, 'cookbookShares', cookbookId)))
+  for (let i = 0; i < ops.length; i += 400) {
+    const b = writeBatch(db)
+    for (const op of ops.slice(i, i + 400)) op(b)
+    await b.commit()
+  }
 }
 
 // ---------------------------------------------------------------------------

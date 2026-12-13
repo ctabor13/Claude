@@ -160,10 +160,14 @@ export function PeoplePicker({ selected, onToggle, onPick, autoFocus }: {
   const blocked = useSocial((s) => s.blocked)
   const chats = useSocial((s) => s.chats)
   const shares = useSocial((s) => s.shares)
+  const cookbooks = useSocial((s) => s.cookbooks)
   const friendsMap = useSocial((s) => s.friends)
   const people = useSocial((s) => s.people)
   const friends = useMemo(() => friendList({ friends: friendsMap, blocked, people }).map((f) => f.uid), [friendsMap, blocked, people])
-  const recent = useMemo(() => recentPeople({ chats, shares, blocked }).filter((u) => !friendsMap[u]).slice(0, 12), [chats, shares, blocked, friendsMap])
+  const recent = useMemo(
+    () => recentPeople({ chats, shares, cookbooks, blocked }).filter((u) => !friendsMap[u]).slice(0, 12),
+    [chats, shares, cookbooks, blocked, friendsMap],
+  )
   // People found by handle stay listed once picked, even after the search is cleared.
   const [found, setFound] = useState<string[]>([])
   const others = useMemo(() => [...found.filter((u) => !recent.includes(u) && !friendsMap[u] && !blocked[u]), ...recent], [found, recent, friendsMap, blocked])

@@ -1,14 +1,14 @@
 // Earlier copies: the phone keeps a few snapshots of the recipes and cookbooks (not the photos, which stay where they
 // are), taken once a day and before anything that changes data wholesale: a device joining the account, a sync that
-// takes recipes out of their cookbooks, restoring a backup, going back to the samples. So a mix-up can be undone:
-// Settings > Your data > Earlier copies > "Put cookbooks back" returns recipes to the cookbooks they were in then
-// (never taking any out), with Undo.
+// takes recipes out of their cookbooks, restoring a backup, going back to the samples, saving a cookbook a friend sent.
+// So a mix-up can be undone: Settings > Your data > Earlier copies > "Put cookbooks back" returns recipes to the
+// cookbooks they were in then (never taking any out), with Undo.
 import type { Collection, ID, Recipe } from '../types'
 import type { Data, RemotePatch } from '../store/data'
 import { load, remove, save } from './persist'
 import { uid } from './id'
 
-export type SnapReason = 'daily' | 'sync' | 'restore' | 'reset' | 'organize'
+export type SnapReason = 'daily' | 'sync' | 'restore' | 'reset' | 'organize' | 'shared'
 
 export interface SnapshotMeta {
   id: string

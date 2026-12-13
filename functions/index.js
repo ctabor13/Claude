@@ -1,6 +1,8 @@
 // Igloo Eats Cloud Functions: Android notifications (src/lib/cloud/push in the app).
 //
-//   chats/{chatId}/messages/{id} created        -> the other person: "Ben: see you at 6" / "Ben sent you a recipe"
+//   chats/{chatId}/messages/{id} created        -> the other person: "Ben: see you at 6" / "Ben sent you a recipe" /
+//                                                  "Ben shared a cookbook with you" (once: a cookbook's recipes travel
+//                                                  as shares that write no messages, so they notify nobody)
 //   threads/{threadId}/comments/{id} created    -> everyone else in the recipe's comment thread
 //
 // Each recipient's phones are at users/{uid}/devices/{id} ({ token, prefs }). Nothing is sent to someone who has

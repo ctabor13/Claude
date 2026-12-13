@@ -4,10 +4,12 @@
 //   threads/{ownerUid_recipeId}          { owner, recipeId, title, members[], updatedAt }      one comment thread per shared recipe
 //   threads/{id}/comments/{id}           { from, text, at }
 //   shares/{id}                          { from, to, recipeId, threadId, title, recipe, image, imageColor, thumb, hasPhoto,
-//                                          note, createdAt, savedAt }                          one per recipient
+//                                          note, createdAt, savedAt, cookbook?, pos? }          one per recipient
 //   shares/{id}/photo/main               { data, type, w, h }                                    the recipe's photo (base64 JPEG)
+//   cookbookShares/{id}                  { from, to, name, color, icon, count, note, createdAt, savedAt }
+//                                        a cookbook sent to one person: its recipes are the shares tagged cookbook = id
 //   chats/{uidA_uidB}                    { members[2], lastAt, lastFrom, lastText, lastKind, lastRead{uid: time} }
-//   chats/{id}/messages/{id}             { from, kind: 'text'|'recipe', text, at, share? }
+//   chats/{id}/messages/{id}             { from, kind: 'text'|'recipe'|'cookbook', text, at, share?, cookbook? }
 //   blocks/{uid}/users/{otherUid}        { at }                                                  who uid has blocked (owner only)
 //   users/{uid}/friends/{friendUid}      { handle, displayName, addedAt }                        uid's friends (owner only, one way)
 //   profiles/{uid}/showcase/{recipeId}   { title, image, imageColor, thumb, favorite, rating, updatedAt, recipe }
@@ -32,9 +34,17 @@ export const LIMITS = {
   thumb: 60_000,
   /** people in one comment thread */
   members: 50,
+  /** characters in a shared cookbook's name */
+  cookbookName: 80,
+  /** recipes in one shared cookbook (a bigger one goes as its first ones) */
+  cookbookRecipes: 200,
+  /** little pictures on a cookbook card in the chat */
+  covers: 3,
+  /** characters in each of them (a small JPEG data URL, a cover or a web address) */
+  cover: 16_000,
 } as const
 
-export type MessageKind = 'text' | 'recipe'
+export type MessageKind = 'text' | 'recipe' | 'cookbook'
 
 /** What a chat message says about a recipe card. */
 export interface ShareRef {
@@ -44,6 +54,18 @@ export interface ShareRef {
   image: string | null
   /** small JPEG data URL of the recipe's photo */
   thumb: string | null
+}
+
+/** What a chat message says about a cookbook card. */
+export interface CookbookRef {
+  /** the cookbookShares document */
+  id: string
+  name: string
+  color: string | null
+  icon: string | null
+  count: number
+  /** up to LIMITS.covers pictures for the card: "cover:<key>", an https address or a small JPEG data URL */
+  covers: string[]
 }
 
 export interface Chat {
@@ -68,6 +90,7 @@ export interface Message {
   /** epoch ms (server time; estimated while sending) */
   at: number
   share: ShareRef | null
+  cookbook: CookbookRef | null
   /** not yet confirmed by the server */
   pending: boolean
 }
@@ -92,6 +115,29 @@ export interface Share {
   imageColor: string | null
   thumb: string | null
   hasPhoto: boolean
+  note: string | null
+  createdAt: number | null
+  savedAt: number | null
+  /** the cookbook share it travelled in (cookbookShares/{id}), or null for a recipe sent on its own */
+  cookbook: string | null
+  /** its place in that cookbook, from 0 */
+  pos: number | null
+}
+
+/**
+ * A cookbook sent to one person: one document that groups the recipes, which travel as ordinary shares tagged with
+ * its id (so photos, limits and comment threads work as they do for one recipe).
+ */
+export interface CookbookShare {
+  id: string
+  from: string
+  to: string
+  name: string
+  /** the volume's colour (hex) and icon (a CollectionIcon name), as the sender has them */
+  color: string | null
+  icon: string | null
+  /** how many recipes it holds */
+  count: number
   note: string | null
   createdAt: number | null
   savedAt: number | null
@@ -227,11 +273,21 @@ export function isUnread(chat: Chat, me: string): boolean {
   return chat.lastAt > (chat.lastRead[me] ?? 0)
 }
 
-/** The inbox line for a message. */
-export function previewOf(kind: MessageKind, text: string, title?: string | null): string {
+/** The inbox line for a message. For a cookbook, `title` is its name and `count` how many recipes it holds. */
+export function previewOf(kind: MessageKind, text: string, title?: string | null, count?: number): string {
   const t = text.trim().replace(/\s+/g, ' ')
-  const line = kind === 'recipe' ? `Shared a recipe: ${title || 'a recipe'}` + (t ? ` · ${t}` : '') : t
+  const line =
+    kind === 'recipe'
+      ? `Shared a recipe: ${title || 'a recipe'}` + (t ? ` · ${t}` : '')
+      : kind === 'cookbook'
+        ? `Shared a cookbook: ${title || 'a cookbook'}` + (count ? ` · ${recipeCount(count)}` : '') + (t ? ` · ${t}` : '')
+        : t
   return clip(line, LIMITS.preview) ?? ''
+}
+
+/** "1 recipe", "12 recipes". */
+export function recipeCount(n: number): string {
+  return `${n} ${n === 1 ? 'recipe' : 'recipes'}`
 }
 
 /** A message ready to send, or why it can't be. */
@@ -415,4 +471,120 @@ export function draftFromShowcase(owner: string, e: ShowcaseEntry, photo: string
 export function copyOf(recipes: Record<ID, Pick<Recipe, 'id' | 'origin'>>, owner: string, recipeId: ID): ID | null {
   for (const r of Object.values(recipes)) if (r.origin?.uid === owner && r.origin.recipeId === recipeId) return r.id
   return null
+}
+
+// ---------------------------------------------------------------------------
+// Cookbooks in transit (cookbookShares/{id}, its recipes as shares tagged cookbook = id)
+// ---------------------------------------------------------------------------
+
+/**
+ * How a cookbook's recipes go out: a few per batch, so each batch stays inside what the security rules may look up
+ * per request (a recipe's share checks its comment thread, its photo checks its share: about four look-ups each, and
+ * a batch may make 20) and well inside the 10 MB a request may carry (a photo is up to ~1 MB).
+ */
+export const COOKBOOK_BATCH = { recipes: 4, bytes: 6_000_000 } as const
+
+/**
+ * Splits items (each with its size in bytes) into batches, in order: a batch ends at `max.recipes` items or when the
+ * next item would take it past `max.bytes` (an item bigger than that goes alone). Returns the items' indexes.
+ */
+export function planBatches(sizes: number[], max: { recipes: number; bytes: number } = COOKBOOK_BATCH): number[][] {
+  const out: number[][] = []
+  let cur: number[] = []
+  let bytes = 0
+  sizes.forEach((size, i) => {
+    if (cur.length && (cur.length >= max.recipes || bytes + size > max.bytes)) {
+      out.push(cur)
+      cur = []
+      bytes = 0
+    }
+    cur.push(i)
+    bytes += size
+  })
+  if (cur.length) out.push(cur)
+  return out
+}
+
+/** A cookbook's name, colour and icon as they travel (clipped; the name never empty). */
+export function cookbookMeta(c: { name: string; color?: string | null; icon?: string | null }): { name: string; color: string | null; icon: string | null } {
+  const color = c.color && /^#[0-9a-f]{3,8}$/i.test(c.color.trim()) ? c.color.trim() : null
+  const icon = c.icon && /^[A-Za-z]{1,40}$/.test(c.icon) ? c.icon : null
+  return { name: clip(c.name, LIMITS.cookbookName) || 'Cookbook', color, icon }
+}
+
+/** A picture a cookbook card may show: a bundled cover, a web address or a small JPEG. Anything else is dropped. */
+export function safeCover(v: unknown): string | null {
+  if (typeof v !== 'string' || !v || v.length > LIMITS.cover) return null
+  if (v.startsWith('cover:') || /^https:\/\//i.test(v) || /^data:image\/(jpeg|png|webp);base64,/i.test(v)) return v
+  return null
+}
+
+/** The picture of a share for cards: its thumbnail, else its cover or web picture. */
+export function sharePicture(s: Pick<Share, 'thumb' | 'image' | 'recipe'>): string | null {
+  return s.thumb ?? s.image ?? portableImage(s.recipe?.image) ?? null
+}
+
+/** The shares that travelled in this cookbook share, in the cookbook's order. */
+export function sharesIn(cb: Pick<CookbookShare, 'id' | 'from' | 'to'>, shares: Iterable<Share>): Share[] {
+  const out: Share[] = []
+  for (const s of shares) if (s.cookbook === cb.id && s.from === cb.from && s.to === cb.to) out.push(s)
+  return out.sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9) || a.title.localeCompare(b.title))
+}
+
+/** A recipe sent on its own (not part of a cookbook): what the Shared list shows one by one. */
+export const isLoose = (s: Pick<Share, 'cookbook'>) => !s.cookbook
+
+/** Up to LIMITS.covers pictures for a cookbook card, from its shares. */
+export function coversOf(shares: Share[]): string[] {
+  const out: string[] = []
+  for (const s of shares) {
+    const p = safeCover(sharePicture(s))
+    if (p) out.push(p)
+    if (out.length >= LIMITS.covers) break
+  }
+  return out
+}
+
+/** Names compared the way people mean them: "  weeknight " is "Weeknight". */
+export const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** What saving a cookbook someone sent does (pure; social.saveCookbook carries it out). */
+export interface CookbookSavePlan {
+  /** my cookbook with the same name, or null: one is made with the sender's name, colour and icon */
+  into: ID | null
+  /** shares to save, in the cookbook's order */
+  save: Share[]
+  /** my copies saved from these very shares before that aren't in the cookbook yet: they go in */
+  file: ID[]
+  /** copies saved from these shares before that are in it already */
+  have: number
+}
+
+export function planCookbookSave(
+  cb: Pick<CookbookShare, 'name'>,
+  shares: Share[],
+  recipes: Record<ID, Pick<Recipe, 'id' | 'origin' | 'collectionIds'>>,
+  collections: Record<ID, { id: ID; name: string; order?: number }>,
+): CookbookSavePlan {
+  const into = Object.values(collections)
+    .filter((c) => sameName(c.name, cb.name))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0]?.id ?? null
+  const byShare = new Map<string, Pick<Recipe, 'id' | 'collectionIds'>>()
+  for (const r of Object.values(recipes)) if (r.origin?.shareId) byShare.set(r.origin.shareId, r)
+  const plan: CookbookSavePlan = { into, save: [], file: [], have: 0 }
+  for (const s of shares) {
+    const mine = byShare.get(s.id)
+    if (!mine) plan.save.push(s)
+    else if (into && mine.collectionIds.includes(into)) plan.have++
+    else plan.file.push(mine.id)
+  }
+  return plan
+}
+
+/** Has every recipe of this cookbook been saved on this phone (from these very shares)? */
+export function cookbookSaved(shares: Pick<Share, 'id'>[], recipes: Record<ID, Pick<Recipe, 'origin'>>): boolean {
+  if (!shares.length) return false
+  const saved = new Set<string>()
+  for (const r of Object.values(recipes)) if (r.origin?.shareId) saved.add(r.origin.shareId)
+  return shares.every((s) => saved.has(s.id))
 }

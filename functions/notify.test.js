@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clip, forComment, forMessage, isDeadToken, nameOf, tokensFor } from './notify.js'
+import { clip, forComment, forMessage, isDeadToken, nameOf, recipeCount, tokensFor } from './notify.js'
 
 const chat = { members: ['ana', 'ben'] }
 
@@ -16,6 +16,30 @@ test('a recipe card says what was sent and opens the shared recipe', () => {
   assert.equal(n.body, 'Birria tacos: “try this!”')
   assert.deepEqual(n.data, { type: 'share', shareId: 's1', uid: 'ben' })
   assert.equal(forMessage({ from: 'ben', kind: 'recipe', text: '', share: { id: 's1', title: 'Pie' } }, chat, null).body, 'Pie')
+})
+
+test('a cookbook notifies once, says what it is and opens its preview', () => {
+  const msg = { from: 'ana', kind: 'cookbook', text: '', cookbook: { id: 'cb1', name: 'Weeknight', color: '#f08a24', icon: 'Zap', count: 12, covers: [] } }
+  const n = forMessage(msg, chat, { displayName: 'Ana' })
+  assert.deepEqual(n, {
+    to: ['ben'],
+    kind: 'recipes',
+    title: 'Ana shared a cookbook with you',
+    body: 'Weeknight · 12 recipes',
+    data: { type: 'cookbook', id: 'cb1', uid: 'ana' },
+    tag: 'chat-ana',
+  })
+  // with a note, one recipe, no name, or no id to open
+  assert.equal(forMessage({ ...msg, text: 'our usuals' }, chat, null).body, 'Weeknight · 12 recipes: “our usuals”')
+  assert.equal(forMessage({ ...msg, cookbook: { ...msg.cookbook, count: 1 } }, chat, null).body, 'Weeknight · 1 recipe')
+  assert.equal(forMessage({ ...msg, cookbook: { id: 'cb1' } }, chat, null).body, 'A cookbook')
+  assert.deepEqual(forMessage({ ...msg, cookbook: { name: 'Soups', count: 3 } }, chat, null).data, { type: 'chat', uid: 'ana' })
+})
+
+test('a cookbook’s name is kept short, and the sender named by handle when that’s all there is', () => {
+  const n = forMessage({ from: 'ana', kind: 'cookbook', text: '', cookbook: { id: 'cb1', name: 'x'.repeat(120), count: 3 } }, chat, { handle: 'ana.cooks' })
+  assert.equal(n.title, '@ana.cooks shared a cookbook with you')
+  assert.equal(n.body, 'x'.repeat(79) + '… · 3 recipes')
 })
 
 test('nothing is sent for an empty message or a chat with no one else', () => {
@@ -38,6 +62,9 @@ test('phones that turned a kind off are skipped, and each token once', () => {
 
 test('helpers', () => {
   assert.equal(nameOf(null), 'A friend')
+  assert.equal(recipeCount(2), '2 recipes')
+  assert.equal(recipeCount(0), null)
+  assert.equal(recipeCount('3'), null)
   assert.equal(clip('x'.repeat(200)).length, 180)
   assert.ok(isDeadToken('messaging/registration-token-not-registered'))
   assert.ok(!isDeadToken('messaging/internal-error'))
