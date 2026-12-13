@@ -11,6 +11,7 @@ import { useNav } from '../store/nav'
 import { LIBRARY, useSelection, type SelectionStore } from '../store/selection'
 import { toast } from '../store/toast'
 import { BatchCookbookSheet, BatchPlanSheet, BatchShareSheet } from './BatchSheets'
+import { CookbookShareSheet } from './social/CookbookShareSheet'
 import { canSendToFriends, shareOut } from '../lib/shareOut'
 import { OnDemand } from './Sheet'
 import { useBackHandler } from '../lib/back'
@@ -155,7 +156,8 @@ export function SelectionBar({ all, scope = LIBRARY, origin = 'grid', cookbook }
   all: ID[]
   scope?: string
   origin?: string
-  cookbook?: { id: string; name: string }
+  /** the cookbook it's in: its recipes move or leave it, and Share sends the picked ones as that cookbook */
+  cookbook?: { id: string; name: string; color?: string; icon?: string; label?: string }
 }) {
   const ids = useSelection((s) => (s.scope === scope ? s.ids : NONE))
   const [sheet, setSheetState] = useState<null | 'cookbook' | 'plan' | 'share'>(null)
@@ -221,11 +223,14 @@ export function SelectionBar({ all, scope = LIBRARY, origin = 'grid', cookbook }
     flyToTab(flying, 'groceries')
   }
 
+  // Inside a cookbook (Favourites too), the picked recipes go to friends as that cookbook: one card, one notification.
+  const asCookbook = cookbook && cookbook.id !== 'all' ? cookbook : null
   const shareIt = () => {
     if (!n) return
     if (canSendToFriends()) return setSheet('share')
     const list = live.map((id) => recipes[id])
     clear()
+    if (asCookbook) return void shareOut(asCookbook.name, recipesText(list, asCookbook.name), 'Cookbook copied to clipboard')
     void shareOut(list.length === 1 ? list[0].title : `${list.length} recipes`, recipesText(list), 'Recipes copied to clipboard')
   }
 
@@ -260,7 +265,18 @@ export function SelectionBar({ all, scope = LIBRARY, origin = 'grid', cookbook }
         <BatchPlanSheet open={sheet === 'plan'} onClose={() => setSheet(null)} ids={picked} onDone={clear} origin={origin} />
       </OnDemand>
       <OnDemand open={sheet === 'share'}>
-        <BatchShareSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipes={picked.map((id) => recipes[id]).filter(Boolean)} onDone={clear} />
+        {asCookbook ? (
+          <CookbookShareSheet
+            open={sheet === 'share'}
+            onClose={() => setSheet(null)}
+            book={{ id: asCookbook.id, name: asCookbook.name, color: asCookbook.color ?? '#9d7fff', icon: asCookbook.icon }}
+            recipes={picked.map((id) => recipes[id]).filter(Boolean)}
+            label={asCookbook.label}
+            onDone={clear}
+          />
+        ) : (
+          <BatchShareSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipes={picked.map((id) => recipes[id]).filter(Boolean)} onDone={clear} />
+        )}
       </OnDemand>
     </>
   )

@@ -373,6 +373,36 @@
   opacity: 0.8;
 }
 
+/* A cookbook a friend sent: its volume in a glow of its colour, in place of a photo. */
+.inb-cookbook {
+  background:
+    radial-gradient(70% 120% at 0% 50%, color-mix(in srgb, var(--c) 20%, transparent), transparent 70%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--c) 26%, var(--glass-border)), var(--shadow-1);
+}
+.inb-cookbook-vol {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 5;
+  border-radius: 17px;
+  background: radial-gradient(70% 55% at 50% 85%, color-mix(in srgb, var(--c) 42%, transparent), transparent 78%);
+}
+.inb-cookbook-vol .cbx-vol {
+  width: 62px;
+  height: 88px;
+  transform: perspective(500px) rotateY(-14deg);
+}
+.inb-cookbook-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: color-mix(in srgb, var(--c) 50%, var(--ink-2));
+}
+
 /* Wide (a kitchen display, a laptop): the inbox reads in a centered column. */
 @media (min-width: 900px) {
   .inb-scroll {

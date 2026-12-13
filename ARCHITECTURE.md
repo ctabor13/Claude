@@ -34,8 +34,8 @@ src/
   lib/format.ts         minutesLabel, shortMinutes, totalMinutes, hostname, plural
   lib/search.ts         searchRecipes, sortRecipes
   lib/organize/         Organize for me: cookbook suggestions, every recipe kept in a cookbook (see "Organize for me")
-  components/           shared UI (Sheet, StackScreen, RecipeCard, RecipeImage, HeartButton, Stars, TabBar, ...)
-  components/social/    share sheet, comment thread, people (avatars, @handle lookup, picker), time formats
+  components/           shared UI (Sheet, StackScreen, RecipeCard, RecipeImage, HeartButton, Stars, TabBar, Volume, ...)
+  components/social/    share sheets (a recipe, a cookbook), comment thread, people (avatars, @handle lookup, picker), time
   screens/              one file (+ .css) per screen
   screens/archive/      the archive behind the Cookbooks shelf (lazy chunk; see "The archive")
   data/                 bundled sample recipes (seed.ts) + illustrated covers (covers.ts, assets/covers/*.svg)
@@ -45,7 +45,7 @@ src/
 
 - Four tabs (`recipes`, `cookbooks`, `plan`, `groceries`) stay mounted once visited. Each tab's root element is
   `<div className="tab-scroll scroll-y" data-tab-scroll="<tab>">` so tapping the active tab scrolls it to top.
-- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings' | 'inbox' | 'chat' | 'shared' | 'profile' | 'showcase', ... })`, `nav.pop()`.
+- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings' | 'inbox' | 'chat' | 'shared' | 'cookbookShare' | 'profile' | 'showcase', ... })`, `nav.pop()`.
   Routes are typed in `store/nav.ts`. `App.tsx` wraps each in `<StackScreen>` which animates it in, adds swipe-right-to-go-back,
   and registers it with the back stack. Recipe detail opened from a card uses a shared-element morph:
   the card image has `layoutId={\`img-${origin}-${id}\`}`, `data-origin={layoutId}` and `transition={spring.morph}`, and the
@@ -78,8 +78,9 @@ takes back only that change and keeps ticks made since.
   from `lib/shareText.ts` (recipes, a cookbook, the plan) through `shareOut()` in `lib/shareOut.ts`.
 - **Things fly to where they went** (`lib/fly.ts`): `flyToTab(elements, tab)` sends copies of recipe photos along an arc to a
   tab (or, with a screen pushed, into the toast), which catches them with `.catch`; `flyToEach(elements, target)` sends each to
-  its own element (a day in the plan strip). Call them in the same handler as the action, before the list re-renders.
-  `recipeImages(ids, origin)` finds cards' photos by their `data-origin`. Nothing flies with reduced motion.
+  its own element (a day in the plan strip, a shared cookbook's volume); `flyCopy(element, targets)` flies a copy of the
+  element itself (a cookbook's volume into each friend's avatar). Call them in the same handler as the action, before the
+  list re-renders. `recipeImages(ids, origin)` finds cards' photos by their `data-origin`. Nothing flies with reduced motion.
 - **Keys**: Escape is back everywhere (`main.tsx`), `/` searches the library.
 
 ## Organize for me (lib/organize/, components/Organize*.tsx)
@@ -128,7 +129,9 @@ lib/organize/fixtures.ts                realistic recipes and shelves for the te
 - *Arrivals:* the Import review and the editor pre-select `guessFor` the recipe (marked "Best guess"); a save with no
   cookbook, a link sent to the phone, a friend's share or showcase recipe saved, Discover's Save and bulk file imports
   are filed with `autoFile` / `fileNew` / `fileAllUnfiled` ("Filed in Weeknight", Change opens the cookbook picker
-  with Open recipe). The cookbook picker itself files a recipe back into its best guess if closed with none ticked.
+  with Open recipe). A cookbook a friend sent is saved into a cookbook of its own name (made if need be), so every recipe
+  in it is filed; one of its recipes saved on its own goes into that cookbook when there is one, else its best guess.
+  The cookbook picker itself files a recipe back into its best guess if closed with none ticked.
 
 ## Feel
 
@@ -310,7 +313,8 @@ sheet show "Sign in to share recipes and chat" with a button to Settings. In a b
 ```
 lib/cloud/social/
   model.ts      main  types, ids, LIMITS, recipeSnapshot (what travels), draftFromShare (what is saved), isUnread, names;
-                      the showcase: SHOWCASE caps, pickShowcase, planShowcase, showcaseDoc, draftFromShowcase, copyOf
+                      the showcase: SHOWCASE caps, pickShowcase, planShowcase, showcaseDoc, draftFromShowcase, copyOf;
+                      cookbooks: COOKBOOK_BATCH + planBatches, cookbookMeta, sharesIn, isLoose, planCookbookSave
   index.ts      main  useSocial store + initSocial() (App) + social.* actions, openChat / openProfile; loads ./api
                       with loadCloud() on first use; starts the showcase publisher with each signed-in session
   showcase.ts   main  profiles: the publisher (startShowcase, useShowcase status, publishSoon), useProfiles +
@@ -318,11 +322,15 @@ lib/cloud/social/
   api.ts        lazy  Firestore: live lists, batched writes, photos (encodePhoto + a ~300px thumbnail), counts
   profileApi.ts lazy  Firestore: read a showcase, publish mine (batched), shares I sent someone, card thumbnails
 components/social/   People (avatars, rows, HandleField, LookupResult, PeoplePicker, SignInPrompt), usePeople (usePerson,
-                     useLookup), Friends (list + add sheet), SendSheet, Comments, actions (save, add/remove friend), time,
-                     SendRecipesSheet (pick several of mine for one person), SnapshotSections (read-only ingredients +
-                     method), MiniStars
+                     useLookup), Friends (list + add sheet), SendSheet, Comments, actions (save a recipe or a cookbook,
+                     add/remove friend), time, SendRecipesSheet (pick several of mine for one person), SnapshotSections
+                     (read-only ingredients + method), MiniStars, CookbookShareSheet (a cookbook to friends, or as text),
+                     CookbookCard (a sent cookbook as a volume: chat, inbox, profile)
+components/Volume    the cookbook volume (VolumeFace, BookIcon, Book, FAVORITES, ALL), on the shelf and wherever a cookbook
+                     travels
 screens/             Inbox (Messages | Shared | Friends), Chat, SharedRecipe (a received recipe; reuses RecipeDetail.css),
-                     Profile + ShowcaseRecipe (lazy, through ProfileEntry: their own chunk)
+                     Profile + ShowcaseRecipe (lazy, through ProfileEntry: their own chunk), SharedCookbook (a cookbook
+                     someone sent, or I sent; lazy, through SharedCookbookEntry)
 ```
 
 **Data model (Firestore).** All top-level, all in the "Shared features" section of `firestore.rules`; nothing of anyone
@@ -330,12 +338,16 @@ else's ever goes under `users/{uid}/**`.
 
 ```
 shares/{id}                      { from, to, recipeId, threadId, title, recipe, image, imageColor, thumb, hasPhoto, note,
-                                   createdAt, savedAt }     one recipe sent to one person; read by sender + recipient
+                                   createdAt, savedAt, cookbook?, pos? }   one recipe sent to one person; read by sender +
+                                   recipient. A cookbook's recipes carry its cookbookShares id and their place in it
 shares/{id}/photo/main           { data (base64 JPEG <= ~675 KB), type, w, h }
+cookbookShares/{id}              { from, to, name, color, icon, count, note, createdAt, savedAt }   one cookbook sent to one
+                                   person: read by both, written by the sender; the recipient only sets savedAt
 threads/{ownerUid_recipeId}      { owner, recipeId, title, members[], updatedAt }   one comment thread per shared recipe
 threads/{id}/comments/{id}       { from, text, at }
 chats/{uidA_uidB}                { members[2] (sorted), lastAt, lastFrom, lastText, lastKind, lastRead{uid: time} }
-chats/{id}/messages/{id}         { from, kind: 'text' | 'recipe', text, at, share?: { id, title, image, thumb } }
+chats/{id}/messages/{id}         { from, kind: 'text' | 'recipe' | 'cookbook', text, at, share?: { id, title, image, thumb },
+                                   cookbook?: { id, name, color, icon, count, covers[<= 3] } }
 blocks/{uid}/users/{otherUid}    { at }                     private to uid; the rules read it to refuse blocked senders
 users/{uid}/friends/{friendUid}  { handle, displayName, addedAt }   uid's friends list: owner only, one way, not synced data
 profiles/{uid}/showcase/{recipeId}  { title, image, imageColor, thumb, favorite, rating, updatedAt, recipe }
@@ -346,6 +358,25 @@ profiles/{uid}/showcase/{recipeId}  { title, image, imageColor, thumb, favorite,
   time, the recipient added after that), share (a snapshot: no notes, rating, cookbooks, cooking log, origin; never the
   AI key, which isn't on recipes), its photo document (the recipe's "img:" photo, encoded with the sync's
   `encodePhoto`, once for all recipients), the chat's last-message fields, and a recipe-card message.
+- *Sending a cookbook* (`social.sendCookbook`, from `CookbookShareSheet`: a volume's long-press menu on the shelf or in
+  the Index, the cookbook page's header, and Share in select mode inside a cookbook, which sends the picked recipes as
+  that cookbook; Favourites and All recipes go under their names) sends it as one thing. Its recipes travel as ordinary
+  shares (thread, share, photo each, so photos, limits and comment threads work as for one recipe), tagged `cookbook` +
+  `pos`, in batches of `COOKBOOK_BATCH.recipes` (4: each recipe costs the rules up to four look-ups, and a batch may make
+  20) and well under a request's 10 MB, in the cookbook's order, each photo encoded once for every recipient. The last
+  batch per person writes the cookbook document, the chat's last-message fields and one `cookbook` card (with up to three
+  small covers), so the recipient sees it appear whole, and the card alone notifies them: the recipes write no messages.
+  At most `LIMITS.cookbookRecipes` (200) go. A person a batch fails for gets nothing more, and what went is taken back.
+  The volume flies from the sheet into each friend's avatar by the button (`flyCopy`); a ring fills as it goes.
+- *Receiving a cookbook:* the Shared list hides tagged shares (`isLoose`) and lists the cookbook once; the chat shows one
+  card; a profile's "Between you" shows a volume tile. Each opens `SharedCookbook`: the volume in its colour, the
+  sender's note, the recipes in a grid (each opens `SharedRecipe`, to read or save alone), and Save cookbook.
+- *Saving a cookbook* (`social.saveCookbook`): an earlier copy first (`takeSnapshot('shared')`), then into my cookbook
+  with the same name (`sameName`) or a new one with the sender's name, colour and icon; every recipe not saved from
+  that same share before is saved into it (photos fetched a few ahead), earlier copies of them are filed into it too
+  (`planCookbookSave`), and the shares and the cookbook are marked saved. One Undo removes the new copies, takes the
+  earlier ones back out and removes a cookbook it made. On the page each recipe's photo flies into the volume as it is
+  saved; when the last lands the volume is shelved with a tick.
 - *Saving* (`social.saveShare`) stores the photo on the device (`devicePhotos.write`, the sync's photo store) and calls
   `useData.addRecipe(draftFromShare(...))`; sync then takes the copy (and its photo) to the account. The copy carries
   `Recipe.origin = { uid, recipeId, shareId, name, handle, savedAt }`: its comment thread is `origin.uid + '_' +
@@ -379,7 +410,8 @@ profiles/{uid}/showcase/{recipeId}  { title, image, imageColor, thumb, favorite,
 - Queries are single-field (`array-contains`, `==`, or ordering within one subcollection), so no composite indexes need
   deploying; lists are sorted on the device.
 - Limits (`LIMITS` in model.ts, mirrored in the rules): message 2000 characters, comment 1000, note 500, title 200,
-  thumbnail 60 000 characters, 50 people per thread, photo 1 MB.
+  thumbnail 60 000 characters, 50 people per thread, photo 1 MB; a shared cookbook's name 80 characters, 200 recipes
+  (`pos` 0 to 199), its chat card at most 3 covers of 16 000 characters each.
 
 **UI.** Library header: inbox button (`MessageCircle`) with the unread badge, next to Settings. Inbox: a segmented
 control (Messages with unread count, Shared (with you) with "new" count, Friends: rows that open their profile, with message and remove, and
@@ -395,10 +427,17 @@ fly from the stack by the button into the avatar (a quadratic swoop per card, mo
 as each lands and a ring fills as each is sent; reduced motion skips the flight. Several recipes go as one share each,
 the note once, as a message after the cards. RecipeDetail: Share opens `SendSheet`
 (friends, or "Share to other apps" for the system sheet); notes are headed "Private notes · Only you"; comments say who
-can see them ("Visible to you, Ana and Ben").
+can see them ("Visible to you, Ana and Ben"). A cookbook: `CookbookShareSheet` (its volume, the picker, a note, the
+friends it goes to by the button); in the chat a cookbook card (its volume standing in a beam of its colour); in the
+inbox's Shared list one row with Save; `SharedCookbook` (the cookbook page's band and grid on a phone; the volume, note
+and button on the left and the recipes on the right when wide). A recipe that came in a cookbook links back to it
+("In the cookbook Weeknight").
 
 **Tests.** `social/model.test.ts` (npm test). `social/social.rules.cloud.test.ts` (every allow and deny of the shared
 features, including people reaching into others' chats, shares, threads, friends lists and showcases, and blocked senders),
+`social/cookbook.rules.cloud.test.ts` (cookbook shares, tagged recipes and cookbook cards: who creates, reads, marks saved
+and deletes them, the limits, blocked senders) and `social/cookbook.cloud.test.ts` (a cookbook of nine recipes sent in
+batches, arriving whole with one card, saved, refused when blocked, taken back),
 `social/social.cloud.test.ts` (three people end to end through `api.ts`: friends, send with photo, save, one thread
 for everyone, chat both ways with unread counts, block/unblock, removal) and `profile.cloud.test.ts` (publishing a
 showcase, who can read it, unfavouriting and hiding, blocking, the shares I sent someone) run in `npm run test:cloud`.

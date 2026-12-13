@@ -21,9 +21,12 @@ import { useWide } from '../lib/useWide'
 import { plural } from '../lib/format'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import {
-  copyOf, displayName, isUntouchedSample, listNames, loadProfile, openChat, pickShowcase, refreshSent, shortName, showcasePrefs, social,
-  useProfiles, useShowcase, useSocial, type Profile, type Share, type ShowcaseEntry,
+  copyOf, cookbookSaved, coversOf, displayName, isLoose, isUntouchedSample, listNames, loadProfile, openChat, openCookbookShare, pickShowcase,
+  recipeCount, refreshSent, sharesIn, shortName, showcasePrefs, social, useProfiles, useShowcase, useSocial, type CookbookShare, type Profile,
+  type Share, type ShowcaseEntry,
 } from '../lib/cloud/social'
+import { CookbookVolume } from '../components/social/CookbookCard'
+import { tint } from '../components/Volume'
 import { OnDemand, Sheet, overlayRoot } from '../components/Sheet'
 import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
@@ -62,7 +65,19 @@ const entryCard = (e: ShowcaseEntry): Card => ({
   updatedAt: e.updatedAt,
 })
 
-const newest = (a: Share, b: Share) => (b.createdAt ?? Date.now()) - (a.createdAt ?? Date.now())
+const newest = (a: Pick<Share, 'createdAt'>, b: Pick<Share, 'createdAt'>) => (b.createdAt ?? Date.now()) - (a.createdAt ?? Date.now())
+
+/** Something that went between you: a recipe on its own, or a cookbook (with its recipes). */
+type Between = { kind: 'share'; share: Share } | { kind: 'cookbook'; cb: CookbookShare; shares: Share[] }
+
+/** Recipes sent on their own and cookbooks (their recipes show with them, not one by one), newest first. */
+function betweenItems(shares: Share[], books: CookbookShare[]): Between[] {
+  const items: (Between & { at: number })[] = [
+    ...shares.filter(isLoose).map((share) => ({ kind: 'share' as const, share, at: share.createdAt ?? Infinity })),
+    ...books.map((cb) => ({ kind: 'cookbook' as const, cb, shares: sharesIn(cb, shares), at: cb.createdAt ?? Infinity })),
+  ]
+  return items.sort((a, b) => (a.at === b.at ? 0 : b.at > a.at ? 1 : -1))
+}
 
 /** Tab content slides the way the control moved (as in the inbox). */
 const SLIDE = {
@@ -130,15 +145,21 @@ function ProfilePage({ uid, me }: { uid: string; me: string }) {
 
   // ---- Between you ----
   const shares = useSocial((s) => s.shares)
-  const fromThem = useMemo(() => Object.values(shares).filter((x) => x.from === uid).sort(newest), [shares, uid])
-  const fromMe = useMemo(() => [...(view?.sent ?? [])].sort(newest), [view?.sent])
+  const cookbooks = useSocial((s) => s.cookbooks)
+  const fromThem = useMemo(
+    () => betweenItems(Object.values(shares).filter((x) => x.from === uid), Object.values(cookbooks).filter((c) => c.from === uid)),
+    [shares, cookbooks, uid],
+  )
+  // every recipe I sent them, on its own or in a cookbook
+  const sentAll = useMemo(() => [...(view?.sent ?? [])].sort(newest), [view?.sent])
+  const fromMe = useMemo(() => betweenItems(sentAll, view?.sentCookbooks ?? []), [sentAll, view?.sentCookbooks])
   const [outgoing, setOutgoing] = useState<{ since: number; list: Outgoing[] }>({ since: 0, list: [] })
   // on their way: until the "You sent" list read back has them
   const pending = useMemo(
-    () => outgoing.list.filter((o) => !fromMe.some((s) => s.recipeId === o.id && (s.createdAt ?? Date.now()) >= outgoing.since - 60_000)),
-    [outgoing, fromMe],
+    () => outgoing.list.filter((o) => !sentAll.some((s) => s.recipeId === o.id && (s.createdAt ?? Date.now()) >= outgoing.since - 60_000)),
+    [outgoing, sentAll],
   )
-  const sentIds = useMemo(() => new Set([...fromMe.map((s) => s.recipeId), ...pending.map((o) => o.id)]), [fromMe, pending])
+  const sentIds = useMemo(() => new Set([...sentAll.map((s) => s.recipeId), ...pending.map((o) => o.id)]), [sentAll, pending])
 
   // ---- Favourites and ratings ----
   const recipes = useData((s) => s.recipes)
@@ -636,8 +657,8 @@ function Stats({ items }: { items: { k: string; icon: ReactNode; n: number | nul
 function Between({ sectionRef, short, fromThem, fromMe, loading, outgoing, onSend }: {
   sectionRef: RefObject<HTMLElement | null>
   short: string
-  fromThem: Share[]
-  fromMe: Share[]
+  fromThem: Between[]
+  fromMe: Between[]
   loading: boolean
   outgoing: Outgoing[]
   onSend: () => void
@@ -652,9 +673,13 @@ function Between({ sectionRef, short, fromThem, fromMe, loading, outgoing, onSen
       </div>
       {fromThem.length ? (
         <div className="pf-strip scroll-x">
-          {fromThem.map((s, i) => (
-            <ShareTile key={s.id} share={s} i={i} saved={!!savedCopyOf(recipes, s) || !!s.savedAt} savedLabel="Saved" />
-          ))}
+          {fromThem.map((it, i) =>
+            it.kind === 'share' ? (
+              <ShareTile key={it.share.id} share={it.share} i={i} saved={!!savedCopyOf(recipes, it.share) || !!it.share.savedAt} savedLabel="Saved" />
+            ) : (
+              <CookbookTile key={it.cb.id} cb={it.cb} shares={it.shares} i={i} saved={cookbookSaved(it.shares, recipes)} savedLabel="Saved" />
+            ),
+          )}
         </div>
       ) : (
         <p className="pf-quiet">Nothing from {short} yet.</p>
@@ -692,9 +717,13 @@ function Between({ sectionRef, short, fromThem, fromMe, loading, outgoing, onSen
             </motion.div>
           ))}
         </AnimatePresence>
-        {fromMe.map((s, i) => (
-          <ShareTile key={s.id} share={s} i={i} saved={!!s.savedAt} savedLabel={`${short} saved it`} />
-        ))}
+        {fromMe.map((it, i) =>
+          it.kind === 'share' ? (
+            <ShareTile key={it.share.id} share={it.share} i={i} saved={!!it.share.savedAt} savedLabel={`${short} saved it`} />
+          ) : (
+            <CookbookTile key={it.cb.id} cb={it.cb} shares={it.shares} i={i} saved={!!it.cb.savedAt} savedLabel={`${short} saved it`} />
+          ),
+        )}
         {loading && !fromMe.length && !outgoing.length && <span className="pf-tile pf-tile-skel" aria-hidden />}
       </div>
     </section>
@@ -723,6 +752,35 @@ function ShareTile({ share, i, saved, savedLabel }: { share: Share; i: number; s
       </span>
       <b>{share.title}</b>
       <span className="pf-tile-sub">{ago(share.createdAt)}</span>
+    </button>
+  )
+}
+
+/** A cookbook that went between you: its volume on a lit tile, opening its page. */
+function CookbookTile({ cb, shares, i, saved, savedLabel }: { cb: CookbookShare; shares: Share[]; i: number; saved: boolean; savedLabel: string }) {
+  const [cls] = useState(() => (i < 6 ? 'enter-stagger' : ''))
+  return (
+    <button
+      type="button"
+      className={`pf-tile pf-tile-book press ${cls}`}
+      style={{ '--i': i + 3, ...tint(cb.color ?? '#9d7fff') } as CSSProperties}
+      onClick={() => {
+        buzz('light')
+        openCookbookShare(cb.id)
+      }}
+    >
+      <span className="pf-tile-img">
+        <CookbookVolume book={cb} covers={coversOf(shares)} count={cb.count} className="pf-tile-vol" />
+        {saved && (
+          <span className="pf-tile-badge done" title={savedLabel}>
+            <Check size={13} strokeWidth={3} />
+          </span>
+        )}
+      </span>
+      <b>{cb.name}</b>
+      <span className="pf-tile-sub">
+        {recipeCount(cb.count)} · {ago(cb.createdAt)}
+      </span>
     </button>
   )
 }

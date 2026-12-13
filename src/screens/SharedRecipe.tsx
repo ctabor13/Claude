@@ -1,8 +1,8 @@
 // A recipe someone sent me (or I sent): the whole recipe as it was sent, who sent it and their note, the comment
 // thread, and one tap to save it to my recipes. Styled with the recipe page's own classes.
 import { motion, useScroll, useTransform } from 'motion/react'
-import { ArrowLeft, BookmarkPlus, ExternalLink, MoreHorizontal, Trash2, UserRound, Users } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, BookOpen, BookmarkPlus, ChevronRight, ExternalLink, MoreHorizontal, Trash2, UserRound, Users } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useData } from '../store/data'
 import { nav } from '../store/nav'
 import { toast } from '../store/toast'
@@ -10,7 +10,7 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { hostname } from '../lib/format'
 import { friendlyMessage, useAuth } from '../lib/cloud'
-import { displayName, openChat, openProfile, shortName, social, useSocial, type Share } from '../lib/cloud/social'
+import { displayName, openChat, openCookbookShare, openProfile, shortName, social, useSocial, type Share } from '../lib/cloud/social'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
@@ -87,6 +87,8 @@ function Preview({ share }: { share: Share }) {
   const other = mine ? share.to : share.from
   const p = usePerson(other)
   const thread = useSocial((s) => s.threads[share.threadId])
+  // one of a cookbook's recipes: the cookbook it came in (a tap away)
+  const book = useSocial((s) => (share.cookbook ? s.cookbooks[share.cookbook] : undefined))
   const copy = useData((s) => savedCopyOf(s.recipes, share))
   const original = useData((s) => (mine && s.recipes[share.recipeId] ? share.recipeId : null))
   const r = share.recipe
@@ -161,6 +163,21 @@ function Preview({ share }: { share: Share }) {
                 <span className="faint"> · {ago(share.createdAt)}</span>
               </span>
             </button>
+            {share.cookbook && (book || mine) && (
+              <button type="button" className="shr-book" onClick={() => openCookbookShare(share.cookbook!)} style={book?.color ? ({ '--c': book.color } as CSSProperties) : undefined}>
+                <BookOpen size={14} strokeWidth={2.4} />
+                <span>
+                  {book ? (
+                    <>
+                      In the cookbook <b>{book.name}</b>
+                    </>
+                  ) : (
+                    'In a cookbook you sent'
+                  )}
+                </span>
+                <ChevronRight size={15} />
+              </button>
+            )}
             <h1 className="display d-title">{share.title}</h1>
             {r.description && <p className="d-desc muted">{r.description}</p>}
           </header>

@@ -1,7 +1,7 @@
-// A one-to-one chat: text messages and recipe cards, live. The newest message sits at the bottom (a column-reverse
+// A one-to-one chat: text messages, recipe cards and cookbook cards, live. The newest message sits at the bottom (a column-reverse
 // scroller keeps it anchored there as messages arrive and the keyboard opens).
 import { motion } from 'motion/react'
-import { ArrowLeft, ArrowUp, ChefHat, Clock, MoreHorizontal, ShieldOff, UserMinus, UserPlus, UserRound, UserX } from 'lucide-react'
+import { ArrowLeft, ArrowUp, BookOpen, Check, ChefHat, Clock, MoreHorizontal, ShieldOff, UserMinus, UserPlus, UserRound, UserX } from 'lucide-react'
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { nav } from '../store/nav'
 import { toast } from '../store/toast'
@@ -9,8 +9,12 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import {
-  LIMITS, chatIdFor, cleanMessage, displayName, openProfile, setActiveChat, shortName, social, useSocial, type Message,
+  LIMITS, chatIdFor, cleanMessage, cookbookSaved, displayName, openCookbookShare, openProfile, recipeCount, setActiveChat, sharesIn, shortName, social,
+  useSocial, type CookbookRef, type Message,
 } from '../lib/cloud/social'
+import { useData } from '../store/data'
+import { tint } from '../components/Volume'
+import { CookbookVolume } from '../components/social/CookbookCard'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
@@ -20,6 +24,7 @@ import { addFriendNow, removeFriendNow } from '../components/social/actions'
 import { usePerson } from '../components/social/usePeople'
 import { clock, dayLabel, daysBetween } from '../components/social/time'
 import { preloadProfile } from './ProfileEntry'
+import { preloadSharedCookbook } from './SharedCookbookEntry'
 import './Chat.css'
 
 const PAGE = 40
@@ -48,8 +53,11 @@ export function ChatScreen({ uid }: { uid: string }) {
     })
   }, [chatId, exists, count])
 
-  // Their profile is a tap on the header away.
-  useEffect(preloadProfile, [])
+  // Their profile is a tap on the header away (and a cookbook card on one of the messages).
+  useEffect(() => {
+    preloadProfile()
+    preloadSharedCookbook()
+  }, [])
 
   // While this chat is open its messages are read as they arrive (and no toast pops for them).
   useEffect(() => {
@@ -235,8 +243,9 @@ function layout(msgs: Message[]): Item[] {
     const next = msgs[i + 1]
     const newDay = !prev || daysBetween(prev.at, m.at) !== 0
     if (newDay) out.push({ kind: 'day', key: 'd' + m.id, at: m.at })
-    const start = newDay || prev.from !== m.from || m.at - prev.at > GROUP_MS || m.kind === 'recipe' || prev.kind === 'recipe'
-    const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || daysBetween(m.at, next.at) !== 0 || m.kind === 'recipe' || next.kind === 'recipe'
+    const card = (x: Message) => x.kind !== 'text'
+    const start = newDay || prev.from !== m.from || m.at - prev.at > GROUP_MS || card(m) || card(prev)
+    const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || daysBetween(m.at, next.at) !== 0 || card(m) || card(next)
     out.push({ kind: 'msg', m, start, end })
   })
   return out
@@ -308,6 +317,15 @@ const Bubble = memo(function Bubble({ m, mine, start, end, isNew }: { m: Message
       </div>
     )
   }
+  if (m.kind === 'cookbook' && m.cookbook) {
+    return (
+      <div className={cls + ' card'}>
+        <CookbookCard cb={m.cookbook} mine={mine} />
+        {m.text && <p className="chat-bubble">{linkify(m.text)}</p>}
+        {meta}
+      </div>
+    )
+  }
   return (
     <div className={cls}>
       <p className="chat-bubble">{linkify(m.text)}</p>
@@ -315,6 +333,47 @@ const Bubble = memo(function Bubble({ m, mine, start, end, isNew }: { m: Message
     </div>
   )
 })
+
+/** A cookbook in the chat: its volume on a stage lit in its colour, what it is, and whether it's saved. */
+function CookbookCard({ cb, mine }: { cb: CookbookRef; mine: boolean }) {
+  const doc = useSocial((s) => s.cookbooks[cb.id])
+  const shares = useSocial((s) => s.shares)
+  const recipes = useData((s) => s.recipes)
+  const saved = !mine && !!doc && cookbookSaved(sharesIn(doc, Object.values(shares)), recipes)
+  return (
+    <button
+      type="button"
+      className="chat-card cbx-card press"
+      style={tint(cb.color ?? '#9d7fff')}
+      onClick={() => {
+        buzz('light')
+        openCookbookShare(cb.id)
+      }}
+    >
+      <span className="cbx-card-stage">
+        <span className="cbx-card-glow" aria-hidden />
+        <CookbookVolume book={cb} covers={cb.covers} count={cb.count} className="cbx-card-vol" sheen={0.55} />
+      </span>
+      <span className="chat-card-text">
+        <span className="chat-card-kicker cbx-card-kicker">
+          <BookOpen size={13} /> Cookbook · {recipeCount(cb.count)}
+        </span>
+        <b className="display">{cb.name}</b>
+        <span className={`chat-card-cta ${saved ? 'cbx-card-saved' : ''}`}>
+          {mine ? (
+            'You sent this'
+          ) : saved ? (
+            <>
+              <Check size={13} strokeWidth={3} /> Saved to your cookbooks
+            </>
+          ) : (
+            'Tap to see it and save it'
+          )}
+        </span>
+      </span>
+    </button>
+  )
+}
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/gi
 /** Web links in a message become tappable. */

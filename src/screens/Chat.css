@@ -216,6 +216,58 @@
 .chat-msg.card .chat-bubble {
   max-width: 100%;
 }
+/* A cookbook card: its volume standing in a beam of its own colour (components/social/CookbookCard.tsx). */
+.cbx-card .cbx-card-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background:
+    radial-gradient(55% 75% at 50% 105%, color-mix(in srgb, var(--c) 50%, transparent), transparent 72%),
+    radial-gradient(80% 90% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%),
+    color-mix(in srgb, var(--c) 8%, var(--surface-2));
+}
+.cbx-card-stage::before {
+  /* the beam it floats in */
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 46%;
+  height: 100%;
+  translate: -50% 0;
+  background: linear-gradient(to top, color-mix(in srgb, var(--c) 34%, transparent), transparent 85%);
+  clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%);
+  opacity: 0.55;
+}
+.cbx-card-glow {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  width: 52%;
+  height: 16%;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 70%, transparent);
+  filter: blur(14px);
+  opacity: 0.75;
+}
+.cbx-card .cbx-card-vol {
+  width: 82px;
+  height: 116px;
+  translate: 0 -4px;
+  transform: perspective(600px) rotateY(-16deg);
+}
+.cbx-card .cbx-card-kicker {
+  color: color-mix(in srgb, var(--c) 55%, var(--ink));
+}
+.cbx-card .cbx-card-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--basil);
+}
 
 /* Bar */
 .chat-bar {

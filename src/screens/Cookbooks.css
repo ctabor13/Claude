@@ -3,7 +3,7 @@
   Glass values come from the theme's --glass / --glass-border / --glow tokens when present,
   with local fallbacks so the screen reads well in both themes either way.
 */
-:where(.cb, .cbs-scroll, .cbs-bar, .cb-sheet, .cbs-missing) {
+:where(.cb, .cbs-scroll, .cbs-bar, .cb-sheet, .cbs-missing, .cbx) {
   --a-glass: var(--glass, rgba(30, 26, 50, 0.56));
   --a-edge: var(--glass-highlight, rgba(255, 255, 255, 0.11));
   --a-hair: var(--glass-border, rgba(196, 178, 255, 0.13));
@@ -12,7 +12,7 @@
   --a-reflect: 0.3;
   --a-danger: var(--danger, #ff6b86);
 }
-:root[data-theme='light'] :where(.cb, .cbs-scroll, .cbs-bar, .cb-sheet, .cbs-missing) {
+:root[data-theme='light'] :where(.cb, .cbs-scroll, .cbs-bar, .cb-sheet, .cbs-missing, .cbx) {
   --a-glow: var(--violet, #6a46f0);
   --a-drop: 0 16px 30px -16px rgba(60, 40, 120, 0.4);
   --a-reflect: 0.18;

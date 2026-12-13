@@ -1,6 +1,7 @@
 // Things fly to where they went: adding recipes to the list, the plan or a cookbook sends little copies of their
 // photos along an arc to that tab, which catches each one with a pop. When a pushed screen covers the tab bar, they
-// fly into the toast that says where they went instead. With reduced motion nothing flies: the tab just pops.
+// fly into the toast that says where they went instead. A cookbook sent to friends flies as itself (flyCopy: a copy
+// of its volume swoops into each friend's avatar). With reduced motion nothing flies: the target just pops.
 import { animate } from 'motion/react'
 import type { Tab } from '../store/nav'
 import { useNav } from '../store/nav'
@@ -167,4 +168,68 @@ export function recipeImages(ids: string[], origin: string): Element[] {
     if (el) out.push(el)
   }
   return out
+}
+
+/**
+ * Flies a copy of `source` itself (a cookbook's volume) into each target (a friend's avatar): it lifts off, swoops
+ * along a curve bowed to one side (alternating, so several fan out), turns and shrinks into the target, which
+ * catches it with a pop. `onLand(i)` as each arrives. Returns how long until the last lands (ms). With reduced
+ * motion, or a source off screen, nothing flies and the targets just pop.
+ */
+export function flyCopy(source: Element | null | undefined, targets: Element[], opts: { onLand?: (i: number) => void } = {}): number {
+  const land = (i: number) => {
+    popCatch(targets[i])
+    opts.onLand?.(i)
+  }
+  const from = source instanceof HTMLElement ? source.getBoundingClientRect() : null
+  if (!from || !visible(from) || reduceMotionNow()) {
+    requestAnimationFrame(() => targets.forEach((_, i) => land(i)))
+    return 0
+  }
+  const duration = 0.82
+  const step = 0.12
+  const start = 0.04
+  targets.forEach((t, i) => {
+    const to = t.getBoundingClientRect()
+    const box = document.createElement('div')
+    box.className = 'fly-copy'
+    box.setAttribute('aria-hidden', 'true')
+    box.style.left = `${from.left}px`
+    box.style.top = `${from.top}px`
+    box.style.width = `${from.width}px`
+    box.style.height = `${from.height}px`
+    box.appendChild(source!.cloneNode(true))
+    document.body.appendChild(box)
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2)
+    const dy = to.top + to.height / 2 - (from.top + from.height / 2)
+    const len = Math.hypot(dx, dy) || 1
+    // Bowed towards the middle of the screen (alternating, past the first), so it never swings off an edge.
+    const startX = from.left + from.width / 2
+    const inward = startX < window.innerWidth / 2 ? 1 : -1
+    const sign = (dy >= 0 ? -inward : inward) * (i % 2 ? -1 : 1)
+    const bow = Math.min(150, len * 0.32) * sign
+    // the control point: off to one side, and lifted a little (it rises before it dives), kept on screen
+    const margin = Math.min(from.width, 60)
+    const cx = Math.max(margin - startX, Math.min(window.innerWidth - margin - startX, dx / 2 + (-dy / len) * bow))
+    const cy = dy / 2 + (dx / len) * bow - Math.min(70, len * 0.12)
+    const end = Math.max(0.1, Math.min(1, (Math.min(to.width, to.height) * 0.9) / Math.max(from.width, from.height)))
+    const turn = (i % 2 ? -1 : 1) * 14
+    void animate(0, 1, {
+      duration,
+      delay: start + i * step,
+      ease: [0.45, 0, 0.2, 1],
+      onUpdate: (p) => {
+        const u = 1 - p
+        const x = 2 * u * p * cx + p * p * dx
+        const y = 2 * u * p * cy + p * p * dy
+        const scale = (1 + 0.14 * Math.sin(Math.PI * p)) * (1 + (end - 1) * p * p)
+        box.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(turn * Math.sin(Math.PI * p)).toFixed(1)}deg) scale(${scale.toFixed(3)})`
+        box.style.opacity = p < 0.84 ? '1' : (1 - ((p - 0.84) / 0.16) * 0.75).toFixed(3)
+      },
+    }).then(() => {
+      box.remove()
+      land(i)
+    })
+  })
+  return (start + (targets.length - 1) * step + duration) * 1000
 }

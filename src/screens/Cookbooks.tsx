@@ -2,7 +2,7 @@ import {
   AnimatePresence, motion, Reorder, useDragControls, useMotionValueEvent, useScroll, useTransform, type MotionStyle, type MotionValue,
 } from 'motion/react'
 import {
-  ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpDown, BookMarked, Check, GripVertical, Heart, LibraryBig, ListChecks, MoreHorizontal, Pencil,
+  ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpDown, BookMarked, Check, GripVertical, ListChecks, MoreHorizontal, Pencil,
   Plus, Search, Share2, Trash2, X,
 } from 'lucide-react'
 import {
@@ -17,7 +17,7 @@ import { toast } from '../store/toast'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { RecipeCard, useCardEnter } from '../components/RecipeCard'
 import { SelectionBar } from '../components/SelectionBar'
-import { BatchShareSheet } from '../components/BatchSheets'
+import { CookbookShareSheet } from '../components/social/CookbookShareSheet'
 import { canSendToFriends, shareOut } from '../lib/shareOut'
 import { useSelection } from '../store/selection'
 import { recipesText } from '../lib/shareText'
@@ -28,52 +28,13 @@ import { plural, shortMinutes, totalMinutes } from '../lib/format'
 import { buzz } from '../lib/haptics'
 import { reduceMotionNow, useReduceMotion } from '../lib/motionPref'
 import { OrganizeBanner, OrganizeButton, TickCount } from '../components/OrganizeDoors'
+import { ALL, BookIcon, FAVORITES, VolumeFace, bookOf, inkOn, tint, type Book } from '../components/Volume'
 import type { ArchiveHandle } from './archive/mount'
 import './Cookbooks.css'
 
 // ---------------------------------------------------------------------------
-// Model: user cookbooks ("volumes") plus two smart ones
+// Model: user cookbooks ("volumes") plus two smart ones (Book, FAVORITES, ALL: components/Volume.tsx)
 // ---------------------------------------------------------------------------
-
-interface Book {
-  id: string
-  name: string
-  /** the volume's colour (hex): tints its glass, spine and glow */
-  color: string
-  icon?: string
-  smart?: boolean
-  collection?: Collection
-}
-
-// Fixed hexes (not theme vars) because they also tint glass via color-mix: heart pink and the brand violet.
-const FAVORITES: Book = { id: 'favorites', name: 'Favourites', color: '#ff8fc8', smart: true }
-const ALL: Book = { id: 'all', name: 'All recipes', color: '#9d7fff', smart: true }
-
-function bookOf(c: Collection): Book {
-  return { id: c.id, name: c.name, color: c.color, icon: c.icon, collection: c }
-}
-
-/** Readable icon colour on a solid hex chip: dark ink on light colours (gold, mustard), white otherwise. */
-function inkOn(hex: string): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
-  if (!m) return '#fff'
-  const n = parseInt(m[1], 16)
-  const lin = (c: number) => {
-    const s = c / 255
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  }
-  const lum = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
-  return lum > 0.3 ? '#16121f' : '#fff'
-}
-
-/** CSS custom property carrying a volume's colour into its subtree. */
-const tint = (color: string) => ({ '--c': color }) as CSSProperties
-
-function BookIcon({ book, size = 20, strokeWidth = 2 }: { book: Pick<Book, 'id' | 'icon'>; size?: number; strokeWidth?: number }) {
-  if (book.id === 'all') return <LibraryBig size={size} strokeWidth={strokeWidth} />
-  if (book.id === 'favorites') return <Heart size={size} strokeWidth={strokeWidth} fill="currentColor" />
-  return <CollectionIcon name={book.icon} size={size} strokeWidth={strokeWidth} />
-}
 
 /** Recipes per cookbook id (plus "all" and "favorites"), newest first. */
 function useMembers(): Record<string, Recipe[]> {
@@ -125,8 +86,8 @@ function deleteCookbook(c: Collection) {
 }
 
 /**
- * Shares a cookbook's recipes: the send sheet (friends or other apps) where accounts exist, else straight to other
- * apps as text.
+ * Shares a cookbook: the share sheet (to friends as one cookbook, or to other apps) where accounts exist, else
+ * straight to other apps as text.
  */
 function shareCookbook(name: string, recipes: Recipe[], openSheet: () => void) {
   if (!recipes.length) {
@@ -136,6 +97,13 @@ function shareCookbook(name: string, recipes: Recipe[], openSheet: () => void) {
   buzz('light')
   if (canSendToFriends()) openSheet()
   else void shareOut(name, recipesText(recipes, name), 'Cookbook copied to clipboard')
+}
+
+/** A volume's label: "Smart" for the two smart cookbooks, else its place on the shelf ("Vol 03"). */
+function labelOf(book: Book, cols: Collection[]): string {
+  if (book.smart) return 'Smart'
+  const n = cols.findIndex((c) => c.id === book.id)
+  return n >= 0 ? `Vol ${volNo(n + 1)}` : 'Cookbook'
 }
 
 /**
@@ -208,58 +176,6 @@ function useLongPress(onLong: () => void, ms = 460) {
 
 const volNo = (n: number) => String(n).padStart(2, '0')
 const NONE: Recipe[] = []
-
-// ---------------------------------------------------------------------------
-// The volume: a glass slab with a lit spine, a holographic strip of its recipes, an etched icon
-// ---------------------------------------------------------------------------
-
-function VolumeFace({ book, recipes, label, sheen, sheenX }: {
-  book: Book
-  recipes: Recipe[]
-  label: string
-  /** 0..1, how much holographic sheen (the focused volume gets it); 'scroll' when the shelf's CSS animates it */
-  sheen?: MotionValue<number> | number | 'scroll'
-  sheenX?: MotionValue<string> | string
-}) {
-  const picks = useMemo(() => recipes.filter((r) => r.image).slice(0, 3), [recipes])
-  const n = picks.length
-  return (
-    <div className="vol" style={tint(book.color)}>
-      <span className="vol-spine" />
-      <div className="vol-window">
-        {n > 0 ? (
-          <div className={`vol-strip n${n}`}>
-            {picks.map((r) => (
-              <div key={r.id} className="vol-thumb">
-                <RecipeImage image={r.image} color={r.imageColor} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="vol-window-empty">
-            <BookIcon book={book} size={30} strokeWidth={1.5} />
-          </div>
-        )}
-        <span className="vol-scan" />
-      </div>
-      <span className="vol-icon">
-        <BookIcon book={book} size={15} strokeWidth={2.4} />
-      </span>
-      <div className="vol-meta">
-        <span className="vol-no">{label}</span>
-        <b className="vol-name">{book.name}</b>
-        <span className="vol-count">
-          <TickCount value={recipes.length} /> {recipes.length === 1 ? 'recipe' : 'recipes'}
-        </span>
-      </div>
-      {sheen === 'scroll' ? (
-        <span className="vol-sheen" />
-      ) : sheen !== undefined ? (
-        <motion.span className="vol-sheen" style={{ opacity: sheen, x: sheenX ?? '0%' }} />
-      ) : null}
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // The shelf: a snapping coverflow. The centred volume is in focus; neighbours recede.
@@ -486,7 +402,7 @@ const Shelf = memo(function Shelf({ books, members, labels, onMenu, onNew, revea
             scrollX={scrollX}
             lifted={lifted === b.id}
             onOpen={open}
-            onMenu={b.collection ? menu : undefined}
+            onMenu={menu}
           />
         ))}
         <ShelfSlot index={books.length} step={step} scrollX={scrollX} onOpen={open} />
@@ -765,8 +681,8 @@ export function Cookbooks() {
   const total = members.all.length
 
   const [editor, setEditor] = useState<{ open: boolean; id: string | null }>({ open: false, id: null })
-  const [menu, setMenu] = useState<Collection | null>(null)
-  const [sharing, setSharing] = useState<Collection | null>(null)
+  const [menu, setMenu] = useState<Book | null>(null)
+  const [sharing, setSharing] = useState<Book | null>(null)
   const [arrange, setArrange] = useState(false)
   const [reveal, setReveal] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -788,9 +704,8 @@ export function Cookbooks() {
     setEditor({ open: true, id: null })
   }, [])
   const openEdit = useCallback((id: string) => setEditor({ open: true, id }), [])
-  const menuFor = useCallback((b: Book) => {
-    if (b.collection) setMenu(b.collection)
-  }, [])
+  // Every volume has a menu (the smart ones too: they can be opened and shared).
+  const menuFor = useCallback((b: Book) => setMenu(b), [])
 
   const screen = (
     <div className="tab-scroll scroll-y cb" ref={scroller} data-tab-scroll="cookbooks">
@@ -861,7 +776,7 @@ export function Cookbooks() {
         <div className="arc-index">
           <AnimatePresence mode="popLayout" initial={true}>
             {found.map((b, i) => (
-              <IndexRow key={b.id} book={b} count={members[b.id]?.length ?? 0} label={labels[books.indexOf(b)]} index={i} onMenu={b.collection ? () => menuFor(b) : undefined} />
+              <IndexRow key={b.id} book={b} count={members[b.id]?.length ?? 0} label={labels[books.indexOf(b)]} index={i} onMenu={() => menuFor(b)} />
             ))}
           </AnimatePresence>
         </div>
@@ -925,7 +840,7 @@ export function Cookbooks() {
           menu ? (
             <span className="cb-menu-title">
               <span className="cb-menu-icon" style={tint(menu.color)}>
-                <CollectionIcon name={menu.icon} size={16} strokeWidth={2.4} />
+                <BookIcon book={menu} size={16} strokeWidth={2.4} />
               </span>
               <span className="cb-menu-name">{menu.name}</span>
             </span>
@@ -933,47 +848,71 @@ export function Cookbooks() {
         }
       >
         <div className="menu">
-          <MenuRow
-            icon={<Pencil size={20} />}
-            label="Edit name, colour and icon"
-            onClick={() => {
-              const id = menu!.id
-              setMenu(null)
-              setEditor({ open: true, id })
-            }}
-          />
-          <MenuRow
-            icon={<Plus size={20} />}
-            label="Open and add recipes"
-            onClick={() => {
-              const id = menu!.id
-              setMenu(null)
-              nav.push({ name: 'collection', id })
-            }}
-          />
+          {menu?.collection ? (
+            <>
+              <MenuRow
+                icon={<Pencil size={20} />}
+                label="Edit name, colour and icon"
+                onClick={() => {
+                  const id = menu!.id
+                  setMenu(null)
+                  setEditor({ open: true, id })
+                }}
+              />
+              <MenuRow
+                icon={<Plus size={20} />}
+                label="Open and add recipes"
+                onClick={() => {
+                  const id = menu!.id
+                  setMenu(null)
+                  nav.push({ name: 'collection', id })
+                }}
+              />
+            </>
+          ) : (
+            <MenuRow
+              icon={<ArrowRight size={20} />}
+              label="Open"
+              onClick={() => {
+                const id = menu!.id
+                setMenu(null)
+                nav.push({ name: 'collection', id })
+              }}
+            />
+          )}
           <MenuRow
             icon={<Share2 size={20} />}
             label="Share cookbook"
             onClick={() => {
-              const c = menu!
+              const b = menu!
               setMenu(null)
-              shareCookbook(c.name, members[c.id] ?? [], () => setSharing(c))
+              shareCookbook(b.name, members[b.id] ?? [], () => setSharing(b))
             }}
           />
-          <MenuRow
-            icon={<Trash2 size={20} />}
-            label="Delete cookbook"
-            danger
-            onClick={() => {
-              const c = menu!
-              setMenu(null)
-              deleteCookbook(c)
-            }}
-          />
+          {menu?.collection && (
+            <MenuRow
+              icon={<Trash2 size={20} />}
+              label="Delete cookbook"
+              danger
+              onClick={() => {
+                const c = menu!.collection!
+                setMenu(null)
+                deleteCookbook(c)
+              }}
+            />
+          )}
         </div>
       </Sheet>
       <OnDemand open={!!sharing}>
-        <BatchShareSheet open={!!sharing} onClose={() => setSharing(null)} recipes={sharing ? (members[sharing.id] ?? []) : []} heading={sharing?.name} />
+        {sharing && (
+          <CookbookShareSheet
+            open={!!sharing}
+            onClose={() => setSharing(null)}
+            book={sharing}
+            recipes={members[sharing.id] ?? []}
+            label={labelOf(sharing, cols)}
+          />
+        )}
       </OnDemand>
 
       <CookbookEditorSheet
@@ -1560,7 +1499,7 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
           <div style={{ height: 'calc(var(--safe-bottom) + 48px)' }} />
         </div>
       </div>
-      <SelectionBar all={list.map((r) => r.id)} scope={scope} origin={`col-${book.id}`} cookbook={{ id: book.id, name: book.name }} />
+      <SelectionBar all={list.map((r) => r.id)} scope={scope} origin={`col-${book.id}`} cookbook={{ id: book.id, name: book.name, color: book.color, icon: book.icon, label }} />
 
       <div className="cbs-bar" style={tint(book.color)}>
         <motion.div className="cbs-bar-bg" style={{ opacity: barBg }} />
@@ -1633,7 +1572,7 @@ function CollectionView({ book, label }: { book: Book; label: string }) {
         </>
       )}
       <OnDemand open={sheet === 'share'}>
-        <BatchShareSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipes={recipes} heading={book.name} />
+        <CookbookShareSheet open={sheet === 'share'} onClose={() => setSheet(null)} book={book} recipes={q.trim() ? sortRecipes(recipes, sort) : list} label={label} />
       </OnDemand>
     </>
   )

@@ -21,8 +21,9 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
 - **Sync, if you want it.** Sign in (Google or email) and your recipes, photos, cookbooks, meal plan, shopping list and
   settings stay in step on every device. Signing in is optional: the app works the same signed out and offline.
 - **Share with friends.** Signed in, add friends by their @handle and send them a recipe (photo and all; your private
-  notes stay yours). They save it in one tap, you both comment on it in one shared thread, and you can message each
-  other, with unread badges and blocking. The inbox (messages, recipes shared with you, friends) is the chat bubble next
+  notes stay yours), or a whole cookbook as one thing: one card in your chat, one cookbook in their inbox, saved in one
+  tap as a cookbook of their own (with Undo). They save it in one tap, you both comment on it in one shared thread, and
+  you can message each other, with unread badges and blocking. The inbox (messages, recipes shared with you, friends) is the chat bubble next
   to Settings on the Recipes screen.
 - **Friend profiles.** Tap a friend (in your friends list, a chat's header, a comment or a shared recipe) to see the
   recipes that have gone between you, and their favourites and ratings, stars and all; save any of them in one tap, or
@@ -121,7 +122,10 @@ nothing new in the console except the rules:
    Until then, sending recipes and messages fails with "Your account isn't allowed to do that." (the old rules deny
    the new collections), and profiles show the recipes between you but say that favourites and ratings aren't
    available yet; *Settings > Your profile* says friends can't see yours yet. Nothing breaks, and everything appears
-   on its own once the rules are published (the app tries again on its next launch).
+   on its own once the rules are published (the app tries again on its next launch). Once the Firebase workflow
+   has its key (see "Notifications" below), a push that changes `firestore.rules` publishes them by itself. Sharing
+   whole cookbooks needs the rules that added `cookbookShares`: until they're published, a cookbook can't be sent (the
+   app says it couldn't send it) and nothing half-sent is left behind.
 2. That's all: no indexes to create (every query is single-field or plain equality), no Cloud Storage, and it stays on
    the free Spark plan.
 
@@ -135,17 +139,19 @@ while it isn't (see "Notifications" below).
 
 **What it costs.** Nothing on Spark for personal use. Sync only reads what changed since a device last looked; each
 photo is one document of about 100-400 KB (downscaled to 1000 px), so 1 GiB holds a few thousand photos. A message is
-2 writes; sending a recipe is 5 writes per person (its photo travels as one document per person); opening the app reads
-your chats, comment threads and the recipes sent to you (Spark allows 50 000 reads and 20 000 writes a day). Your
+2 writes; sending a recipe is 5 writes per person (its photo travels as one document per person); sending a cookbook is
+3 writes per recipe per person (thread, share, photo) plus 3 (the cookbook, the chat and its card); opening the app reads
+your chats, comment threads and the recipes and cookbooks sent to you (Spark allows 50 000 reads and 20 000 writes a day). Your
 profile is one small document per favourite or rated recipe (thumbnail included), written only when one changes;
 opening a friend's profile reads up to 120 of theirs.
 
 ### Notifications
 
-Android notifications when a friend messages you, sends you a recipe or comments on a recipe you share. The phone
+Android notifications when a friend messages you, sends you a recipe or a cookbook (one notification for the whole
+cookbook) or comments on a recipe you share. The phone
 registers itself (`users/{uid}/devices/{id}`, src/lib/cloud/push); two small Cloud Functions in `functions/` notice the
 new message or comment in Firestore and send it through Firebase Cloud Messaging. *Settings > Notifications* turns each
-kind on or off for that phone; tapping a notification opens the chat or the recipe.
+kind on or off for that phone; tapping a notification opens the chat, the recipe or the cookbook.
 
 Cloud Functions need the project on the **Blaze** (pay as you go) plan. For one family's use it stays inside the free
 quota (2 million function calls a month; messaging is free), so it should cost nothing; set a budget alert anyway

@@ -1,6 +1,6 @@
-// Inbox: chats ("Messages") and recipes friends sent ("Shared with you"). Opened from the Library header.
+// Inbox: chats ("Messages") and recipes and cookbooks friends sent ("Shared with you"). Opened from the Library header.
 import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
-import { ArrowLeft, AtSign, Check, ChefHat, ChevronRight, Gift, MessageCircle, SquarePen, UserPlus, UserX } from 'lucide-react'
+import { ArrowLeft, AtSign, BookOpen, Check, ChefHat, ChevronRight, Gift, MessageCircle, SquarePen, UserPlus, UserX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { nav } from '../store/nav'
 import { useData } from '../store/data'
@@ -9,7 +9,8 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { friendlyMessage, useAuth } from '../lib/cloud'
 import {
-  chatList, displayName, isUnread, openChat, openProfile, shareList, shortName, social, unreadTotal, useSocial, type Chat, type Share,
+  chatList, cookbookShareList, coversOf, displayName, isUnread, openChat, openCookbookShare, openProfile, planCookbookSave, recipeCount, shareList,
+  sharesIn, shortName, social, unreadTotal, useSocial, type Chat, type CookbookShare, type Share,
 } from '../lib/cloud/social'
 import { OnDemand, Sheet } from '../components/Sheet'
 import { HandleSheet, Spinner } from '../components/AccountSheets'
@@ -18,9 +19,12 @@ import { PeoplePicker, PersonAvatar, PersonRow, SignInPrompt } from '../componen
 import { usePerson } from '../components/social/usePeople'
 import { ago } from '../components/social/time'
 import { AddFriendSheet, FriendsList } from '../components/social/Friends'
-import { savedCopyOf, saveShareNow } from '../components/social/actions'
+import { saveCookbookNow, savedCopyOf, saveShareNow } from '../components/social/actions'
+import { CookbookVolume } from '../components/social/CookbookCard'
+import { tint } from '../components/Volume'
 import { cookbookList, fileAllUnfiled } from '../lib/organize/autofile'
 import { preloadProfile } from './ProfileEntry'
+import { preloadSharedCookbook } from './SharedCookbookEntry'
 import './Inbox.css'
 
 type Tab = 'messages' | 'shared' | 'friends'
@@ -33,8 +37,8 @@ const SLIDE = {
 }
 
 const SEEN_KEY = 'mise:social:sharedSeen:'
-/** Not saved, and arrived since I last looked at the list (still arriving counts too). */
-const isFresh = (s: Share, seenAt: number) => !s.savedAt && (s.createdAt == null || s.createdAt > seenAt)
+/** Not saved, and arrived since I last looked at the list (still arriving counts too). A recipe or a cookbook. */
+const isFresh = (s: Pick<Share, 'savedAt' | 'createdAt'>, seenAt: number) => !s.savedAt && (s.createdAt == null || s.createdAt > seenAt)
 function sharedSeen(uid: string | undefined): number {
   try {
     return Number(localStorage.getItem(SEEN_KEY + uid)) || 0
@@ -57,10 +61,14 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
 
   const unread = useSocial(unreadTotal)
   const shares = useSocial((s) => s.shares)
+  const cookbooks = useSocial((s) => s.cookbooks)
   const blocked = useSocial((s) => s.blocked)
-  // "New" recipes: arrived since I last looked at this list, and not saved yet.
+  // "New" recipes and cookbooks: arrived since I last looked at this list, and not saved yet.
   const [seenAt, setSeenAt] = useState(() => sharedSeen(user?.uid))
-  const fresh = useMemo(() => shareList({ shares, blocked }).filter((s) => isFresh(s, seenAt)).length, [shares, blocked, seenAt])
+  const fresh = useMemo(
+    () => shareList({ shares, blocked }).filter((s) => isFresh(s, seenAt)).length + cookbookShareList({ cookbooks, blocked }).filter((c) => isFresh(c, seenAt)).length,
+    [shares, cookbooks, blocked, seenAt],
+  )
   useEffect(() => {
     if (tab !== 'shared' || !user) return
     // marked seen on the way out, so the "New" dots stay while the list is open
@@ -77,7 +85,9 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
 
   // Friends' profiles are a tap away from here.
   useEffect(() => {
-    if (signedIn) preloadProfile()
+    if (!signedIn) return
+    preloadProfile()
+    preloadSharedCookbook()
   }, [signedIn])
 
   const ORDER: Tab[] = ['messages', 'shared', 'friends']
@@ -267,6 +277,7 @@ function ChatRow({ chat, me, count, enter, i }: { chat: Chat; me: string; count:
         <span className="inb-chat-bottom">
           <span className="inb-preview">
             {chat.lastKind === 'recipe' && <ChefHat size={14} className="inb-preview-icon" />}
+            {chat.lastKind === 'cookbook' && <BookOpen size={14} className="inb-preview-icon" />}
             {chat.lastFrom === me ? 'You: ' : ''}
             {chat.lastText}
           </span>
@@ -335,12 +346,26 @@ function BlockedSheet({ open, onClose }: { open: boolean; onClose: () => void })
 // Shared with you
 // ---------------------------------------------------------------------------
 
+type SharedItem = { kind: 'recipe'; share: Share; at: number } | { kind: 'cookbook'; cb: CookbookShare; at: number }
+
 function SharedWithYou({ seenAt }: { seenAt: number }) {
   const ready = useSocial((s) => s.ready)
   const shares = useSocial((s) => s.shares)
+  const cookbooks = useSocial((s) => s.cookbooks)
   const blocked = useSocial((s) => s.blocked)
+  // Recipes sent on their own, one by one; a cookbook's recipes show once, as their cookbook.
   const list = useMemo(() => shareList({ shares, blocked }), [shares, blocked])
-  const [first] = useState(() => new Set(list.map((s) => s.id)))
+  const books = useMemo(() => cookbookShareList({ cookbooks, blocked }), [cookbooks, blocked])
+  const items = useMemo(
+    () =>
+      [
+        // (still arriving: newest)
+        ...list.map((share): SharedItem => ({ kind: 'recipe', share, at: share.createdAt ?? Infinity })),
+        ...books.map((cb): SharedItem => ({ kind: 'cookbook', cb, at: cb.createdAt ?? Infinity })),
+      ].sort((a, b) => (a.at === b.at ? 0 : b.at > a.at ? 1 : -1)),
+    [list, books],
+  )
+  const [first] = useState(() => new Set([...list.map((s) => s.id), ...books.map((c) => c.id)]))
   // Save all: every recipe here not in my box yet, one after another.
   const recipes = useData((s) => s.recipes)
   const unsaved = useMemo(() => list.filter((s) => !savedCopyOf(recipes, s)), [list, recipes])
@@ -371,14 +396,14 @@ function SharedWithYou({ seenAt }: { seenAt: number }) {
     )
   }
   if (!ready) return <Skeleton />
-  if (list.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="empty">
         <div className="art">
           <Gift size={36} />
         </div>
         <h3>Nothing shared with you yet</h3>
-        <p>When a friend sends you a recipe, it lands here, ready to save to your box.</p>
+        <p>When a friend sends you a recipe or a cookbook, it lands here, ready to save to your box.</p>
       </div>
     )
   }
@@ -393,9 +418,86 @@ function SharedWithYou({ seenAt }: { seenAt: number }) {
           </button>
         </div>
       )}
-      {list.map((s, i) => (
-        <ShareCard key={s.id} share={s} isNew={isFresh(s, seenAt)} enter={first.has(s.id) ? 'stagger' : 'fade'} i={i} />
-      ))}
+      {items.map((it, i) =>
+        it.kind === 'recipe' ? (
+          <ShareCard key={it.share.id} share={it.share} isNew={isFresh(it.share, seenAt)} enter={first.has(it.share.id) ? 'stagger' : 'fade'} i={i} />
+        ) : (
+          <CookbookCard key={it.cb.id} cb={it.cb} isNew={isFresh(it.cb, seenAt)} enter={first.has(it.cb.id) ? 'stagger' : 'fade'} i={i} />
+        ),
+      )}
+    </div>
+  )
+}
+
+/** A cookbook a friend sent: its volume, who and when, their note, and Save (the whole cookbook, in one tap). */
+function CookbookCard({ cb, isNew, enter, i }: { cb: CookbookShare; isNew: boolean; enter: 'stagger' | 'fade'; i: number }) {
+  const p = usePerson(cb.from)
+  const all = useSocial((s) => s.shares)
+  const shares = useMemo(() => sharesIn(cb, Object.values(all)), [cb, all])
+  const recipes = useData((s) => s.recipes)
+  const collections = useData((s) => s.collections)
+  const plan = useMemo(() => planCookbookSave(cb, shares, recipes, collections), [cb, shares, recipes, collections])
+  const arriving = shares.length < cb.count
+  const done = !!plan.into && !plan.save.length && !plan.file.length && !arriving
+  const [busy, setBusy] = useState<string | null>(null)
+  const save = async () => {
+    if (busy) return
+    if (done) {
+      buzz('light')
+      nav.push({ name: 'collection', id: plan.into! })
+      return
+    }
+    if (arriving || !shares.length) {
+      openCookbookShare(cb.id)
+      return
+    }
+    setBusy(`0/${plan.save.length}`)
+    await saveCookbookNow(cb, shares, { onEach: (_s, _id, k, n) => setBusy(`${k + 1}/${n}`) })
+    setBusy(null)
+  }
+  return (
+    <div className={`inb-share inb-cookbook ${enter === 'stagger' && i < 10 ? 'enter-stagger' : 'enter-fade'}`} style={{ '--i': i, ...tint(cb.color ?? '#9d7fff') } as CSSProperties}>
+      <button
+        type="button"
+        className="inb-share-hit press"
+        onClick={() => {
+          buzz('light')
+          openCookbookShare(cb.id)
+        }}
+      >
+        <span className="inb-cookbook-vol">
+          <CookbookVolume book={cb} covers={coversOf(shares)} count={cb.count} />
+          {isNew && <span className="inb-new">New</span>}
+        </span>
+        <span className="inb-share-text">
+          <span
+            className="inb-share-from"
+            onClick={(e) => {
+              e.stopPropagation()
+              buzz('light')
+              openProfile(cb.from)
+            }}
+          >
+            <PersonAvatar uid={cb.from} size={20} />
+            {shortName(p, '…')} · {ago(cb.createdAt)}
+          </span>
+          <b className="display">{cb.name}</b>
+          <span className="inb-cookbook-count">
+            <BookOpen size={13} /> Cookbook · {recipeCount(cb.count)}
+          </span>
+          {cb.note && <span className="inb-share-note">“{cb.note}”</span>}
+        </span>
+      </button>
+      <button
+        type="button"
+        className={`inb-save ${done ? 'done' : ''}`}
+        onClick={() => void save()}
+        disabled={!!busy}
+        aria-label={done ? `Open ${cb.name}` : `Save the cookbook ${cb.name}`}
+      >
+        {busy ? <Spinner size={16} /> : done ? <Check size={16} strokeWidth={2.8} /> : null}
+        {busy ? `Saving ${busy}` : done ? 'Saved' : 'Save'}
+      </button>
     </div>
   )
 }

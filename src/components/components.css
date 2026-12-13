@@ -372,6 +372,19 @@
     transform: scale(1.35);
   }
 }
+/* A copy of something on its way somewhere as itself (lib/fly.ts flyCopy: a cookbook's volume into an avatar) */
+.fly-copy {
+  position: fixed;
+  z-index: 300;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.45));
+}
+.fly-copy > * {
+  width: 100%;
+  height: 100%;
+}
 /* A copy of a recipe photo on its way to a tab (lib/fly.ts) */
 .fly {
   position: fixed;

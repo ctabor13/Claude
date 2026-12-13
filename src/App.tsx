@@ -17,6 +17,7 @@ import { SettingsScreen } from './screens/Settings'
 import { Inbox } from './screens/Inbox'
 import { ChatScreen } from './screens/Chat'
 import { SharedRecipe } from './screens/SharedRecipe'
+import { SharedCookbookRoute } from './screens/SharedCookbookEntry'
 import { ProfileRoute, ShowcaseRoute } from './screens/ProfileEntry'
 import { DiscoverRoute } from './screens/DiscoverEntry'
 import { ImportRoute } from './screens/ImportEntry'
@@ -206,6 +207,9 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       break
     case 'shared':
       body = <SharedRecipe id={r.id} />
+      break
+    case 'cookbookShare':
+      body = <SharedCookbookRoute id={r.id} />
       break
     case 'profile':
       body = <ProfileRoute uid={r.uid} />
