@@ -20,6 +20,10 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
   it all up to a file (photos included) and restore or merge it later.
 - **Sync, if you want it.** Sign in (Google or email) and your recipes, photos, cookbooks, meal plan, shopping list and
   settings stay in step on every device. Signing in is optional: the app works the same signed out and offline.
+- **One kitchen, several cooks.** A shared device (a kitchen display, a family tablet) keeps everyone's account side by
+  side: tap the avatar in the corner to switch, with no signing in again, and each person's recipes stay their own.
+  *Settings > Accounts on this device* adds and removes accounts and can ask "Who's cooking?" when the app opens. Anyone
+  holding the device can switch into the accounts saved on it, so only add accounts there that the household shares.
 - **Share with friends.** Signed in, add friends by their @handle and send them a recipe (photo and all; your private
   notes stay yours), or a whole cookbook as one thing: one card in your chat, one cookbook in their inbox, saved in one
   tap as a cookbook of their own (with Undo). They save it in one tap, you both comment on it in one shared thread, and

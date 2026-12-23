@@ -308,7 +308,10 @@ export function Library() {
 /** "Good evening", and whose recipes these are when more than one person uses this device. */
 function Greeting() {
   const who = useAccounts((r) => (r.accounts.length > 1 ? (r.accounts.find((a) => a.uid === r.active) ?? null) : null))
-  return <>{who ? `${greeting()}, ${firstName(who)}` : greeting()}</>
+  const g = greeting()
+  if (!who) return <>{g}</>
+  // "Good evening, Karen"; "Late night snack, Karen?"
+  return <>{g.endsWith('?') ? `${g.slice(0, -1)}, ${firstName(who)}?` : `${g}, ${firstName(who)}`}</>
 }
 
 /** Messages and recipes friends sent, with the unread count. Only in builds with accounts. */

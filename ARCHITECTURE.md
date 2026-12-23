@@ -28,6 +28,8 @@ src/
   lib/haptics.ts        buzz(kind): haptic feedback honouring the setting
   lib/images.ts         image refs -> URLs (useImageUrl), storeImage() for user photos
   lib/persist.ts        IndexedDB -> localStorage -> memory fallback
+  lib/accounts/         the accounts on this device (registry), each one's recipes under its own key (slots)
+  lib/photoPins.ts      photos other accounts on the device still use (deleteImage keeps them)
   lib/cloud/            accounts (Firebase Auth), profiles + @handles, local-first sync to Firestore (lazy-loaded)
   lib/cloud/social/     sharing recipes, comment threads, one-to-one messages, blocking, friend profiles (Firestore lazy)
   lib/dates.ts          local "YYYY-MM-DD" keys, week helpers, Intl formatting
@@ -233,21 +235,69 @@ lib/cloud/
                         pending, error, join (the first-sync question), choose(mode), retry()
   errors.ts      main   CloudError + toCloudError/friendlyMessage: every failure becomes a sentence; never show raw codes
   handles.ts     main   handle rules (3-20 of a-z 0-9 _ .), normalizeHandle, suggestHandle
-  hint.ts        main   localStorage note of who is signed in (instant account UI at launch; Firebase loads only to resume)
+  accounts.ts    main   the accounts UI: useAccountUI (switcher, sign-in intent, remove question, "Who's cooking?", the
+                        curtain), switchAccount, addAccount, signInAgain, askRemove / removeFromDevice, setWhosCooking
+  hint.ts        main   the @handle prompt's note; the old "who is signed in" note (read once, into the registry)
   core.ts        lazy   pure sync logic: hashing, detectLocal, decide (LWW), encode/decode envelopes, planJoin, resolveJoin
-  firebase.ts    lazy   createFirebase(config, opts) / firebase(): app + Auth + Firestore (memory cache) + emulators
-  session.ts     lazy   Firebase Auth flows, profile bootstrap, starts/stops the SyncEngine for the signed-in user
+  firebase.ts    lazy   createFirebase(config, opts); one app per account (fbFor(name)); firebase(): the one showing
+  session.ts     lazy   sign-in (every sign-in adds an account), switching, removing, signing out, profile bootstrap,
+                        starts/stops the SyncEngine for the person showing
   sync.ts        lazy   SyncEngine (see below)
   profiles.ts    lazy   getProfile, getProfiles, findByHandle, handleStatus, ensureProfile, updateProfileFields, claimHandle
   images.ts      lazy   photo encode (<=1000px JPEG, base64) and device photo storage adapter
 ```
 
-UI: the Account group at the top of Settings (`screens/Settings.tsx`), and `components/AccountSheets.tsx` (sign-in sheet
+UI: the Account and "Accounts on this device" groups at the top of Settings (`screens/Settings.tsx`),
+`components/Accounts.tsx` (the avatar in the Library header, the switcher sheet, "Who's cooking?", the curtain over a
+switch, the remove question; `AccountsHost` in App holds them), and `components/AccountSheets.tsx` (sign-in sheet
 with Google + email/password + create account + forgot password, the @handle prompt, the first-sync question, `Avatar`).
+
+**Accounts side by side (lib/accounts, session.ts).** Several people can use one device (a shared kitchen screen) and
+switch in one tap, with no signing in again and no "how to combine" question.
+- *Sessions:* each account has its own named Firebase app (`registry.app`: `'[DEFAULT]'` for the account a device had
+  before, `acct-<random>` for later ones), and Firebase Auth keeps each app's session in that app's own storage. No
+  password is ever stored. `firebase()` is the app of the person showing (`setActiveApp`). Every sign-in happens on a
+  fresh app no saved account uses, then joins the list (`completeSignIn`). Apps stay alive until their account leaves.
+- *Registry* (`lib/accounts/registry.ts`, localStorage `mise:accounts`, `useAccounts`): the saved accounts (uid, app,
+  name, email, photo, handle, addedAt, usedAt, `expired` when the session here ended), `active` (whose recipes are
+  showing; null: this device's own, nobody signed in) and `whosCooking`. Pure operations are unit-tested.
+- *Recipes per person* (`lib/accounts/slots.ts`, `useData.slot`): each account's data is saved under `data:<uid>`;
+  `data` is this device's own (signed-out) recipes. `useData` saves under the key of whoever's showing (`slotSaver`);
+  `swapSlot(key, data)` lands the last change under the old key, then shows the new data. The sync bookkeeping is per
+  account already (`cloud:sync:<uid>`, now version 2: kept beside `data:<uid>`).
+- *Switching* (`session.activate`): the curtain covers the screen and screens on top close; useAuth goes to `loading`
+  (social, links, push and the showcase follow it, so they stop); the outgoing person's push registration is removed
+  (stale ones are retried with that account's own session: `push stalePush`); their engine closes (bookkeeping saved)
+  and their recipes are saved; the registry's `active` changes and the incoming recipes show at once; then the
+  incoming session is watched (`onAuthStateChanged`), and their sync resumes from its own bookkeeping. Modules that keep a
+  Firestore handle (social, links, showcase) take a fresh one when `accountEpoch()` changes. The device's keys
+  (`aiKey`, `corsProxy`) are carried over on every switch, set or cleared: a household shares them.
+- *Never across accounts:* an engine only starts on its own account's slot, stops the moment another slot shows
+  (`LocalSide.live`, checked before it reads, sends or deletes anything), and a start that was overtaken gives up
+  (`engineGen`). The showcase and the links queue check the slot too. `accounts.cloud.test.ts` switches back and forth
+  and checks there is not a single cross-write.
+- *Adding* a second account starts it with its own recipes from the cloud (an empty slot, its bookkeeping cleared):
+  nothing merged, nothing asked. Only the first account on a device takes the device's own recipes (and may ask how they
+  join the account). *Sign out* signs the person showing out; their recipes stay as the device's own (an earlier copy
+  of what the device had first), and the other accounts stay. *Remove from this device* signs an account out here and
+  deletes its recipes, bookkeeping, showcase key and earlier copies (`dropSnapshots`); removing the one showing switches
+  to the most recently used other account first, else to the device's own recipes.
+- *Photos* are shared by id across slots: each slot not showing pins the photos it uses (`lib/photoPins`, read at
+  launch by `loadPins`), and `deleteImage` keeps a pinned photo. *Earlier copies* carry an `owner` and are listed and
+  pruned per person.
+- *Moving a device signed in before* (`slots.migrateLegacy`, first launch of this build): the old "who is signed in"
+  note becomes the first saved account (app `'[DEFAULT]'`, so its session carries on); its recipes move from `data` to
+  `data:<uid>` (an earlier copy first, read back before anything is removed), its bookkeeping is marked version 2 (a
+  build from before would join the account afresh rather than resume against other recipes), then `data` goes.
+- *"Who's cooking?"* (Settings, off by default): with two or more accounts saved, a picker of big avatar tiles at
+  launch and after 30 minutes away. Anyone holding the device can switch into any saved account: the UI says so where
+  accounts are added.
+- *Notifications:* only the person showing has a registration for this device (`users/{uid}/devices/{id}`).
 
 **Sign-in.** Email + password is the Firebase JS SDK everywhere. Google: on Android, `@capacitor-firebase/authentication`
 signs in natively (Google refuses OAuth in WebViews) with `skipNativeAuth: true` (capacitor.config.ts) and returns an ID
-token; the JS SDK signs in with `signInWithCredential`. On the web, `signInWithPopup`. An APK built without
+token; the JS SDK signs in with `signInWithCredential`. On the web, `signInWithPopup` with `prompt: 'select_account'` (adding a second Google account must not
+quietly pick the first again); on Android, adding an account signs the native plugin out first so the chooser shows. An APK built without
 `google-services.json` has no native plugin (it fails to load and Capacitor skips it), and Google sign-in says so.
 
 **Data model (Firestore).**
@@ -300,7 +350,9 @@ together with the profile pointing at them), deletable by their owner; everythin
   the rest. Its photo travels as a separate image document.
 - Map errors through `friendlyMessage()`.
 
-**Tests.** `core.test.ts` (pure logic) runs in `npm test`. `npm run test:cloud` runs `*.cloud.test.ts` (sync engine with
+**Tests.** `core.test.ts` (pure logic) runs in `npm test`. `lib/accounts/registry.test.ts` and `slots.test.ts` (the
+registry, moving a device signed in before, swapping recipes, photo pins) too. `npm run test:cloud` runs `*.cloud.test.ts`
+(`accounts.cloud.test.ts`: two people on one device, adding, switching back and forth, removing, signing out; sync engine with
 two to four devices, profiles + handles, security rules) against the Auth + Firestore emulators via
 `firebase emulators:exec`; those files skip themselves when no emulator is running.
 

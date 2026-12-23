@@ -40,7 +40,7 @@
 .sw-pane {
   display: grid;
   gap: 12px;
-  padding: 6px var(--pad) 18px;
+  padding-bottom: 6px;
 }
 .sw-list {
   display: grid;

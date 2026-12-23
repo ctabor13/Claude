@@ -35,7 +35,7 @@ import { isNative } from '../platform'
 import { uid as randomId } from '../id'
 import { deleteImage } from '../images'
 import { pinSlot, unpinSlot } from '../photoPins'
-import { dropSnapshots, emptiesCookbooks, takeSnapshot } from '../safety'
+import { dailySnapshot, dropSnapshots, emptiesCookbooks, takeSnapshot } from '../safety'
 import {
   activeAccount, bumpAccountEpoch, changeRegistry, cloudUserOf, findAccount, freeAppName, nextAccount, ownerTag, readRegistry,
   removeAccount as unlist, setActive, slotKey, syncStateKey, updateAccount, upsertAccount, type SavedAccount,
@@ -315,7 +315,7 @@ async function activate(to: SavedAccount | null, fresh?: 'device' | 'empty'): Pr
     watchActive()
   }
   if (covered) curtain.done(covered)
-  void import('../safety').then((m) => m.dailySnapshot(useData.getState(), Date.now(), ownerTag(to?.uid ?? null)))
+  void dailySnapshot(useData.getState(), Date.now(), ownerTag(to?.uid ?? null))
   if (isNative) void cleanupStalePush()
 }
 
