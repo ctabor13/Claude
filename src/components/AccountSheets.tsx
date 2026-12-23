@@ -281,7 +281,7 @@ function SignInBody({ mode, setMode, onDone, intent }: { mode: Mode; setMode: (m
       </p>
       <p className="acct-fine">
         <ShieldCheck size={15} />
-        <span>Your recipes stay on this phone too, and keep working offline. Your Anthropic key never leaves it.</span>
+        <span>Your recipes stay on this device too, and keep working offline.</span>
       </p>
     </div>
   )

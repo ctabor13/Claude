@@ -23,14 +23,15 @@ import { usePhoneReducesMotion } from '../lib/motionPref'
 import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
 import {
-  accountName, addAccount, askRemove, friendlyMessage, handleAsked, markHandleAsked, setWhosCooking, signInAgain, switchAccount,
-  useAccounts, useAuth, useSync, type SavedAccount,
+  accountName, addAccount, askRemove, cloudEnabled, friendlyMessage, handleAsked, markHandleAsked, setWhosCooking, signInAgain,
+  switchAccount, useAccounts, useAuth, useSync, type SavedAccount,
 } from '../lib/cloud'
 import { Avatar, HandleSheet, JoinSheet } from '../components/AccountSheets'
 import {
-  ArchiveRestore, Bell, BellOff, BookHeart, Heart, LogIn, MessageCircle, MessagesSquare, MonitorPlay, Star, UserPlus, UserRound,
-  Users, X,
+  ArchiveRestore, Bell, BellOff, BookHeart, Heart, KeyRound, LogIn, MessageCircle, MessagesSquare, MonitorPlay, Star, UserPlus,
+  UserRound, Users, X,
 } from 'lucide-react'
+import { setKeysInAccount, useAccountKeys } from '../lib/cloud/keys'
 import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
 import { enablePush, openNotificationSettings, setPushPref, usePush } from '../lib/cloud/push'
 import { looksLikeYouTubeKey, setYouTubeKey, useYouTubeKey } from '../lib/videos/key'
@@ -360,6 +361,7 @@ export function SettingsScreen() {
             <ProxyField value={settings.corsProxy ?? ''} onChange={(v) => set({ corsProxy: v.trim() || undefined })} />
           )}
           {!isNative && <YouTubeKeyField />}
+          <AccountKeysRow />
         </Group>
 
         <Group title="Your data" index={4}>
@@ -1250,9 +1252,45 @@ function AiKeyField({ value, onChange }: { value: string; onChange: (v: string) 
           ? 'Anthropic keys start with sk-ant-'
           : check.state === 'bad'
             ? check.msg
-            : 'Lets Claude read captions, video transcripts and photos of cookbook pages. The key stays on this phone and is never put in backups. Each import costs a few cents on your Anthropic account.'}
+            : 'Lets Claude read captions, video transcripts and photos of cookbook pages, and answer your cooking questions. It is never put in backups. Each use costs a few cents on your Anthropic account.'}
       </p>
     </div>
+  )
+}
+
+/**
+ * Keys that stay with the account: on, the Anthropic (and YouTube) key is saved privately in the account and every
+ * device signed in to it fills it in, so the Echo Show never needs it typed. Shown while signed in.
+ */
+function AccountKeysRow() {
+  const auth = useAuth((s) => s.status)
+  const ready = useAccountKeys((s) => s.ready)
+  const saved = useAccountKeys((s) => s.saved)
+  const busy = useAccountKeys((s) => s.busy)
+  if (!cloudEnabled || auth !== 'signedIn') return null
+  const sub = !ready
+    ? 'Checking your account…'
+    : saved
+      ? 'Saved privately in your account. Any phone, tablet or Echo Show you sign in on fills it in by itself.'
+      : 'Off: each device needs its own key. Turn on to save it privately in your account, so devices you sign in on fill it in.'
+  return (
+    <SwitchRow
+      tint={TINT.ai}
+      icon={busy ? <Spinner /> : <KeyRound size={18} />}
+      title="Keep my key with my account"
+      sub={sub}
+      on={saved}
+      onChange={(on) => {
+        if (busy || !ready) return
+        void setKeysInAccount(on)
+          .then((ok) => {
+            if (!on) toast({ text: 'Taken out of your account. Devices that have it keep it.', icon: 'check' })
+            else if (ok) toast({ text: 'Saved with your account', icon: 'check' })
+            else toast({ text: 'Add your key above first', icon: 'info' })
+          })
+          .catch(() => toast({ text: 'Couldn’t reach your account. Try again.', icon: 'info' }))
+      }}
+    />
   )
 }
 
@@ -1387,7 +1425,7 @@ function YouTubeKeyField() {
           ? 'YouTube keys start with AIza'
           : check.state === 'bad'
             ? check.msg
-            : 'In a browser, YouTube only answers searches made with a key (free from Google Cloud, with the YouTube Data API turned on). The Android app doesn’t need one. The key stays on this device and is never put in backups.'}
+            : 'In a browser, YouTube only answers searches made with a key (free from Google Cloud, with the YouTube Data API turned on). The Android app doesn’t need one. It is never put in backups.'}
       </p>
     </div>
   )

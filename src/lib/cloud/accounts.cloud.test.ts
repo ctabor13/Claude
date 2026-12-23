@@ -47,6 +47,7 @@ describe.skipIf(!RUN)('accounts side by side on one device (emulators)', () => {
   /** every sync phase the device went through */
   const phases: string[] = []
   let stopLinks: () => void = () => {}
+  let stopKeys: () => void = () => {}
 
   beforeAll(async () => {
     vi.stubEnv('VITE_FIREBASE_EMULATOR', '1')
@@ -91,6 +92,7 @@ describe.skipIf(!RUN)('accounts side by side on one device (emulators)', () => {
 
   afterAll(async () => {
     stopLinks()
+    stopKeys()
     const { deleteApp, getApps } = await import('firebase/app')
     await Promise.all(getApps().map((a) => deleteApp(a).catch(() => {})))
     vi.unstubAllEnvs()
@@ -256,5 +258,23 @@ describe.skipIf(!RUN)('accounts side by side on one device (emulators)', () => {
     await settled()
     expect(ids()).toHaveLength(4)
     expect(phases).not.toContain('choose')
+  }, T)
+
+  it('adding Chris back beside Karen: his recipes from his account; the account keys follow whoever is showing', async () => {
+    const keys = await import('./keys')
+    stopKeys = keys.initAccountKeys()
+    await until('Karen’s account keys', () => keys.useAccountKeys.getState().uid === karen && keys.useAccountKeys.getState().ready)
+    phases.length = 0
+    await useAuth.getState().signInWithEmail(chrisEmail, PASSWORD)
+    await until('Chris’s recipes', () => ids().includes('c1'))
+    await settled()
+    expect(phases).not.toContain('choose')
+    expect(ids()).toHaveLength(2)
+    await until('Chris’s account keys, read with his session', () => keys.useAccountKeys.getState().uid === chris && keys.useAccountKeys.getState().ready)
+    await switchTo(karen)
+    await until('Karen’s again', () => keys.useAccountKeys.getState().uid === karen && keys.useAccountKeys.getState().ready)
+    await settled()
+    expect(await cloudIds(chrisCloud, chris)).toHaveLength(2)
+    expect(await cloudIds(karenCloud, karen)).toHaveLength(4)
   }, T)
 })

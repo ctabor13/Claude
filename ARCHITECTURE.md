@@ -270,7 +270,8 @@ switch in one tap, with no signing in again and no "how to combine" question.
   (stale ones are retried with that account's own session: `push stalePush`); their engine closes (bookkeeping saved)
   and their recipes are saved; the registry's `active` changes and the incoming recipes show at once; then the
   incoming session is watched (`onAuthStateChanged`), and their sync resumes from its own bookkeeping. Modules that keep a
-  Firestore handle (social, links, showcase) take a fresh one when `accountEpoch()` changes. The device's keys
+  Firestore handle (social, links, showcase, the account keys in `lib/cloud/keys`) take a fresh one when
+  `accountEpoch()` changes. The device's keys
   (`aiKey`, `corsProxy`) are carried over on every switch, set or cleared: a household shares them.
 - *Never across accounts:* an engine only starts on its own account's slot, stops the moment another slot shows
   (`LocalSide.live`, checked before it reads, sends or deletes anything), and a start that was overtaken gives up
