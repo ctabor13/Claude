@@ -166,7 +166,7 @@ export async function stalePush(): Promise<string[]> {
   return (await load<string[]>(STALE_KEY)) ?? []
 }
 
-async function markStalePush(uid: string): Promise<void> {
+export async function markStalePush(uid: string): Promise<void> {
   const list = await stalePush()
   if (!list.includes(uid)) await save(STALE_KEY, [...list, uid])
 }

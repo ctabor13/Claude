@@ -250,13 +250,14 @@ function whenDataReady(): Promise<void> {
 // Switching
 // ---------------------------------------------------------------------------
 
+/** set while a switch is under way: sign-in state reported meanwhile is for the person leaving, and ignored */
+let activating = false
+
 /**
  * Shows `to`'s recipes (null: this device's own) and hands everything over to their session.
  *   fresh 'device': a new account takes this device's own recipes (the first sign-in on it);
  *   fresh 'empty':  a new account starts with nothing here, and its own recipes arrive from the cloud.
  */
-let activating = false
-
 async function activate(to: SavedAccount | null, fresh?: 'device' | 'empty'): Promise<void> {
   const from = readRegistry().active
   const leaving = from && useAuth.getState().status === 'signedIn' ? from : null
@@ -272,6 +273,8 @@ async function activate(to: SavedAccount | null, fresh?: 'device' | 'empty'): Pr
     // 2. Their notifications stop here (with their session, which is still the active app). Offline, the removal waits
     //    in that app's queue and is retried later (push stalePush), so the switch never waits long for it.
     if (leaving) await withTimeout(forgetPush(leaving), 1500)
+    // Switched away before their session had resumed (a pick at launch): their registration goes later, with it.
+    else if (from && isNative) await import('./push').then((m) => m.markStalePush(from)).catch(() => {})
     // 3. Their sync stops, its bookkeeping saved; their recipes are saved under their own key.
     await closeEngine()
     await useData.getState().flushSaves()
@@ -620,8 +623,8 @@ async function cleanupStalePush(): Promise<void> {
     const push = await import('./push')
     const reg = readRegistry()
     for (const uid of await push.stalePush()) {
-      if (uid === reg.active && useAuth.getState().status === 'signedIn') {
-        // Showing again: its registration is current, not stale.
+      if (uid === reg.active) {
+        // Showing again: its registration is the current one (push registers it again), not stale.
         await push.clearStalePush(uid)
         continue
       }
