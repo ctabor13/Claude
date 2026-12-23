@@ -25,6 +25,7 @@ import { ScanRoute } from './screens/ScanEntry'
 import { FileImportRoute } from './screens/FileImportEntry'
 import { initSocial } from './lib/cloud/social'
 import { initLinks } from './lib/cloud/links'
+import { initAccountKeys } from './lib/cloud/keys'
 import { initPush } from './lib/cloud/push'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
@@ -70,6 +71,8 @@ export default function App() {
   useEffect(() => initSocial(), [])
   // Links sent from the web version: the phone imports them, the web hears when they're done.
   useEffect(() => initLinks(), [])
+  // The Anthropic and YouTube keys stay with the account: a device signed in to it fills them in (the Echo can't paste).
+  useEffect(() => initAccountKeys(), [])
   // Android notifications for messages, recipes and comments: taps open them; the phone registers while signed in.
   useEffect(() => initPush(), [])
 

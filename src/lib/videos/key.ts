@@ -1,5 +1,5 @@
-// The optional YouTube Data API key for the browser version (Settings > Import). Stored only on this device, outside
-// the synced settings: it never goes to the account or into a backup. The Android app doesn't need one: it reads
+// The optional YouTube Data API key for the browser version (Settings > Import). Stored on this device, outside
+// the synced settings and never in a backup; ../cloud/keys can keep it with the account. The Android app doesn't need one: it reads
 // YouTube's own search page.
 import { create } from 'zustand'
 
