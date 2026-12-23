@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { coverUrl } from '../data/covers'
 import { load, remove, save } from './persist'
 import { uid } from './id'
+import { isPinned, whenPinsReady } from './photoPins'
 
 const objectUrls = new Map<string, string>()
 
@@ -168,6 +169,9 @@ export async function storeImage(file: Blob, maxSide = 1400): Promise<{ ref: str
 
 export async function deleteImage(image?: string | null) {
   if (!image?.startsWith('img:')) return
+  // Another account's recipes on this device may use the same photo (lib/photoPins): then it stays.
+  await whenPinsReady()
+  if (isPinned(image)) return
   const u = objectUrls.get(image)
   if (u) URL.revokeObjectURL(u)
   objectUrls.delete(image)

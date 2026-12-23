@@ -14,6 +14,7 @@ import { useData } from '../../../store/data'
 import { load, save } from '../../persist'
 import { onIdle } from '../../motion'
 import { useAuth } from '../auth'
+import { accountEpoch, slotKey } from '../../accounts/registry'
 import { useSync } from '../syncStatus'
 import { CloudError, toCloudError } from '../errors'
 import { loadCloud } from '..'
@@ -23,8 +24,14 @@ import {
 
 type Api = typeof import('./profileApi')
 
+/** Firestore for the person showing; taken afresh after a switch (lib/accounts/registry accountEpoch). */
+let cloudEpoch = -1
 let cloudP: Promise<{ db: Firestore; api: Api }> | null = null
 function cloud(): Promise<{ db: Firestore; api: Api }> {
+  if (cloudEpoch !== accountEpoch()) {
+    cloudEpoch = accountEpoch()
+    cloudP = null
+  }
   cloudP ??= Promise.all([loadCloud(), import('./profileApi')])
     .then(([c, api]) => ({ db: c.db, api }))
     .catch((err: unknown) => {
@@ -151,6 +158,8 @@ class Publisher {
         const saved = await load<Saved>(STORE_KEY + this.uid)
         this.published = saved && Date.now() - saved.at < STALE_MS ? saved : { keys: await c.api.publishedKeys(c.db, this.uid), at: Date.now() }
       }
+      // Only ever this person's own recipes (another account's may be showing by now: lib/accounts).
+      if (this.stopped || useData.getState().slot !== slotKey(this.uid)) return
       const { recipes, settings } = useData.getState()
       const picks = pickShowcase(Object.values(recipes), showcasePrefs(settings))
       const retry = new Set<ID>()

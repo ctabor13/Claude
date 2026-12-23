@@ -1,4 +1,4 @@
-// Firebase app, Auth and Firestore. Lazy: only ever reached through dynamic import(), so the SDK lives in its
+// Firebase apps, Auth and Firestore. Lazy: only ever reached through dynamic import(), so the SDK lives in its
 // own chunks and never weighs on the main bundle (and never loads at all when accounts are off).
 import { deleteApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app'
 import {
@@ -13,6 +13,7 @@ import {
 import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache, type Firestore } from 'firebase/firestore'
 import { EMULATOR_PORTS, emulator, emulatorHost, firebaseConfig } from './config'
 import { CloudError } from './errors'
+import { DEFAULT_APP } from '../accounts/registry'
 
 export interface Fb {
   app: FirebaseApp
@@ -48,18 +49,48 @@ export function createFirebase(config: FirebaseOptions, opts: FbOptions = {}): F
   return { app, auth, db }
 }
 
-let main: Fb | null = null
+// One Firebase app per account used on this device (lib/accounts/registry: `app`). Each keeps that account's session in
+// its own storage (Firebase Auth's persistence is per app name), so switching never signs anyone in again and no
+// password is ever kept. Apps are made when first needed and stay until their account leaves the device.
+const apps = new Map<string, Fb>()
+/** the app of the account whose recipes are showing (or the one sign-in uses while nobody is signed in) */
+let active: string = DEFAULT_APP
 
-/** The app's Firebase client, created on first use. Throws when this build has no Firebase config. */
-export function firebase(): Fb {
-  if (main) return main
+/** The Firebase client of one app, made on first use. Throws when this build has no Firebase config. */
+export function fbFor(name: string): Fb {
+  const have = apps.get(name)
+  if (have) return have
   if (!firebaseConfig) throw new CloudError('Accounts aren’t set up in this build yet.', 'cloud/disabled')
-  main = createFirebase(firebaseConfig, { emulatorHost: emulator ? emulatorHost : null })
-  return main
+  const fb = createFirebase(firebaseConfig, { name, emulatorHost: emulator ? emulatorHost : null })
+  apps.set(name, fb)
+  return fb
+}
+
+/** Makes this app the one firebase() returns: the account whose recipes are showing. */
+export function setActiveApp(name: string): Fb {
+  active = name
+  return fbFor(name)
+}
+
+export function activeAppName(): string {
+  return active
+}
+
+/** The Firebase client of the person whose recipes are showing. Throws when this build has no Firebase config. */
+export function firebase(): Fb {
+  return fbFor(active)
+}
+
+/** An account left this device: its app goes (signed out first by the caller). */
+export async function dropApp(name: string): Promise<void> {
+  const fb = apps.get(name)
+  apps.delete(name)
+  if (fb) await deleteApp(fb.app).catch(() => {})
 }
 
 /** Tears down every Firebase app (tests). */
 export async function disposeFirebase(): Promise<void> {
-  main = null
+  apps.clear()
+  active = DEFAULT_APP
   await Promise.all(getApps().map((a) => deleteApp(a)))
 }

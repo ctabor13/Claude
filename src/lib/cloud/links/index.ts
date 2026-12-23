@@ -10,6 +10,7 @@
 import { create } from 'zustand'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import { useAuth } from '../auth'
+import { accountEpoch, slotKey } from '../../accounts/registry'
 import { cloudEnabled } from '../config'
 import { CloudError } from '../errors'
 import { useSync } from '../syncStatus'
@@ -45,8 +46,14 @@ interface Cloud {
   db: Firestore
   api: Api
 }
+/** Firestore for the person showing; taken afresh after a switch (lib/accounts/registry accountEpoch). */
+let cloudEpoch = -1
 let cloudP: Promise<Cloud> | null = null
 function cloud(): Promise<Cloud> {
+  if (cloudEpoch !== accountEpoch()) {
+    cloudEpoch = accountEpoch()
+    cloudP = null
+  }
   cloudP ??= Promise.all([loadCloud(), import('./api')])
     .then(([c, api]) => ({ db: c.db, api }))
     .catch((err: unknown) => {
@@ -241,7 +248,8 @@ class Session {
     }
     try {
       const parsed = await importFromUrl(l.url)
-      if (this.stopped) return
+      // Stopped, or someone else's recipes are showing now (lib/accounts): it stays queued for this person.
+      if (this.stopped || useData.getState().slot !== slotKey(this.uid)) return
       const id = useData.getState().addRecipe(draftToRecipe(parsed))
       const title = useData.getState().recipes[id]?.title || parsed.title || null
       // Every recipe lives in a cookbook: this one goes into its best guess (Change in the toast).

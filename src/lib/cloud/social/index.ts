@@ -12,6 +12,7 @@ import type { ID, Recipe } from '../../../types'
 import type { Profile } from '../profiles'
 import type { CloudPhoto } from '../images'
 import { useAuth } from '../auth'
+import { accountEpoch } from '../../accounts/registry'
 import { CloudError, OFFLINE, toCloudError } from '../errors'
 import { loadCloud } from '..'
 import { useData } from '../../../store/data'
@@ -72,8 +73,14 @@ interface Cloud {
   api: Api
 }
 
+/** Firestore for the person showing; taken afresh after a switch (lib/accounts/registry accountEpoch). */
+let cloudEpoch = -1
 let cloudP: Promise<Cloud> | null = null
 function cloud(): Promise<Cloud> {
+  if (cloudEpoch !== accountEpoch()) {
+    cloudEpoch = accountEpoch()
+    cloudP = null
+  }
   cloudP ??= Promise.all([loadCloud(), import('./api')])
     .then(([c, api]) => ({ db: c.db, profiles: c.profiles, api }))
     .catch((err: unknown) => {

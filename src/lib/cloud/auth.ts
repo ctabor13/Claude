@@ -21,13 +21,19 @@ export interface AuthState {
   user: CloudUser | null
   /** the profile document has been read, so `user.handle` is known */
   profileReady: boolean
-  /** Native Google sign-in on Android (popup on the web). Throws CloudError; a cancelled sign-in throws a silent one. */
+  /**
+   * Every sign-in adds the account to this device (beside any already here) and shows its recipes. Native Google
+   * sign-in on Android (popup on the web). Throws CloudError; a cancelled sign-in throws a silent one.
+   */
   signInWithGoogle(): Promise<void>
   signInWithEmail(email: string, password: string): Promise<void>
   signUpWithEmail(email: string, password: string, name?: string): Promise<void>
   /** Sends a reset email. Succeeds without saying whether the account exists. */
   resetPassword(email: string): Promise<void>
-  /** Stops syncing and signs out. Everything stays on this device. */
+  /**
+   * Signs the person showing out of this device: their recipes stay here as the device's own; other accounts saved here
+   * stay too. (Switching and removing accounts: ./accounts.)
+   */
   signOut(): Promise<void>
   /** Claims a unique @handle (3-20 of a-z 0-9 _ .). Throws CloudError 'cloud/handle-taken' / 'cloud/handle-invalid'. */
   setHandle(handle: string): Promise<void>

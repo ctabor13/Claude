@@ -34,6 +34,7 @@ import {
 import type { Data, RemotePatch } from '../../store/data'
 import type { Recipe } from '../../types'
 import * as core from './core'
+import { syncStateKey as stateKey } from '../accounts/registry'
 import { toCloudError } from './errors'
 import { encodePhoto, type CloudPhoto, type PhotoIO } from './images'
 
@@ -54,6 +55,11 @@ export interface SyncSnapshot {
 
 /** The device's data, as the engine sees it. The app passes useData; tests pass a second store. */
 export interface LocalSide {
+  /**
+   * False once this data is no longer the engine's account's (someone else's recipes are showing: lib/accounts). The
+   * engine then stops on the spot and touches nothing more, so one person's recipes never reach another's account.
+   */
+  live?(): boolean
   get(): Data
   subscribe(fn: () => void): () => void
   apply(patch: RemotePatch): void
@@ -102,7 +108,7 @@ const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000]
 const PHOTO_GC_MS = 20_000
 const MAX_DOWNLOADS = 4
 
-export const stateKey = (uid: string) => `cloud:sync:${uid}`
+export { stateKey }
 
 export class SyncEngine {
   private readonly d: SyncDeps
@@ -188,7 +194,7 @@ export class SyncEngine {
       const id = photoOf(r)
       if (id && !onPhone.has(id) && (await this.d.photos.read(id).catch(() => undefined))) onPhone.add(id)
     }
-    if (this.stopped) return
+    if (this.gone()) return
     // From here on nothing awaits, so no local edit can slip in between reading the data and replacing it.
     const before = this.d.local.get()
     const next = core.resolveJoin(before, ctx.data, ctx.settings, mode)
@@ -251,6 +257,22 @@ export class SyncEngine {
     this.subs.clear()
   }
 
+  /** The data isn't this account's any more: stop without saving anything more (see LocalSide.live). */
+  private gone(): boolean {
+    if (this.stopped) return true
+    if (!this.d.local.live || this.d.local.live()) return false
+    this.stop(false)
+    return true
+  }
+
+  /** Stops, and resolves once the bookkeeping is saved (switching accounts: the next start picks up from it). */
+  async close(): Promise<void> {
+    const st = this.st
+    const running = !this.stopped
+    this.stop(false)
+    if (st && running) await this.d.kv.save(stateKey(this.d.uid), st).catch(() => {})
+  }
+
   /** Forget this device's sync bookkeeping for the account (sign-out). The local data itself stays. */
   async forget(): Promise<void> {
     this.stop(false)
@@ -281,7 +303,7 @@ export class SyncEngine {
       this.fail(err, () => void this.join())
       return
     }
-    if (this.stopped) return
+    if (this.gone()) return
     this.retries = 0
     this.joinCtx = account
     const plan = core.planJoin(this.d.local.get(), account.data)
@@ -334,6 +356,7 @@ export class SyncEngine {
   // -------------------------------------------------------------------------
 
   private run(): void {
+    if (this.gone()) return
     const st = this.st!
     this.set({ phase: 'running', join: null })
     this.refs = core.imageIdsOf(this.d.local.get().recipes)
@@ -430,6 +453,7 @@ export class SyncEngine {
 
   /** Remote versions in: judge each against ours, apply the winners in one store update. */
   private receive(kind: core.SyncKind, remotes: core.Remote[]): void {
+    if (this.gone()) return
     const st = this.st!
     // Date our own unsynced edits first, so they are judged fairly.
     this.detect()
@@ -531,7 +555,7 @@ export class SyncEngine {
   }
 
   private applyReleases(): void {
-    if (this.stopped || !this.st) return
+    if (this.gone() || !this.st) return
     const batch = this.releases.splice(0)
     this.detect()
     const patch: RemotePatch = {}
@@ -582,7 +606,7 @@ export class SyncEngine {
 
   /** Photos recipes use that this device doesn't have (an earlier download timed out): fetch them quietly. */
   private async fetchMissingPhotos(): Promise<void> {
-    if (this.stopped || !this.isOnline()) return
+    if (this.gone() || !this.isOnline()) return
     for (const id of core.imageIdsOf(this.d.local.get().recipes)) {
       if (this.stopped) return
       if (!(await this.d.photos.read(id).catch(() => undefined))) void this.download(id).catch(() => {})
@@ -591,6 +615,7 @@ export class SyncEngine {
 
   /** Uploads photos used by recipes that the server doesn't have yet. Resolves once they are confirmed. */
   private async uploadPhotos(): Promise<void> {
+    if (this.gone()) return
     const st = this.st!
     const want = [...core.imageIdsOf(this.d.local.get().recipes)].filter((id) => !st.images[id] && !this.badPhotos.has(id))
     if (!want.length) return
@@ -639,7 +664,7 @@ export class SyncEngine {
 
   /** Dates local changes since the last look. */
   private detect(): void {
-    if (!this.st || this.snap.phase !== 'running') return
+    if (!this.st || this.snap.phase !== 'running' || this.gone()) return
     if (core.detectLocal(this.st, this.d.local.get(), this.now())) {
       this.collectPhotos()
       this.persist()
@@ -663,7 +688,7 @@ export class SyncEngine {
   }
 
   private canSend(): boolean {
-    return !this.stopped && this.snap.phase === 'running' && this.isOnline() && this.allInSync()
+    return !this.gone() && this.snap.phase === 'running' && this.isOnline() && this.allInSync()
   }
 
   private async send(): Promise<void> {
@@ -690,6 +715,7 @@ export class SyncEngine {
   }
 
   private collect(): { kind: core.SyncKind; id: string; e: core.Entry; obj: core.Entity | null }[] {
+    if (this.gone()) return []
     const st = this.st!
     const local = this.d.local.get()
     const out: { kind: core.SyncKind; id: string; e: core.Entry; obj: core.Entity | null }[] = []
@@ -831,7 +857,7 @@ export class SyncEngine {
   private later(fn: () => void, ms: number): void {
     const t = setTimeout(() => {
       this.timers.delete(t)
-      if (!this.stopped) fn()
+      if (!this.gone()) fn()
     }, ms)
     this.timers.add(t)
   }

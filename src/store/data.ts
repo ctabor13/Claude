@@ -1,4 +1,5 @@
-// App data: recipes, cookbooks, plan, groceries, settings. One zustand store, persisted as one document.
+// App data: recipes, cookbooks, plan, groceries, settings. One zustand store, persisted as one document under the key
+// of whoever's recipes are showing (`slot`: an account's 'data:<uid>', or 'data' for this device's own; lib/accounts).
 import { create } from 'zustand'
 import type {
   Collection,
@@ -11,7 +12,9 @@ import type {
   Settings,
 } from '../types'
 import { uid } from '../lib/id'
-import { debouncedSaver, load } from '../lib/persist'
+import { slotSaver } from '../lib/persist'
+import { initAccounts } from '../lib/accounts/registry'
+import { loadPins, openActiveSlot } from '../lib/accounts/slots'
 import { aggregateGroceries, aisleFor, groceryKey, parseIngredient } from '../lib/parse'
 import { setPhrasePlural } from '../lib/parse/util'
 import { buildSeed } from '../data/load'
@@ -38,7 +41,15 @@ export const defaultSettings: Settings = {
 export type RecipeDraft = Partial<Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'>> & { title: string }
 
 interface Actions {
+  /** Opens the recipes of whoever's showing (lib/accounts), or the samples on a device's first launch. */
   hydrate(): Promise<void>
+  /**
+   * Shows another person's recipes (lib/cloud/session, switching accounts): the current ones are saved under their own
+   * key first, then `data` shows and saves under `key`. With `persist`, `data` is new and is saved now.
+   */
+  swapSlot(key: string, data: Data, opts?: { persist?: boolean }): Promise<void>
+  /** Resolves once every change so far is saved. */
+  flushSaves(): Promise<void>
   // recipes
   addRecipe(draft: RecipeDraft): ID
   updateRecipe(id: ID, patch: Partial<Recipe>): void
@@ -170,9 +181,19 @@ export function applyRemotePatch(d: Data, p: RemotePatch): Data {
   }
 }
 
-export type Store = Data & { ready: boolean } & Actions
+export type Store = Data & {
+  ready: boolean
+  /** the persist key these recipes are saved under (whose they are: lib/accounts/registry slotKey) */
+  slot: string
+} & Actions
 
-const saveData = debouncedSaver('data')
+const saver = slotSaver('data')
+const saveData = (d: Data) => saver.save(d)
+
+/** An account's recipes before its first sync: nothing (its own recipes arrive from the cloud). */
+export function emptyData(settings: Settings = defaultSettings): Data {
+  return { version: 1, recipes: {}, collections: {}, plan: [], groceries: [], settings: { ...defaultSettings, ...settings } }
+}
 
 function snapshot(s: Store): Data {
   return {
@@ -199,6 +220,7 @@ export const useData = create<Store>()((set, get) => {
   return {
     version: 1,
     ready: false,
+    slot: 'data',
     recipes: {},
     collections: {},
     plan: [],
@@ -206,18 +228,31 @@ export const useData = create<Store>()((set, get) => {
     settings: defaultSettings,
 
     async hydrate() {
-      let data: Data | undefined
-      try {
-        data = await load<Data>('data')
-      } catch {
-        data = undefined
-      }
+      const reg = initAccounts()
+      const { key, owner, data: opened } = await openActiveSlot().catch(() => ({ key: 'data', owner: null, data: undefined }))
+      await saver.moveTo(key)
+      let data = opened
       if (!data || !data.recipes) {
-        data = buildSeed(defaultSettings)
+        // A device's first launch gets the sample recipes; an account whose recipes aren't here starts empty and
+        // fills from its cloud copy.
+        data = owner ? emptyData() : buildSeed(defaultSettings)
         saveData(data)
       }
-      set({ ...renameSampleSource(data), settings: { ...defaultSettings, ...data.settings }, ready: true })
+      set({ ...renameSampleSource(data), settings: { ...defaultSettings, ...data.settings }, slot: key, ready: true })
+      // Photos the other people on this device use are kept (lib/photoPins).
+      void loadPins(reg, key)
     },
+
+    async swapSlot(key, data, opts) {
+      await saver.moveTo(key)
+      set({ ...data, settings: { ...defaultSettings, ...data.settings }, slot: key, ready: true })
+      if (opts?.persist) {
+        saveData(snapshot(get()))
+        await saver.flush()
+      }
+    },
+
+    flushSaves: () => saver.flush(),
 
     addRecipe(draft) {
       const id = uid('r')

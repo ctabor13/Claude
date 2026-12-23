@@ -37,7 +37,12 @@ export interface Entry {
 }
 
 export interface SyncState {
-  v: 1
+  /**
+   * 2: kept beside the account's own recipes on this device ('data:<uid>', lib/accounts). Version 1 went with the single
+   * 'data' of builds from before; it is only ever read when those recipes move (lib/accounts/slots migrateLegacy), so a
+   * state is never resumed against recipes it wasn't kept for.
+   */
+  v: 2
   uid: string
   /** per kind: the newest server commit time (ms) seen, where the next pull resumes */
   cursors: Record<Kind, number>
@@ -48,7 +53,7 @@ export interface SyncState {
 
 export function emptyState(uid: string): SyncState {
   return {
-    v: 1,
+    v: 2,
     uid,
     cursors: { recipes: 0, collections: 0, plan: 0, groceries: 0 },
     entries: { recipes: {}, collections: {}, plan: {}, groceries: {}, settings: {} },
@@ -58,7 +63,7 @@ export function emptyState(uid: string): SyncState {
 
 export function isSyncState(v: unknown, uid: string): v is SyncState {
   const s = v as SyncState | null
-  return !!s && s.v === 1 && s.uid === uid && !!s.entries && !!s.cursors && !!s.images
+  return !!s && s.v === 2 && s.uid === uid && !!s.entries && !!s.cursors && !!s.images
 }
 
 // ---------------------------------------------------------------------------

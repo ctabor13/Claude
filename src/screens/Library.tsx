@@ -13,7 +13,8 @@ import { shortMinutes, totalMinutes } from '../lib/format'
 import { todayKey } from '../lib/dates'
 import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
-import { useAuth } from '../lib/cloud'
+import { firstName, useAccounts, useAuth } from '../lib/cloud'
+import { AccountButton } from '../components/Accounts'
 import { useUnreadTotal } from '../lib/cloud/social'
 import { SearchOnlineRow } from './DiscoverEntry'
 import { OrganizeBanner } from '../components/OrganizeDoors'
@@ -131,7 +132,9 @@ export function Library() {
       <header className="screen-pad lib-head">
         <div className="lib-title-row">
           <div>
-            <p className="kicker lib-greet">{greeting()}</p>
+            <p className="kicker lib-greet">
+              <Greeting />
+            </p>
             <h1 className="display lib-title">What are we cooking?</h1>
           </div>
           <div className="lib-head-btns">
@@ -139,6 +142,7 @@ export function Library() {
             <button type="button" className="icon-btn lib-settings" aria-label="Settings" onClick={() => nav.push({ name: 'settings' })}>
               <Settings2 size={22} />
             </button>
+            <AccountButton />
           </div>
         </div>
 
@@ -299,6 +303,12 @@ export function Library() {
       </Sheet>
     </div>
   )
+}
+
+/** "Good evening", and whose recipes these are when more than one person uses this device. */
+function Greeting() {
+  const who = useAccounts((r) => (r.accounts.length > 1 ? (r.accounts.find((a) => a.uid === r.active) ?? null) : null))
+  return <>{who ? `${greeting()}, ${firstName(who)}` : greeting()}</>
 }
 
 /** Messages and recipes friends sent, with the unread count. Only in builds with accounts. */

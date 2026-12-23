@@ -3,12 +3,16 @@
 // takes recipes out of their cookbooks, restoring a backup, going back to the samples, saving a cookbook a friend sent.
 // So a mix-up can be undone: Settings > Your data > Earlier copies > "Put cookbooks back" returns recipes to the
 // cookbooks they were in then (never taking any out), with Undo.
+//
+// Each copy says whose recipes it holds (an account on this device, or the device's own: lib/accounts), and each person
+// sees and keeps only their own. Copies from before accounts sat side by side have no owner and show for everyone.
 import type { Collection, ID, Recipe } from '../types'
 import type { Data, RemotePatch } from '../store/data'
 import { load, remove, save } from './persist'
 import { uid } from './id'
+import { ownerTag, readRegistry } from './accounts/registry'
 
-export type SnapReason = 'daily' | 'sync' | 'restore' | 'reset' | 'organize' | 'shared'
+export type SnapReason = 'daily' | 'sync' | 'restore' | 'reset' | 'organize' | 'shared' | 'accounts'
 
 export interface SnapshotMeta {
   id: string
@@ -18,6 +22,8 @@ export interface SnapshotMeta {
   cookbooks: number
   /** recipes in at least one cookbook */
   filed: number
+  /** whose recipes: an account's uid, or 'device' (lib/accounts ownerTag); missing on copies from before */
+  owner?: string
 }
 
 export interface SnapshotData {
@@ -33,9 +39,17 @@ const DAY = 24 * 60 * 60 * 1000
 
 const key = (id: string) => 'snap:' + id
 
-export async function listSnapshots(): Promise<SnapshotMeta[]> {
+/** Whose recipes are showing now (copies are taken of them, and listed for them). */
+export function currentOwner(): string {
+  return ownerTag(readRegistry().active)
+}
+
+const mine = (m: SnapshotMeta, owner: string) => !m.owner || m.owner === owner
+
+/** The copies of this owner's recipes (the person showing now, by default), newest first. */
+export async function listSnapshots(owner = currentOwner()): Promise<SnapshotMeta[]> {
   const list = (await load<SnapshotMeta[]>(INDEX)) ?? []
-  return [...list].sort((a, b) => b.at - a.at)
+  return list.filter((m) => mine(m, owner)).sort((a, b) => b.at - a.at)
 }
 
 export async function loadSnapshot(id: string): Promise<SnapshotData | undefined> {
@@ -54,8 +68,11 @@ export function describe(d: SnapshotData): Pick<SnapshotMeta, 'recipes' | 'cookb
 
 let queue: Promise<void> = Promise.resolve()
 
-/** Keeps a copy of these recipes and cookbooks (taken as they are now: pass the data before it changes). */
-export function takeSnapshot(reason: SnapReason, data: Pick<Data, 'recipes' | 'collections'>): Promise<void> {
+/**
+ * Keeps a copy of these recipes and cookbooks (taken as they are now: pass the data before it changes). They are the
+ * recipes of `owner`: the person showing now unless said otherwise.
+ */
+export function takeSnapshot(reason: SnapReason, data: Pick<Data, 'recipes' | 'collections'>, owner = currentOwner()): Promise<void> {
   const copy: SnapshotData = { recipes: data.recipes, collections: data.collections }
   if (!Object.keys(copy.recipes).length) return queue
   queue = queue
@@ -63,7 +80,7 @@ export function takeSnapshot(reason: SnapReason, data: Pick<Data, 'recipes' | 'c
       const id = uid('snap')
       await save(key(id), copy)
       const list = (await load<SnapshotMeta[]>(INDEX)) ?? []
-      list.push({ id, at: Date.now(), reason, ...describe(copy) })
+      list.push({ id, at: Date.now(), reason, owner, ...describe(copy) })
       const { keep, drop } = prune(list)
       await save(INDEX, keep)
       await Promise.all(drop.map((m) => remove(key(m.id))))
@@ -72,25 +89,42 @@ export function takeSnapshot(reason: SnapReason, data: Pick<Data, 'recipes' | 'c
   return queue
 }
 
-/** Which copies stay: the newest few daily ones and the newest few taken before big changes. */
+/** Which copies stay: for each owner, the newest few daily ones and the newest few taken before big changes. */
 export function prune(list: SnapshotMeta[]): { keep: SnapshotMeta[]; drop: SnapshotMeta[] } {
   const sorted = [...list].sort((a, b) => b.at - a.at)
-  const daily = sorted.filter((m) => m.reason === 'daily').slice(0, KEEP_DAILY)
-  const events = sorted.filter((m) => m.reason !== 'daily').slice(0, KEEP_EVENTS)
-  const keepIds = new Set([...daily, ...events].map((m) => m.id))
+  const keepIds = new Set<string>()
+  for (const owner of new Set(sorted.map((m) => m.owner ?? ''))) {
+    const theirs = sorted.filter((m) => (m.owner ?? '') === owner)
+    for (const m of theirs.filter((x) => x.reason === 'daily').slice(0, KEEP_DAILY)) keepIds.add(m.id)
+    for (const m of theirs.filter((x) => x.reason !== 'daily').slice(0, KEEP_EVENTS)) keepIds.add(m.id)
+  }
   return { keep: sorted.filter((m) => keepIds.has(m.id)), drop: sorted.filter((m) => !keepIds.has(m.id)) }
 }
 
-let dailyChecked = false
+/** An account removed from this device takes its copies with it (copies from before, with no owner, stay). */
+export function dropSnapshots(owner: string): Promise<void> {
+  queue = queue
+    .then(async () => {
+      const list = (await load<SnapshotMeta[]>(INDEX)) ?? []
+      const gone = list.filter((m) => m.owner === owner)
+      if (!gone.length) return
+      await save(INDEX, list.filter((m) => m.owner !== owner))
+      await Promise.all(gone.map((m) => remove(key(m.id))))
+    })
+    .catch(() => {})
+  return queue
+}
 
-/** Once a day, at start-up. */
-export async function dailySnapshot(data: Pick<Data, 'recipes' | 'collections'>, now = Date.now()): Promise<void> {
-  if (dailyChecked) return
-  dailyChecked = true
-  const list = await listSnapshots()
+const dailyChecked = new Set<string>()
+
+/** Once a day, at start-up (and when someone else's recipes come on screen), for whoever's recipes are showing. */
+export async function dailySnapshot(data: Pick<Data, 'recipes' | 'collections'>, now = Date.now(), owner = currentOwner()): Promise<void> {
+  if (dailyChecked.has(owner)) return
+  dailyChecked.add(owner)
+  const list = await listSnapshots(owner)
   const last = list.find((m) => m.reason === 'daily')
   if (last && now - last.at < DAY - 60 * 60 * 1000) return
-  await takeSnapshot('daily', data)
+  await takeSnapshot('daily', data, owner)
 }
 
 /**

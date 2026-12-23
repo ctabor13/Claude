@@ -1,5 +1,6 @@
-// A small note in localStorage saying who was signed in, so a launch can show the account straight away and only
-// loads Firebase when there is a session to resume. Main bundle; never throws (storage can be blocked).
+// Small notes in localStorage. Main bundle; never throws (storage can be blocked).
+// The note of who was signed in is from before accounts sat side by side: lib/accounts/registry reads it once, to turn
+// that account into the first saved account, and forgets it.
 import type { CloudUser } from './auth'
 
 const USER_KEY = 'mise:cloud:user'
@@ -28,10 +29,6 @@ export function readUserHint(): CloudUser | null {
   } catch {
     return null
   }
-}
-
-export function saveUserHint(u: CloudUser): void {
-  set(USER_KEY, JSON.stringify(u))
 }
 
 export function forgetUserHint(): void {

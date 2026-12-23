@@ -74,10 +74,14 @@ async function register(uid: string, token?: string): Promise<void> {
   const t = token ?? (await p.getToken()).token
   if (!t) return
   lastToken = t
+  const id = await device()
   const { db, api } = await cloud()
   if (signedInUid() !== uid) return
-  await api.saveDevice(db, uid, await device(), t, usePush.getState().prefs)
+  await api.saveDevice(db, uid, id, t, usePush.getState().prefs)
+  // Switched away meanwhile: the switch removes this registration again (it was written before the removal).
+  if (signedInUid() !== uid) return
   registeredFor = uid
+  await clearStalePush(uid)
 }
 
 /** Where the phone stands with Android's permission; registers when it's granted. */
@@ -136,18 +140,44 @@ export async function setPushPref(kind: PushKind, on: boolean): Promise<void> {
   if (uid && usePush.getState().status === 'on') await register(uid, lastToken ?? undefined).catch(() => {})
 }
 
-/** Signing out: this phone stops getting the account's notifications. Called by the session before it signs out. */
-export async function forgetPushDevice(): Promise<void> {
-  const uid = registeredFor
+/**
+ * This phone stops getting an account's notifications: signing out, or switching to someone else (only the person
+ * showing gets them here). Called by the session while that account's session is still the active one. Until the
+ * server confirms, the account is noted as stale, and its registration is removed later with its own session
+ * (session.ts cleanupStalePush) if this one never lands.
+ */
+export async function forgetPushDevice(uid: string | null = registeredFor): Promise<void> {
   if (!uid || !isNative) return
-  registeredFor = null
+  if (registeredFor === uid) registeredFor = null
+  await markStalePush(uid)
   try {
     const { db, api } = await cloud()
     await api.removeDevice(db, uid, await device())
+    await clearStalePush(uid)
   } catch {
-    /* offline: the functions drop tokens Android says are gone */
+    /* offline: tried again later; the functions also drop tokens Android says are gone */
   }
 }
+
+const STALE_KEY = 'push:stale'
+
+/** Accounts whose registration on this phone still has to be removed. */
+export async function stalePush(): Promise<string[]> {
+  return (await load<string[]>(STALE_KEY)) ?? []
+}
+
+async function markStalePush(uid: string): Promise<void> {
+  const list = await stalePush()
+  if (!list.includes(uid)) await save(STALE_KEY, [...list, uid])
+}
+
+export async function clearStalePush(uid: string): Promise<void> {
+  const list = await stalePush()
+  if (list.includes(uid)) await save(STALE_KEY, list.filter((x) => x !== uid))
+}
+
+/** This phone's id under users/{uid}/devices. */
+export const pushDeviceId = device
 
 // ---------------------------------------------------------------------------
 // Taps

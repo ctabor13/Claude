@@ -19,6 +19,19 @@ describe('earlier copies', () => {
     expect(drop).toHaveLength(8)
   })
 
+  it('keeps each person’s copies apart: their own newest few each', () => {
+    const mk = (id: string, at: number, owner?: string, reason: SnapshotMeta['reason'] = 'daily'): SnapshotMeta => ({ id, at, reason, owner, recipes: 1, cookbooks: 0, filed: 0 })
+    const list = [
+      ...Array.from({ length: 6 }, (_, i) => mk(`c${i}`, 100 + i, 'u_chris')),
+      ...Array.from({ length: 2 }, (_, i) => mk(`k${i}`, i, 'u_karen')),
+      mk('old', 1),
+    ]
+    const { keep, drop } = prune(list)
+    // Chris's busy copies never push out Karen's
+    expect(keep.map((m) => m.id).sort()).toEqual(['c2', 'c3', 'c4', 'c5', 'k0', 'k1', 'old'])
+    expect(drop.map((m) => m.id).sort()).toEqual(['c0', 'c1'])
+  })
+
   it('notices a change that takes several recipes out of their cookbooks', () => {
     const mine = { recipes: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [id, recipe(id, ['w'])])) }
     const emptied = { recipes: { put: ['a', 'b', 'c', 'd', 'e'].map((id) => recipe(id, [])) } }
@@ -47,5 +60,23 @@ describe('earlier copies', () => {
     const plan = planCookbookRestore(now, snap)
     expect(plan.recipes).toEqual({ a: ['new1'] })
     expect(plan.collections).toEqual([])
+  })
+})
+
+describe('earlier copies on a shared device', () => {
+  it('lists only the copies of whoever’s recipes they are (and copies from before, which have no owner)', async () => {
+    localStorage.clear()
+    const { takeSnapshot, listSnapshots, dropSnapshots } = await import('./safety')
+    const data = (title: string) => ({ recipes: { a: { ...recipe('a', []), title } }, collections: {} })
+    await takeSnapshot('daily', data('Chris'), 'u_chris')
+    await takeSnapshot('sync', data('Karen'), 'u_karen')
+    await takeSnapshot('restore', data('Device'), 'device')
+    expect((await listSnapshots('u_chris')).map((m) => m.reason)).toEqual(['daily'])
+    expect((await listSnapshots('u_karen')).map((m) => m.reason)).toEqual(['sync'])
+    expect((await listSnapshots('device')).map((m) => m.owner)).toEqual(['device'])
+    // removing Karen from the device takes Karen's copies with it
+    await dropSnapshots('u_karen')
+    expect(await listSnapshots('u_karen')).toEqual([])
+    expect(await listSnapshots('u_chris')).toHaveLength(1)
   })
 })

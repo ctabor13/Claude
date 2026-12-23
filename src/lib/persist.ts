@@ -96,3 +96,53 @@ export function debouncedSaver(key: string, ms = 250) {
     timer = setTimeout(flush, ms)
   }
 }
+
+export interface SlotSaver {
+  /** Saves this value soon (debounced) under the current key. */
+  save(value: unknown): void
+  /** Writes what is waiting now. Resolves once every write so far has landed. */
+  flush(): Promise<void>
+  /** Writes what is waiting under the old key, then saves under this one from now on. */
+  moveTo(key: string): Promise<void>
+  readonly key: string
+}
+
+/**
+ * A debounced saver whose key can change: the app's data is saved under the key of whoever's recipes are showing
+ * (lib/accounts), and a switch first lands the last change under the old key. Writes land in order.
+ */
+export function slotSaver(initial: string, ms = 250): SlotSaver {
+  let key = initial
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let pending: { key: string; value: unknown } | null = null
+  let writing: Promise<void> = Promise.resolve()
+  const flush = (): Promise<void> => {
+    if (timer) clearTimeout(timer)
+    timer = null
+    const p = pending
+    pending = null
+    if (p) writing = writing.then(() => save(p.key, p.value))
+    return writing
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => void flush())
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void flush()
+    })
+  }
+  return {
+    save(value) {
+      pending = { key, value }
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => void flush(), ms)
+    },
+    flush,
+    async moveTo(next) {
+      await flush()
+      key = next
+    },
+    get key() {
+      return key
+    },
+  }
+}

@@ -1,0 +1,350 @@
+/* The accounts on this device (components/Accounts.tsx): switcher sheet, "Who's cooking?", the switch curtain. */
+
+/* The avatar in the Library header */
+.sw-me {
+  position: relative;
+  padding: 0;
+}
+.sw-me .acct-avatar {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px color-mix(in srgb, var(--violet-glow) 60%, transparent), 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.sw-me-device {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: var(--surface-3);
+}
+/* how many accounts are on this device: a small chip on the avatar's shoulder */
+.sw-me-count {
+  position: absolute;
+  right: 2px;
+  bottom: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* Switcher sheet */
+.sw-pane {
+  display: grid;
+  gap: 12px;
+  padding: 6px var(--pad) 18px;
+}
+.sw-list {
+  display: grid;
+  gap: 8px;
+}
+.sw-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 14px 10px 11px;
+  border-radius: var(--r-lg);
+  text-align: left;
+  background: var(--glass-sheen), var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.sw-row.on {
+  background:
+    radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    var(--glass-sheen),
+    var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.sw-row.static {
+  min-height: 0;
+  background: none;
+  box-shadow: none;
+  padding: 2px 0;
+}
+.sw-row-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sw-row-text b {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sw-row-text span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sw-row-text span.warn {
+  color: var(--gold-ink);
+}
+.sw-check {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.sw-chev {
+  flex: none;
+  color: var(--ink-3);
+}
+.sw-device {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.sw-device.big {
+  width: 108px;
+  height: 108px;
+}
+.sw-add {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 58px;
+  padding: 8px 14px 8px 11px;
+  border-radius: var(--r-lg);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 35%, transparent);
+  border: 0;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.sw-add-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 40px;
+}
+.sw-trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.sw-trust svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--gold-ink);
+}
+.sw-body {
+  margin: 0 2px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.sw-warn {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: var(--r-md);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent);
+}
+.sw-danger {
+  color: #fff;
+  background: color-mix(in srgb, var(--danger) 88%, #000);
+  box-shadow: 0 10px 26px -12px color-mix(in srgb, var(--danger) 80%, transparent);
+}
+
+/* "Who's cooking?": big avatar tiles over the app's own atmosphere */
+.sw-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: calc(var(--safe-top) + 24px) var(--pad) calc(var(--safe-bottom) + 24px);
+  background: var(--atmosphere), var(--bg);
+}
+.sw-picker-inner {
+  display: grid;
+  justify-items: center;
+  gap: 34px;
+  width: 100%;
+  max-width: 980px;
+}
+.sw-picker-title {
+  margin: 0;
+  font-size: clamp(30px, 8vw, 46px);
+  line-height: 1.1;
+  text-align: center;
+  letter-spacing: -0.02em;
+}
+.sw-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
+}
+.sw-tile {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 12px;
+  width: min(42vw, 168px);
+  padding: 16px 8px 14px;
+  border: 0;
+  border-radius: var(--r-xl);
+  background: none;
+  color: var(--ink);
+  transition: background var(--t-fast);
+}
+.sw-tile:hover,
+.sw-tile:focus-visible {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.sw-tile b {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sw-tile-note {
+  margin-top: -8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gold-ink);
+}
+.sw-tile-face,
+.sw-curtain-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 9px;
+  border-radius: 50%;
+}
+/* an iridescent halo that turns slowly (a masked gradient: no filter, so turning it costs nothing) */
+.sw-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--holo-conic, var(--holo));
+  opacity: 0.5;
+  -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 88%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 80%, #000 88%, transparent 100%);
+  animation: sw-turn 16s linear infinite;
+}
+.sw-tile.on .sw-halo {
+  opacity: 0.9;
+}
+@keyframes sw-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.sw-picker-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--r-pill);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+/* The curtain over a switch */
+.sw-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: var(--atmosphere), var(--bg);
+}
+.sw-curtain-card {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 24px;
+}
+.sw-curtain-text {
+  margin: 0;
+  font-size: clamp(22px, 6vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+.sw-curtain-tick {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #0b0a12;
+  background: var(--basil);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 18px -2px color-mix(in srgb, var(--basil) 80%, transparent);
+}
+
+@media (min-width: 900px) {
+  .sw-tiles {
+    gap: 30px;
+  }
+  .sw-tile {
+    width: 200px;
+  }
+  .sw-tile b {
+    font-size: 23px;
+  }
+  .sw-picker-inner {
+    gap: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not(.motion-full) .sw-halo {
+    animation: none;
+  }
+}

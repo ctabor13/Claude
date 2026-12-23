@@ -12,7 +12,8 @@ import { nav, useNav } from '../../store/nav'
 import { toast } from '../../store/toast'
 import { loadSession, useAuth } from './auth'
 import { cloudEnabled } from './config'
-import { readUserHint } from './hint'
+import { activeAccount, cloudUserOf, initAccounts } from '../accounts/registry'
+import { initWhosCooking } from './accounts'
 import { useSync } from './syncStatus'
 
 export { useAuth, type AuthStatus, type CloudUser } from './auth'
@@ -21,6 +22,10 @@ export { cloudEnabled } from './config'
 export { CloudError, friendlyMessage } from './errors'
 export { handleProblem, isValidHandle, normalizeHandle, suggestHandle } from './handles'
 export { handleAsked, markHandleAsked } from './hint'
+export {
+  addAccount, askRemove, closePicker, closeSignIn, closeSwitcher, openSwitcher, removeFromDevice, setWhosCooking, signInAgain,
+  switchAccount, unsyncedChanges, useAccountUI, useAccounts, accountName, firstName, type SavedAccount, type SignInIntent,
+} from './accounts'
 
 /** Starts accounts. Without a Firebase config this only marks them disabled; nothing else loads. */
 export function initCloud(): void {
@@ -29,14 +34,17 @@ export function initCloud(): void {
     return
   }
   nudgeWhenSyncNeedsAnswer()
-  const hint = readUserHint()
-  if (!hint) {
-    // Nobody signed in on this device: Firebase loads only when someone opens the sign-in sheet.
+  // The accounts on this device (a device signed in before gets its one account here), and "Who's cooking?".
+  const reg = initAccounts()
+  initWhosCooking()
+  const acct = activeAccount(reg)
+  if (!acct || acct.expired) {
+    // Nobody signed in here (or that session ended): Firebase loads only when someone signs in or switches.
     useAuth.setState({ status: 'signedOut' })
     return
   }
   // Show the account at once; resume the session (and sync) once the app has started and settled.
-  useAuth.setState({ status: 'loading', user: hint })
+  useAuth.setState({ status: 'loading', user: cloudUserOf(acct) })
   const resume = () =>
     onIdle(() => {
       void loadSession().catch(() => {

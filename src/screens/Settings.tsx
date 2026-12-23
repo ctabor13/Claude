@@ -22,9 +22,15 @@ import { buzz, setHapticsEnabled } from '../lib/haptics'
 import { usePhoneReducesMotion } from '../lib/motionPref'
 import { plural } from '../lib/format'
 import { checkForUpdate, installedVersion, openUpdateSheet, useUpdate } from '../lib/updates'
-import { friendlyMessage, handleAsked, markHandleAsked, useAuth, useSync } from '../lib/cloud'
-import { Avatar, HandleSheet, JoinSheet, SignInSheet } from '../components/AccountSheets'
-import { ArchiveRestore, Bell, BellOff, BookHeart, Heart, MessageCircle, MessagesSquare, MonitorPlay, Star, UserRound } from 'lucide-react'
+import {
+  accountName, addAccount, askRemove, friendlyMessage, handleAsked, markHandleAsked, setWhosCooking, signInAgain, switchAccount,
+  useAccounts, useAuth, useSync, type SavedAccount,
+} from '../lib/cloud'
+import { Avatar, HandleSheet, JoinSheet } from '../components/AccountSheets'
+import {
+  ArchiveRestore, Bell, BellOff, BookHeart, Heart, LogIn, MessageCircle, MessagesSquare, MonitorPlay, Star, UserPlus, UserRound,
+  Users, X,
+} from 'lucide-react'
 import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
 import { enablePush, openNotificationSettings, setPushPref, usePush } from '../lib/cloud/push'
 import { looksLikeYouTubeKey, setYouTubeKey, useYouTubeKey } from '../lib/videos/key'
@@ -106,7 +112,8 @@ export function SettingsScreen() {
   const syncPhase = useSync((s) => s.phase)
   const syncPending = useSync((s) => s.pending)
   const signedIn = authStatus === 'signedIn'
-  const [sheet, setSheet] = useState<null | 'signin' | 'handle' | 'join'>(null)
+  const [sheet, setSheet] = useState<null | 'handle' | 'join'>(null)
+  const otherAccounts = useAccounts((r) => r.accounts.filter((a) => a.uid !== r.active).length)
   const [copies, setCopies] = useState(false)
   const [joinLater, setJoinLater] = useState(false)
   const closeSheet = () => setSheet(null)
@@ -136,7 +143,7 @@ export function SettingsScreen() {
     try {
       await useAuth.getState().signOut()
       buzz('success')
-      toast({ text: 'Signed out. Your recipes are still on this phone.', icon: 'check' }, 4000)
+      toast({ text: 'Signed out. Your recipes are still on this device.', icon: 'check' }, 4000)
     } catch (err) {
       buzz('error')
       toast({ text: friendlyMessage(err) ?? 'Couldn’t sign out. Try again.', icon: 'info' })
@@ -253,7 +260,7 @@ export function SettingsScreen() {
         <AccountGroup
           onSignIn={() => {
             buzz('light')
-            setSheet('signin')
+            addAccount()
           }}
           onHandle={() => {
             buzz('light')
@@ -270,6 +277,7 @@ export function SettingsScreen() {
           }}
         />
 
+        <DeviceAccountsGroup />
         {signedIn && user && <ProfileGroup me={user.uid} />}
         {signedIn && isNative && <NotificationsGroup />}
 
@@ -532,9 +540,10 @@ export function SettingsScreen() {
         onClose={() => setConfirm(null)}
         title="Sign out?"
         body={
-          syncPending > 0
-            ? `Your recipes stay on this phone, but ${plural(syncPending, 'change')} ${syncPending === 1 ? 'hasn’t' : 'haven’t'} reached your account yet and will only be here.`
-            : 'Your recipes stay on this phone. They stop syncing until you sign in again.'
+          (syncPending > 0
+            ? `Your recipes stay on this device, but ${plural(syncPending, 'change')} ${syncPending === 1 ? 'hasn’t' : 'haven’t'} reached your account yet and will only be here.`
+            : 'Your recipes stay on this device. They stop syncing until you sign in again.') +
+          (otherAccounts ? ' The other accounts on this device stay as they are.' : '')
         }
         confirmLabel="Sign out"
         icon={<LogOut size={18} />}
@@ -543,9 +552,6 @@ export function SettingsScreen() {
           void signOut()
         }}
       />
-      <OnDemand open={sheet === 'signin'}>
-        <SignInSheet open={sheet === 'signin'} onClose={closeSheet} />
-      </OnDemand>
       <OnDemand open={copies}>
         <EarlierCopiesSheet open={copies} onClose={() => setCopies(false)} />
       </OnDemand>
@@ -682,6 +688,7 @@ function AccountGroup({ onSignIn, onHandle, onJoin, onSignOut }: { onSignIn: () 
   const status = useAuth((s) => s.status)
   const user = useAuth((s) => s.user)
   const phase = useSync((s) => s.phase)
+  const active = useAccounts((r) => r.accounts.find((a) => a.uid === r.active) ?? null)
 
   if (status === 'disabled') {
     return (
@@ -693,7 +700,7 @@ function AccountGroup({ onSignIn, onHandle, onJoin, onSignOut }: { onSignIn: () 
     )
   }
 
-  if (status === 'signedOut' || !user) {
+  if (!active) {
     return (
       <Group title="Account" index={0}>
         <button type="button" className="set-row set-tap set-signin" onClick={onSignIn}>
@@ -704,26 +711,39 @@ function AccountGroup({ onSignIn, onHandle, onJoin, onSignOut }: { onSignIn: () 
     )
   }
 
-  const name = user.displayName || user.email?.split('@')[0] || 'You'
+  const me = user?.uid === active.uid ? user : active
+  const ended = status === 'signedOut'
+  const name = me.displayName || me.email?.split('@')[0] || 'You'
   return (
     <Group title="Account" index={0}>
       <div className="set-row set-me">
-        <Avatar name={user.displayName || user.email} photo={user.photoURL} size={52} />
+        <Avatar name={me.displayName || me.email} photo={me.photoURL} size={52} />
         <span className="set-me-text">
           <b>{name}</b>
-          {user.handle ? (
-            <button type="button" className="set-me-handle" onClick={onHandle} aria-label={`Your handle, @${user.handle}. Change it`}>
-              @{user.handle}
+          {me.handle ? (
+            <button type="button" className="set-me-handle" onClick={onHandle} disabled={ended} aria-label={`Your handle, @${me.handle}. Change it`}>
+              @{me.handle}
             </button>
           ) : status === 'signedIn' ? (
             <button type="button" className="set-me-pick" onClick={onHandle}>
               <AtSign size={14} /> Choose a handle
             </button>
           ) : null}
-          {user.email && user.email !== name && <span className="set-me-email">{user.email}</span>}
+          {me.email && me.email !== name && <span className="set-me-email">{me.email}</span>}
         </span>
       </div>
-      {phase === 'choose' ? (
+      {ended ? (
+        <ActionRow
+          tint="var(--gold)"
+          icon={<LogIn size={18} />}
+          title="Sign in again"
+          sub="You were signed out on this device. Your recipes here are kept, and sync picks up where it left off."
+          onClick={() => {
+            buzz('light')
+            signInAgain(active.uid)
+          }}
+        />
+      ) : phase === 'choose' ? (
         <ActionRow
           tint="var(--gold)"
           icon={<GitMerge size={18} />}
@@ -734,8 +754,96 @@ function AccountGroup({ onSignIn, onHandle, onJoin, onSignOut }: { onSignIn: () 
       ) : (
         <SyncRow />
       )}
-      <ActionRow tint={TINT.signout} icon={<LogOut size={18} />} title="Sign out" sub="Your recipes stay on this phone" onClick={onSignOut} />
+      {!ended && <ActionRow tint={TINT.signout} icon={<LogOut size={18} />} title="Sign out" sub="Stops syncing here. Your recipes stay on this device" onClick={onSignOut} />}
+      <ActionRow
+        tint={TINT.wipe}
+        icon={<Trash2 size={18} />}
+        title="Remove from this device"
+        sub="Signs you out and deletes your recipes from this device. They stay in your account"
+        danger
+        onClick={() => {
+          buzz('light')
+          askRemove(active.uid)
+        }}
+      />
     </Group>
+  )
+}
+
+/**
+ * The other accounts on this device: one tap switches (no signing in again), each can be removed, and another added.
+ * "Who's cooking?" asks at launch on a shared device. Anyone holding the device can switch: it says so.
+ */
+function DeviceAccountsGroup() {
+  const status = useAuth((s) => s.status)
+  const accounts = useAccounts((r) => r.accounts)
+  const active = useAccounts((r) => r.active)
+  const whosCooking = useAccounts((r) => r.whosCooking)
+  if (status === 'disabled' || !accounts.length) return null
+  const others = accounts.filter((a) => a.uid !== active)
+  return (
+    <Group title="Accounts on this device" index={0.3}>
+      {others.map((a) => (
+        <OtherAccountRow key={a.uid} a={a} />
+      ))}
+      <ActionRow
+        tint={TINT.account}
+        icon={<UserPlus size={18} />}
+        title="Add another account"
+        sub="After that, switching takes one tap, with no signing in again"
+        onClick={() => {
+          buzz('light')
+          addAccount()
+        }}
+      />
+      <SwitchRow
+        tint={TINT.motion}
+        icon={<Users size={18} />}
+        title="Ask “Who’s cooking?”"
+        sub="For a shared kitchen screen: pick whose recipes to open when the app starts, once two or more accounts are here"
+        on={whosCooking}
+        onChange={setWhosCooking}
+      />
+      <div className="set-row stack set-about-copy">
+        <p className="set-private">
+          <Users size={15} /> Anyone using this device can switch to these accounts. Remove an account to sign it out here.
+        </p>
+      </div>
+    </Group>
+  )
+}
+
+function OtherAccountRow({ a }: { a: SavedAccount }) {
+  const name = accountName(a)
+  return (
+    <div className="set-row set-acct">
+      <button
+        type="button"
+        className="set-acct-main set-tap"
+        onClick={() => {
+          buzz('selection')
+          void switchAccount(a.uid)
+        }}
+      >
+        <Avatar name={a.displayName || a.email} photo={a.photoURL} size={40} />
+        <span className="set-row-text">
+          <b>{name}</b>
+          <span className={a.expired ? 'set-acct-warn' : ''}>{a.expired ? 'Signed out here. Tap to sign in again' : (a.email ?? '')}</span>
+        </span>
+        <span className="set-acct-switch">{a.expired ? 'Sign in' : 'Switch'}</span>
+      </button>
+      <button
+        type="button"
+        className="icon-btn set-acct-remove"
+        aria-label={`Remove ${name} from this device`}
+        onClick={() => {
+          buzz('light')
+          askRemove(a.uid)
+        }}
+      >
+        <X size={18} />
+      </button>
+    </div>
   )
 }
 

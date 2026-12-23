@@ -17,6 +17,7 @@ const REASONS: Record<SnapReason, string> = {
   reset: 'Before going back to the samples',
   organize: 'Before sorting into cookbooks',
   shared: 'Before saving a cookbook a friend sent',
+  accounts: 'Before an account change on this device',
 }
 
 function when(at: number): string {

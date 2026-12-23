@@ -1,9 +1,10 @@
-// Account UI: the sign-in sheet (Google, email + password, create account, forgot password), the @handle
-// prompt, the first-sync question (merge this phone into the account, or take the account's data), and avatars.
+// Account UI: the sign-in sheet (Google, email + password, create account, forgot password; also for adding another
+// account to this device, or signing in again), the @handle prompt, the first-sync question (merge this phone into the
+// account, or take the account's data), and avatars. The accounts on this device: components/Accounts.tsx.
 import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowLeft, AtSign, Check, CircleCheck, Cloud, Eye, EyeOff, GitMerge, LoaderCircle, Lock, Mail, MailCheck, ShieldCheck,
-  Smartphone, TriangleAlert, UserRound,
+  Smartphone, TriangleAlert, UserRound, Users,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Sheet } from './Sheet'
@@ -15,40 +16,51 @@ import { loadSession, useAuth } from '../lib/cloud/auth'
 import { useSync } from '../lib/cloud/syncStatus'
 import { friendlyMessage } from '../lib/cloud/errors'
 import { handleProblem, isValidHandle, normalizeHandle, suggestHandle } from '../lib/cloud/handles'
+import { accountName, useAccounts, type SignInIntent } from '../lib/cloud/accounts'
 import './AccountSheets.css'
 
 type Mode = 'signin' | 'signup' | 'reset'
 
 const TITLES: Record<Mode, string> = { signin: 'Sign in', signup: 'Create your account', reset: 'Reset your password' }
+const SIGNIN_TITLES: Record<SignInIntent['kind'], string> = { signin: 'Sign in', add: 'Add an account', again: 'Sign in again' }
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // ---------------------------------------------------------------------------
 // Sign in
 // ---------------------------------------------------------------------------
 
-export function SignInSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * Signing in. Every sign-in adds the account to this device: `intent` says whether it is the first ('signin'), another
+ * one beside those already here ('add'), or one whose session here ended ('again', its email filled in).
+ */
+export function SignInSheet({ open, onClose, intent }: { open: boolean; onClose: () => void; intent?: SignInIntent | null }) {
   const [mode, setMode] = useState<Mode>('signin')
-  // Each opening starts on "Sign in".
+  // Each opening starts on "Sign in"; the intent stays put while the sheet slides away.
   const [wasOpen, setWasOpen] = useState(open)
+  const [kept, setKept] = useState<SignInIntent | null>(intent ?? null)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) setMode('signin')
   }
+  if (open && intent && intent !== kept) setKept(intent)
+  const shown = open ? (intent ?? null) : kept
   useEffect(() => {
     if (!open) return
     // Warm up Firebase while the sheet settles, so the first tap doesn't wait for it.
     return onIdle(() => void loadSession().catch(() => {}), 600)
   }, [open])
   return (
-    <Sheet open={open} onClose={onClose} title={TITLES[mode]}>
-      <SignInBody mode={mode} setMode={setMode} onDone={onClose} />
+    <Sheet open={open} onClose={onClose} title={mode === 'signin' ? SIGNIN_TITLES[shown?.kind ?? 'signin'] : TITLES[mode]}>
+      <SignInBody mode={mode} setMode={setMode} onDone={onClose} intent={shown} />
     </Sheet>
   )
 }
 
-function SignInBody({ mode, setMode, onDone }: { mode: Mode; setMode: (m: Mode) => void; onDone: () => void }) {
+function SignInBody({ mode, setMode, onDone, intent }: { mode: Mode; setMode: (m: Mode) => void; onDone: () => void; intent: SignInIntent | null }) {
+  const kind = intent?.kind ?? 'signin'
+  const again = useAccounts((r) => (intent?.uid ? (r.accounts.find((a) => a.uid === intent.uid) ?? null) : null))
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(intent?.email ?? '')
   const [password, setPassword] = useState('')
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState<null | 'google' | 'email'>(null)
@@ -78,7 +90,7 @@ function SignInBody({ mode, setMode, onDone }: { mode: Mode; setMode: (m: Mode) 
     try {
       await useAuth.getState().signInWithGoogle()
       buzz('success')
-      toast({ text: 'Signed in. Your recipes will sync.', icon: 'check' })
+      signedInToast(kind)
       onDone()
     } catch (err) {
       fail(err)
@@ -108,7 +120,8 @@ function SignInBody({ mode, setMode, onDone }: { mode: Mode; setMode: (m: Mode) 
       if (mode === 'signup') await auth.signUpWithEmail(addr, password, name)
       else await auth.signInWithEmail(addr, password)
       buzz('success')
-      toast({ text: mode === 'signup' ? 'Account created. Your recipes will sync.' : 'Signed in. Your recipes will sync.', icon: 'check' })
+      if (mode === 'signup' && kind === 'signin') toast({ text: 'Account created. Your recipes will sync.', icon: 'check' })
+      else signedInToast(kind)
       onDone()
     } catch (err) {
       fail(err)
@@ -144,10 +157,20 @@ function SignInBody({ mode, setMode, onDone }: { mode: Mode; setMode: (m: Mode) 
       ) : (
         <>
           <p className="acct-lead">
-            {mode === 'signup'
-              ? 'One account keeps your recipes, cookbooks, meal plan and shopping list in step on every device.'
-              : 'Sync your recipes, cookbooks, meal plan and shopping list across your devices.'}
+            {kind === 'again' && mode === 'signin'
+              ? `${again ? accountName(again) : 'This account'} was signed out on this device. Sign in again to pick up where you left off; the recipes here are kept.`
+              : kind === 'add'
+                ? 'Add another account to this device. After this, switching between accounts takes one tap, with no signing in again.'
+                : mode === 'signup'
+                  ? 'One account keeps your recipes, cookbooks, meal plan and shopping list in step on every device.'
+                  : 'Sync your recipes, cookbooks, meal plan and shopping list across your devices.'}
           </p>
+          {kind === 'add' && (
+            <p className="acct-trust">
+              <Users size={16} />
+              <span>Anyone using this device can switch to these accounts. Remove an account in Settings to sign it out here.</span>
+            </p>
+          )}
           <motion.button type="button" className="acct-google" whileTap={{ scale: 0.97 }} transition={spring.press} onClick={() => void google()} disabled={!!busy}>
             {busy === 'google' ? <Spinner /> : <GoogleMark />}
             Continue with Google
@@ -262,6 +285,12 @@ function SignInBody({ mode, setMode, onDone }: { mode: Mode; setMode: (m: Mode) 
       </p>
     </div>
   )
+}
+
+/** After signing in: a new account's arrival is announced by the switch itself (components/Accounts SwitchCurtain). */
+function signedInToast(kind: SignInIntent['kind']) {
+  if (kind === 'add') return
+  toast({ text: kind === 'again' ? 'Signed in again. Your recipes will sync.' : 'Signed in. Your recipes will sync.', icon: 'check' })
 }
 
 // ---------------------------------------------------------------------------

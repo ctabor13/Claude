@@ -31,6 +31,7 @@ import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
 import { HelpHost } from './components/HelpDoors'
 import { OrganizeHost } from './components/OrganizeDoors'
+import { AccountsHost } from './components/Accounts'
 import { setHapticsEnabled } from './lib/haptics'
 import { setStatusBar } from './lib/platform'
 import { coverLayer, layerShift, onIdle, registerLayer } from './lib/motion'
@@ -54,6 +55,8 @@ const TOASTER = <Toaster />
 const HELP = <HelpHost />
 // Organize for me: the review sheet (lazy, from its first use) and the cookbook picker a "Filed in" toast opens
 const ORGANIZE = <OrganizeHost />
+// The accounts on this device: the switcher, "Who's cooking?", adding an account, the curtain over a switch
+const ACCOUNTS = <AccountsHost />
 
 export default function App() {
   const ready = useData((s) => s.ready)
@@ -147,6 +150,7 @@ export default function App() {
         {TOASTER}
         {HELP}
         {ORGANIZE}
+        {ACCOUNTS}
       </div>
     </MotionConfig>
   )
