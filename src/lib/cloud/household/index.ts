@@ -12,6 +12,7 @@
 // them in step with households/{hid}. Joining asks first (combine, or take the household's), an earlier copy is kept
 // before anything changes, and leaving keeps a copy as the person's own. See ARCHITECTURE.md, "Households".
 import { create } from 'zustand'
+import { useMemo } from 'react'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import type { ID, PlanEntry, Recipe } from '../../../types'
 import { setOtherRecipes, setPlanAuthor, useData, type Data, type Lists } from '../../../store/data'
@@ -108,6 +109,23 @@ export function otherRecipe(id: ID): Recipe | undefined {
     recipeCache.set(h, r)
   }
   return r
+}
+
+/** Are the plan and list on screen a household's? (A hook: follows switching, joining and leaving.) */
+export function useSharing(): boolean {
+  const slot = useData((s) => s.slot)
+  const shared = useData((s) => s.shared)
+  const uid = useHousehold((s) => s.uid)
+  const hid = useHousehold((s) => s.household?.hid ?? null)
+  return !!uid && !!hid && slot === slotKey(uid) && shared === listsKey(hid)
+}
+
+/** The recipes the plan on screen can show: mine, plus, in a household, the others' that it uses. */
+export function usePlanRecipes(): Record<ID, Recipe> {
+  const mine = useData((s) => s.recipes)
+  const theirs = useHousehold((s) => s.recipes)
+  const on = useSharing()
+  return useMemo(() => (on ? plannable(mine, theirs) : mine), [mine, theirs, on])
 }
 
 /** My recipes, plus the other members' that the shared plan uses (mine win: a sample recipe we both have is mine). */

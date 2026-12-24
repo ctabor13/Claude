@@ -19,6 +19,9 @@ import { SwipeRow } from '../components/SwipeRow'
 import { SelectBar, type BarAction } from '../components/SelectionBar'
 import { useHold } from '../lib/useHold'
 import { useGrocerySelection } from '../store/selection'
+import { membersLine, useHousehold, useSharing } from '../lib/cloud/household'
+import { shortName, useSocial } from '../lib/cloud/social'
+import { AddedBy, HouseholdChip, InviteBanner } from '../components/Household'
 import './Groceries.css'
 
 /** Where the shopping list's selection lives (store/selection.ts). */
@@ -293,6 +296,10 @@ export function Groceries() {
             <MoreHorizontal size={22} strokeWidth={2.4} />
           </button>
         </div>
+        <div className="gro-hh">
+          <HouseholdChip where="list" />
+        </div>
+        <InviteBanner />
 
         {total > 0 && (
           <div className="gro-progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={checkedCount}>
@@ -608,6 +615,7 @@ const GroceryRow = memo(function GroceryRow({
               </span>
             )}
           </span>
+          {g.by && <AddedBy uid={g.by} size={20} className="gro-by" />}
         </button>
       </SwipeRow>
     </motion.div>
@@ -781,6 +789,11 @@ function AllDone({ onClear }: { onClear: () => void }) {
 }
 
 function EmptyList() {
+  const sharing = useSharing()
+  const me = useHousehold((s) => s.uid)
+  const members = useHousehold((s) => s.household?.members)
+  const people = useSocial((s) => s.people)
+  const others = (members ?? []).filter((m) => m.uid !== me).map((m) => shortName(people[m.uid] ?? (m.name ? { displayName: m.name } : null)))
   return (
     <motion.div
       className="empty gro-empty"
@@ -791,8 +804,12 @@ function EmptyList() {
       <div className="art">
         <ShoppingBasket size={38} strokeWidth={2} />
       </div>
-      <h3>Your list is empty</h3>
-      <p>Type a few things above, or build the list from the meals you've planned this week.</p>
+      <h3>{sharing ? 'Your shared list is empty' : 'Your list is empty'}</h3>
+      <p>
+        {sharing && others.length
+          ? `Add something above and ${membersLine(others)} see${others.length === 1 ? 's' : ''} it right away. Ticks show on every phone as you shop.`
+          : "Type a few things above, or build the list from the meals you've planned this week."}
+      </p>
       <motion.button
         type="button"
         className="btn btn-primary gro-empty-btn"

@@ -1,0 +1,366 @@
+/* Households (components/Household.tsx): the chip on Plan and List, who-added-it dots, invitation banner and cards,
+   and the household sheets. */
+
+/* ---- The chip ------------------------------------------------------------------------------------------------- */
+.hh-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.hh-chip.on {
+  padding-left: 4px;
+  color: var(--ink);
+  background: var(--glass-sheen), var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.hh-chip.invite {
+  color: var(--gold-ink);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 40%, transparent);
+}
+.hh-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hh-chip-badge {
+  min-width: 17px;
+  height: 17px;
+  font-size: 10.5px;
+}
+.hh-chip .so-stack-item {
+  box-shadow: 0 0 0 2px var(--surface-2);
+}
+.hh-chip .so-stack-item + .so-stack-item {
+  margin-left: -6px;
+}
+
+/* A live dot: mint and breathing while in step, gold while syncing, a cloud when offline. */
+.hh-live {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.hh-live i,
+.hh-dot-live {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--basil);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--basil) 60%, transparent);
+}
+.hh-live.live i,
+.hh-dot-live {
+  animation: hh-breathe 2.6s var(--ease-out) infinite;
+}
+.hh-live.syncing i {
+  background: var(--gold);
+}
+.hh-live.error i {
+  background: var(--danger);
+}
+.hh-live.offline {
+  color: var(--ink-3);
+}
+@keyframes hh-breathe {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--basil) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--basil) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--basil) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.motion-full) .hh-live.live i,
+  html:not(.motion-full) .hh-dot-live {
+    animation: none;
+  }
+}
+
+/* ---- Who added it ------------------------------------------------------------------------------------------------ */
+.hh-by {
+  display: inline-grid;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.hh-by .acct-avatar {
+  box-shadow: none;
+}
+.hh-by .acct-initials {
+  font-weight: 800;
+}
+
+/* ---- Invitation: banner (Plan, List), cards (Inbox) ------------------------------------------------------------- */
+.hh-banner-wrap {
+  overflow: hidden;
+}
+.hh-banner,
+.hh-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 12px 12px 12px;
+  border-radius: var(--r-lg);
+  text-align: left;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 60%),
+    var(--glass-sheen),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent), var(--shadow-1);
+}
+.hh-banner {
+  margin: 4px 0 12px;
+}
+.hh-banner-text,
+.hh-card-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.hh-banner-text b,
+.hh-card-text b {
+  font-size: 15px;
+  line-height: 1.3;
+}
+.hh-banner-text span,
+.hh-card-text span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.hh-cards {
+  display: grid;
+  gap: 8px;
+  margin: 10px var(--pad) 6px;
+}
+.hh-card-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--gold-ink);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 34%, transparent);
+}
+
+/* ---- Sheets ------------------------------------------------------------------------------------------------------ */
+.hh-pane {
+  display: grid;
+  gap: 12px;
+}
+.hh-pane .acct-lead.center {
+  text-align: center;
+  margin-inline: auto;
+  max-width: 34ch;
+}
+.hh-sub {
+  margin: 0 2px 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.hh-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--gold-ink);
+  background: var(--gold-soft);
+}
+.hh-send {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+/* The hero: a little house over the people in it (and an empty seat). */
+.hh-hero {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px 0 2px;
+}
+.hh-hero-house {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 30%, transparent), var(--glow);
+}
+.hh-hero-people {
+  display: flex;
+  align-items: center;
+  margin-top: -10px;
+}
+.hh-hero-person {
+  display: grid;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.hh-hero-person + .hh-hero-person {
+  margin-left: -10px;
+}
+.hh-hero-plus {
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--ink-3);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 3px var(--surface), inset 0 0 0 1.5px var(--line);
+  border: 1.5px dashed color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+/* What's shared, what isn't */
+.hh-points {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--r-lg);
+  background: var(--glass-sheen), var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-border);
+}
+.hh-point {
+  display: flex;
+  gap: 12px;
+  padding: 8px;
+  align-items: flex-start;
+}
+.hh-point > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+.hh-point b {
+  font-size: 14.5px;
+}
+.hh-point > span:last-child > span {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.hh-point-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+/* Looking after it */
+.hh-head {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 4px 2px 2px;
+}
+.hh-rename-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.hh-rename {
+  width: 100%;
+}
+.hh-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.hh-status.offline,
+.hh-status.error {
+  color: var(--gold-ink);
+}
+.hh-section {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.hh-member {
+  display: grid;
+}
+.hh-remove {
+  flex: none;
+  color: var(--ink-3);
+}
+.hh-pending .so-avatar {
+  opacity: 0.6;
+}
+.hh-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow: hidden;
+  padding: 0 10px 10px 66px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.hh-confirm > span {
+  flex: 1 1 100%;
+}
+.hh-confirm .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+.hh-danger {
+  color: var(--danger);
+}
+.hh-leave {
+  color: var(--danger);
+  margin-top: 2px;
+}
+
+/* A kitchen screen: the people on the left, inviting and what's shared on the right. */
+.hh-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .sheet.hh-wide {
+    width: min(820px, calc(100vw - 64px));
+    max-width: none;
+  }
+}

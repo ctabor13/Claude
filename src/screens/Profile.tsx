@@ -40,7 +40,7 @@ import { ago, friendsFor, monthYear } from '../components/social/time'
 import { MenuItem } from './RecipeDetail'
 import './Profile.css'
 
-export { ShowcaseRecipe } from './ShowcaseRecipe'
+export { HouseholdRecipeScreen, ShowcaseRecipe } from './ShowcaseRecipe'
 
 type Tab = 'favorites' | 'rated'
 
