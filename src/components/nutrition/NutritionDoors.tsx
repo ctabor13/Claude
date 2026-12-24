@@ -18,7 +18,8 @@ import {
 } from '../../lib/nutrition'
 import { aServing, kcal, grams, macroSplit, money, servingWord, servingsLabel } from '../../lib/nutrition/format'
 import { dayTotals, logServing, mealAt, useEaten, useEatenToday } from '../../lib/nutrition/log'
-import { servingCheck, type ServingCheck } from '../../lib/nutrition/yield'
+import { servingCheck, unknownCount, type ServingCheck } from '../../lib/nutrition/yield'
+import { settleServings } from '../../lib/nutrition/settle'
 import './Nutrition.css'
 
 // ---------------------------------------------------------------------------
@@ -106,12 +107,30 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
   const total = per?.calories != null ? per.calories * pieces : null
   // Only on a fresh result: right after the servings change, the cached one is still per the old count.
   const check = prefs.calories && fresh && p?.from === 'ingredients' ? servingCheck(r, per?.calories) : null
+  // A recipe that never said how many it makes is worked out (its page, its words, or a typical piece), not asked.
+  const unknown = !!check && unknownCount(r)
+  // When nothing could be worked out, it asks after all.
+  const [gaveUp, setGaveUp] = useState<string | null>(null)
+  const settling = unknown && gaveUp !== r.id
+  useEffect(() => {
+    if (!unknown || per?.calories == null) return
+    let live = true
+    void settleServings(r, per.calories).then((done) => {
+      if (live && !done) setGaveUp(r.id)
+    })
+    return () => {
+      live = false
+    }
+    // Once per recipe (settleServings remembers); the numbers it reads are the ones showing now.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unknown, r.id])
   return (
     <div className={`nc glass-panel ${prefs.calories ? '' : 'cost-only'}`} onPointerDown={() => void loadCompute().catch(() => {})}>
       {/* A count that can't be right comes first: the numbers under it are only as good as the answer. */}
       <AnimatePresence initial={false}>
-        {check && <ServingsAsk key="ask" recipe={r} check={check} />}
+        {check && !settling && <ServingsAsk key="ask" recipe={r} check={check} />}
       </AnimatePresence>
+      {settling && <p className="nc-settling">Working out how many it makes…</p>}
       <div className="nc-top">
       <button type="button" className="nc-open press" onClick={() => { buzz('light'); onOpen() }} aria-label="Nutrition and cost per serving: open the breakdown">
         {prefs.calories && (
@@ -120,7 +139,7 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
             <span className="nc-macros">
               <span className="nc-kicker">
                 Per {servingWord(r, 1)}
-                {r.madeYield ? <span className="nc-src"> · as you made it</span> : null}
+                {r.madeYield ? <span className="nc-src"> · as you made it</span> : r.servingsGuessed && !check ? <span className="nc-src"> · estimated count</span> : null}
                 {p?.from === 'recipe' && <span className="nc-src"> · from the recipe</span>}
                 {pending && <span className="nc-src"> · working it out</span>}
               </span>
@@ -172,10 +191,13 @@ function MadeRow({ recipe: r, servings }: { recipe: Recipe; servings: number }) 
   const here = Math.max(1, Math.round((servings * madeCount(r)) / base))
   const [text, setText] = useState<string | null>(null)
   const custom = !!r.madeYield
+  const estimated = !!r.servingsGuessed && !r.madeYield
   const set = (n: number) => {
     const count = Math.max(1, Math.min(999, Math.round(n)))
     const y = Math.round(((count * base) / servings) * 1000) / 1000
-    useData.getState().updateRecipe(r.id, { madeYield: Math.abs(y - base) < 0.001 ? null : y })
+    // The recipe never said and the app estimated: the cook's count is the recipe's count from now on.
+    if (estimated) useData.getState().updateRecipe(r.id, { servings: Math.max(1, Math.round(y)), servingsGuessed: false })
+    else useData.getState().updateRecipe(r.id, { madeYield: Math.abs(y - base) < 0.001 ? null : y })
   }
   const step = (d: number) => {
     buzz('selection')
@@ -196,7 +218,9 @@ function MadeRow({ recipe: r, servings }: { recipe: Recipe; servings: number }) 
         <small>
           {custom
             ? `The recipe says ${servingsLabel(servings)}. Only the numbers per ${one} change.`
-            : `Made more or fewer? Only the numbers per ${one} change, not the recipe.`}
+            : estimated
+              ? `The recipe doesn’t say, so this is an estimate from a typical ${one}. Made a different number? Set it here.`
+              : `Made more or fewer? Only the numbers per ${one} change, not the recipe.`}
         </small>
         {custom && (
           <button

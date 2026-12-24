@@ -1005,3 +1005,9 @@
 .nc-made.on .nc-made-input {
   color: var(--accent-ink);
 }
+.nc-settling {
+  margin: 10px 14px 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-3);
+}

@@ -612,8 +612,9 @@ export function draftToRecipe(d: ParsedRecipe): RecipeDraft {
     author: d.author || null,
     servings: d.servings && d.servings > 0 ? Math.round(d.servings) : 4,
     servingsLabel: d.servingsLabel || undefined,
-    // The source didn't say how many it makes: calories per serving ask (lib/nutrition/yield).
-    ...(d.servings && d.servings > 0 ? {} : { servingsGuessed: true }),
+    // Whether the source said how many it makes: one that didn't is worked out later (lib/nutrition/settle), one that
+    // did is never changed by itself.
+    servingsGuessed: !(d.servings && d.servings > 0),
     prepMinutes: d.prepMinutes ?? null,
     cookMinutes: d.cookMinutes ?? null,
     totalMinutes: d.totalMinutes ?? null,

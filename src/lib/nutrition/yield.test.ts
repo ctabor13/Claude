@@ -59,3 +59,15 @@ describe('the recipe’s own word for its pieces', () => {
     expect(servingCheck(candy, 3293)!.suggestions.map((s) => s.label)).toEqual(['clusters', 'clusters'])
   })
 })
+
+describe('a count the recipe never gave', () => {
+  it('is worked out, not asked, unless the recipe gave one', async () => {
+    const { unknownCount } = await import('./yield')
+    expect(unknownCount({ servings: 4, servingsGuessed: true })).toBe(true)
+    // an older import, still on the importer's default
+    expect(unknownCount({ servings: 4 })).toBe(true)
+    expect(unknownCount({ servings: 6 })).toBe(false)
+    expect(unknownCount({ servings: 4, servingsGuessed: false })).toBe(false)
+    expect(unknownCount({ servings: 4, madeYield: 30 })).toBe(false)
+  })
+})

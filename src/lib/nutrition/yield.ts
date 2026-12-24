@@ -89,6 +89,16 @@ export function yieldFromText(text: string): YieldSuggestion | null {
   return null
 }
 
+/**
+ * The recipe never said how many it makes: either it was marked a guess on import, or it is an older import still on
+ * the importer's default of 4. Those are worked out without asking (the cook doesn't know either). A count the recipe
+ * gave that looks wrong is still asked about.
+ */
+export function unknownCount(r: Pick<Recipe, 'servings' | 'servingsGuessed'> & Pick<Partial<Recipe>, 'madeYield'>): boolean {
+  if (r.madeYield || r.servingsGuessed === false) return false
+  return r.servingsGuessed === true || r.servings === 4
+}
+
 const roundTo = (n: number, step: number) => (n >= step * 4 ? Math.max(step, Math.round(n / step) * step) : Math.max(1, Math.round(n)))
 
 /**
