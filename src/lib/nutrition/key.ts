@@ -128,24 +128,29 @@ function stable(v: unknown): string {
   return '{' + Object.keys(o).sort().map((k) => JSON.stringify(k) + ':' + stable(o[k])).join(',') + '}'
 }
 
-const prefsMemo = new WeakMap<object, { foods: object; h: string }>()
-function prefsHash(p: Pick<Prefs, 'prices' | 'foods'>): string {
-  const hit = prefsMemo.get(p.prices)
-  if (hit && hit.foods === p.foods) return hit.h
-  const h = fnv(stable([p.prices, p.foods]))
-  prefsMemo.set(p.prices, { foods: p.foods, h })
-  return h
-}
+const recipeMemo = new WeakMap<object, { prices: object; foods: object; h: string }>()
 
-const recipeMemo = new WeakMap<object, { prefs: string; h: string }>()
-
-/** What a recipe's nutrition is worked out from, as a short hash (cached per recipe object). */
-export function inputsHash(r: Pick<Recipe, 'ingredients' | 'servings' | 'nutritionCalc'>, p: Pick<Prefs, 'prices' | 'foods'>): string {
-  const ph = prefsHash(p)
-  const hit = recipeMemo.get(r)
-  if (hit && hit.prefs === ph) return hit.h
-  const lines = r.ingredients.map((i) => [i.name, i.quantity, i.quantityMax ?? null, i.unit, i.note ?? null])
-  const h = fnv(stable([r.servings, lines, r.nutritionCalc?.fixes ?? null])) + ph
-  recipeMemo.set(r, { prefs: ph, h })
+/**
+ * What a recipe's nutrition is worked out from, as a short hash: its ingredients, servings and fixes, and only the
+ * cook's prices and remembered matches that touch it (the foods its lines counted as, and its ingredient names), so
+ * a new price for butter leaves recipes without butter as they are. `lines` are the lines to take the foods from
+ * (the cached ones by default; compute passes the ones it just worked out). Cached per recipe object.
+ */
+export function inputsHash(
+  r: Pick<Recipe, 'ingredients' | 'servings' | 'nutritionCalc'>,
+  p: Pick<Prefs, 'prices' | 'foods'>,
+  lines?: { f?: string }[],
+): string {
+  const memo = !lines
+  const hit = memo ? recipeMemo.get(r) : undefined
+  if (hit && hit.prices === p.prices && hit.foods === p.foods) return hit.h
+  const keys = r.ingredients.map((i) => lineKey(i))
+  const foods = keys.filter((k) => p.foods[k]).map((k) => [k, p.foods[k]])
+  const touched = new Set<string>(keys.map((k) => 'name:' + k))
+  for (const l of lines ?? r.nutritionCalc?.lines ?? []) if (l.f) touched.add(l.f)
+  const prices = [...touched].filter((k) => p.prices[k]).sort().map((k) => [k, p.prices[k]])
+  const ings = r.ingredients.map((i) => [i.name, i.quantity, i.quantityMax ?? null, i.unit, i.note ?? null])
+  const h = fnv(stable([r.servings, ings, r.nutritionCalc?.fixes ?? null])) + fnv(stable([foods, prices]))
+  if (memo) recipeMemo.set(r, { prices: p.prices, foods: p.foods, h })
   return h
 }

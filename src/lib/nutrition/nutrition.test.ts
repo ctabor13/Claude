@@ -352,8 +352,10 @@ describe('the cache', () => {
     expect(isFresh(cached, prefs)).toBe(true)
     expect(isFresh({ ...cached, servings: 3 }, prefs)).toBe(false)
     expect(isFresh({ ...cached, ingredients: [...cached.ingredients, ing('1 tbsp jam')] }, prefs)).toBe(false)
-    // a new price changes the cost
+    // a new price for one of its foods changes the cost; one for a food it doesn't use changes nothing
     expect(isFresh(cached, { ...prefs, prices: { butter: [9, 'lb'] } })).toBe(false)
+    expect(isFresh(cached, { ...prefs, prices: { salmon: [14, 'lb'] } })).toBe(true)
+    expect(isFresh(cached, { ...prefs, foods: { 'white bread': 'bread-french' } })).toBe(false)
     // one worked out by a newer app is kept
     expect(isFresh({ ...cached, nutritionCalc: { ...c, v: c.v + 1 } }, prefs)).toBe(true)
     expect(inputsHash(cached, prefs)).toBe(c.hash)

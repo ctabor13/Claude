@@ -198,7 +198,7 @@ export function computeNutrition(r: Recipe, prefs: Prefs, db: FoodDb = foodDb(),
   const cost = priced.length ? r2(priced.reduce((a, l) => a + (l.c ?? 0), 0)) : null
   const calc: NutritionCalc = {
     v: NUTRITION_VERSION,
-    hash: inputsHash(r, prefs),
+    hash: inputsHash(r, prefs, lines.map((l) => ({ f: l.f }))),
     per,
     cost,
     lines: lines.map(({ id, s, f, g, n, c, why }) => {

@@ -713,7 +713,8 @@ components/nutrition/NutritionSheet.tsx  lazy  the breakdown and the line editor
   (6 oz) fillets" and "about 1 1/2 lb" in the note. Lines for the pot, not the plate: salt "for the pasta water"
   counts nothing, oil "for frying" a tenth. Lines without an amount ("salt to taste") add nothing.
 - *The cache.* `Recipe.nutritionCalc` keeps the per-serving result, every line's share, and the cook's fixes, with
-  `hash` (ingredients, servings, fixes, personal prices and matches) and `v`. `useNutrition` queues a stale one
+  `hash` (ingredients, servings, fixes, and only the cook's prices and matches that touch the recipe, so a new price
+  for butter leaves recipes without butter alone) and `v`. `useNutrition` queues a stale one
   for idle time (12 recipes a slice); `cacheNutrition` stores it without touching `updatedAt` (a cache, not an edit:
   untouched sample recipes stay untouched for the first sync). It syncs and backs up with the recipe; a result from a
   newer app version is never overwritten by an older one. Shares, the showcase and a household's recipes carry it
