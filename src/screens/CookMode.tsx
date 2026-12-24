@@ -4,14 +4,14 @@ import {
   type MotionValue, type PanInfo,
 } from 'motion/react'
 import { useReduceMotion } from '../lib/motionPref'
-import { BellRing, Check, ChefHat, ChevronLeft, ChevronRight, CookingPot, ListChecks, Pause, Pencil, Play, X } from 'lucide-react'
+import { BellRing, Check, ChefHat, ChevronLeft, ChevronRight, CookingPot, ListChecks, Pause, Pencil, Play, Utensils, X } from 'lucide-react'
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import type { Ingredient, Recipe, UnitSystem } from '../types'
 import { useData } from '../store/data'
 import { nav, useNav } from '../store/nav'
 import { toast } from '../store/toast'
 import { fmtClock, remainingMs, stopAlarm, useTimers, type KitchenTimer } from '../store/timers'
-import { Sheet } from '../components/Sheet'
+import { OnDemand, Sheet } from '../components/Sheet'
 import { Stars } from '../components/Stars'
 import { TimerRing, sortTimers, timerFraction, useTick } from '../components/TimerDock'
 import { StepText } from './RecipeDetail'
@@ -22,6 +22,8 @@ import { noteSuffix } from '../lib/format'
 import { useWide } from '../lib/useWide'
 import { ExplainButton, HelpButton, WatchButton } from '../components/HelpDoors'
 import { setCookStep, useHelp } from '../lib/help/store'
+import { EatSheet } from '../components/nutrition/NutritionDoors'
+import { perServing, useNutritionPrefs } from '../lib/nutrition'
 import './CookMode.css'
 
 /** Status-bar colour while cook mode is open (matches the violet-black ground). */
@@ -78,6 +80,9 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
   const [index, setIndex] = useState(() => Math.min(memory.get(r.id)?.step ?? 0, n - 1))
   const [checked, setChecked] = useState<Set<string>>(() => new Set(memory.get(r.id)?.checked ?? []))
   const [drawer, setDrawer] = useState(false)
+  const [eat, setEat] = useState(false)
+  // "I ate this" at the end, when the recipe has calories and they're shown
+  const canEat = useNutritionPrefs().calories && !!perServing(r)
   const [flash, setFlash] = useState<{ side: 'prev' | 'next'; key: number } | null>(null)
   const final = index === n
   // A wide screen (a kitchen display) keeps the ingredients on screen beside the steps, lighting up the ones the
@@ -330,7 +335,7 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
             aria-hidden={!final}
             inert={!final}
           >
-            <Finale r={r} active={final} onMark={markCooked} onBack={backToRecipe} />
+            <Finale r={r} active={final} onMark={markCooked} onBack={backToRecipe} onAte={canEat ? () => { buzz('light'); setEat(true) } : undefined} />
           </DeckPage>
         </motion.div>
 
@@ -393,6 +398,10 @@ function Cook({ r, servings, system }: { r: Recipe; servings?: number; system?: 
           </AnimatePresence>
         </motion.button>
       </motion.nav>
+
+      <OnDemand open={eat}>
+        <EatSheet open={eat} onClose={() => setEat(false)} recipe={r} />
+      </OnDemand>
 
       <IngredientsSheet
         open={drawer}
@@ -655,7 +664,7 @@ function CookTimer({ t, sub }: { t: KitchenTimer; sub?: string }) {
 }
 
 /* The last page: a little celebration. */
-function Finale({ r, active, onMark, onBack }: { r: Recipe; active: boolean; onMark: () => void; onBack: () => void }) {
+function Finale({ r, active, onMark, onBack, onAte }: { r: Recipe; active: boolean; onMark: () => void; onBack: () => void; onAte?: () => void }) {
   const reduce = useReduceMotion()
   // A fresh burst every time the page is reached (and for a 5-star rating).
   const [burst, setBurst] = useState(0)
@@ -710,6 +719,11 @@ function Finale({ r, active, onMark, onBack }: { r: Recipe; active: boolean; onM
           <motion.button type="button" className="btn btn-primary btn-block cook-finale-main" whileTap={{ scale: 0.96 }} onClick={onMark}>
             <Check size={20} strokeWidth={2.8} /> Mark as cooked
           </motion.button>
+          {onAte && (
+            <motion.button type="button" className="btn btn-block cook-finale-back cook-finale-ate" whileTap={{ scale: 0.96 }} onClick={onAte}>
+              <Utensils size={19} strokeWidth={2.4} /> I ate this
+            </motion.button>
+          )}
           <motion.button type="button" className="btn btn-block cook-finale-back" whileTap={{ scale: 0.96 }} onClick={onBack}>
             Back to recipe
           </motion.button>

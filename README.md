@@ -14,6 +14,12 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
 - **Scale and convert.** Change servings and every amount updates; switch between original, US and metric units.
 - **Plan the week.** A weekly meal planner, then one tap builds a shopping list that merges ingredients across recipes
   and sorts them by supermarket aisle.
+- **Calories and cost.** Every recipe works out its calories, protein, carbs, fat, fiber, sugar and sodium per serving
+  from its ingredients, offline, plus a rough cost per serving at typical US prices (both marked as estimates). Tap
+  the card for every ingredient's share; fix a match, type values in, set what you pay (remembered for next time), or
+  let Claude estimate what isn't known. The plan shows each day's total, "I ate this" logs servings for a calorie
+  tracker to pick up, and *Settings > Nutrition* sets the daily goal or hides calories or cost. Nutrition values come
+  from USDA FoodData Central (SR Legacy, public domain).
 - **Shop fast.** Tap or swipe to tick items off; swipe to delete; checked items slide to the bottom.
 - **Feels native.** Shared-element animations from card to recipe, swipe-back anywhere, springy sheets, haptic feedback,
   a dark violet glass look (with a light theme too), works offline. Everything stays on your phone, and Settings can back

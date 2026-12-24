@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useIsPresent, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import {
   ArrowLeft, BookMarked, CalendarPlus, Check, ChefHat, Copy, Crop, ExternalLink, Flame, ImagePlus, Lock, Minus, MoreHorizontal,
-  Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users,
+  Pencil, Play, Plus, Share2, ShoppingBasket, Timer, Trash2, Users, Utensils,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Ingredient, Recipe, UnitSystem } from '../types'
@@ -29,6 +29,9 @@ import { FindPhotoButton, PhotoFinder } from '../components/PhotoFinder'
 import { applyRecipePhoto, canAdjust } from '../lib/photoFinder'
 import { CookingHelpCard, ExplainButton, HelpButton, TermMark } from '../components/HelpDoors'
 import { findTerms } from '../lib/help/terms'
+import { EatSheet, NutritionCard, NutritionSheet } from '../components/nutrition/NutritionDoors'
+import { perServing, useNutritionPrefs } from '../lib/nutrition'
+import { kcal, nutritionLine } from '../lib/nutrition/format'
 import './RecipeDetail.css'
 
 const spring = springs.settle
@@ -57,7 +60,9 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   }
   const [system, setSystem] = useState<UnitSystem>(settings.units)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
-  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share' | 'photo' | 'adjust'>(null)
+  const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share' | 'photo' | 'adjust' | 'nutrition' | 'eat'>(null)
+  const nutritionPrefs = useNutritionPrefs()
+  const serving = perServing(r)
   // With accounts in this build, Share offers sending it to a friend in the app (or as text); without, it's text.
   const accounts = useAuth((s) => s.status !== 'disabled')
 
@@ -129,6 +134,7 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
       ...r.ingredients.map((i) => '• ' + i.raw),
       '',
       ...r.steps.map((s, n) => `${n + 1}. ${s.text}`),
+      ...(nutritionPrefs.calories && serving ? [`\n${nutritionLine(serving.per, nutritionPrefs.cost ? serving.cost : null)}`] : []),
       r.sourceUrl ? `\n${r.sourceUrl}` : '',
     ]
     const res = await share({ title: r.title, text: lines.join('\n'), url: r.sourceUrl ?? undefined })
@@ -177,12 +183,12 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
 
   const statsPart = (
     <>
-      {(total || r.prepMinutes || r.cookMinutes || r.nutrition?.calories) ? (
+      {(total || r.prepMinutes || r.cookMinutes || (nutritionPrefs.calories && serving?.per.calories)) ? (
         <div className="d-stats">
           {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
           {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
           {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
-          {r.nutrition?.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${Math.round(r.nutrition.calories)} kcal`} /> : null}
+          {nutritionPrefs.calories && serving?.per.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${kcal(serving.per.calories)} kcal`} /> : null}
         </div>
       ) : null}
     </>
@@ -260,6 +266,9 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           </div>
         </div>
 
+        {/* Calories, macros and cost per serving (components/nutrition); what the stepper's servings add up to */}
+        <NutritionCard recipe={r} servings={servings} onOpen={() => setSheet('nutrition')} onAte={() => setSheet('eat')} />
+
         {groups.map(([g, items]) => (
           <div key={g ?? '_'} className="d-group">
             {g && <h3 className="d-group-title">{g}</h3>}
@@ -323,38 +332,6 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
     <>
       {/* Comments: for recipes I've shared, or saved from someone (people it was shared with see them) */}
       <RecipeComments recipe={r} />
-    </>
-  )
-
-  const nutritionPart = (
-    <>
-      {r.nutrition && (
-        <section className="d-section">
-          <div className="d-section-head">
-            <h2 className="display">Nutrition</h2>
-            <span className="faint d-count">per serving</span>
-          </div>
-          <div className="nutri">
-            {(
-              [
-                ['Calories', r.nutrition.calories, ''],
-                ['Protein', r.nutrition.protein, 'g'],
-                ['Carbs', r.nutrition.carbs, 'g'],
-                ['Fat', r.nutrition.fat, 'g'],
-                ['Fiber', r.nutrition.fiber, 'g'],
-                ['Sugar', r.nutrition.sugar, 'g'],
-              ] as const
-            )
-              .filter(([, v]) => v != null)
-              .map(([k, v, u]) => (
-                <div key={k} className="nutri-cell">
-                  <b>{Math.round(v as number)}<small>{u}</small></b>
-                  <span>{k}</span>
-                </div>
-              ))}
-          </div>
-        </section>
-      )}
     </>
   )
 
@@ -438,6 +415,10 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           onPick={(p) => applyRecipePhoto(r.id, p)}
           onClose={() => setSheet(null)}
         />
+        <NutritionSheet open={sheet === 'nutrition'} onClose={() => setSheet(null)} recipeId={r.id} servings={servings} />
+        <OnDemand open={sheet === 'eat'}>
+          <EatSheet open={sheet === 'eat'} onClose={() => setSheet(null)} recipe={r} />
+        </OnDemand>
         <OnDemand open={sheet === 'share'}>
           <SendSheet open={sheet === 'share'} onClose={() => setSheet(null)} recipe={r} onShareText={() => void doShare()} />
         </OnDemand>
@@ -460,6 +441,9 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
                 toast({ text: 'Nice. Logged as cooked.', icon: 'check' })
               }}
             />
+            {nutritionPrefs.calories && serving && (
+              <MenuItem icon={<Utensils size={20} />} label="I ate this" onClick={() => setSheet('eat')} />
+            )}
             <MenuItem
               icon={<Copy size={20} />}
               label="Duplicate"
@@ -546,7 +530,6 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
             <div className="dw-more">
               {notesPart}
               {commentsPart}
-              {nutritionPart}
               {sourcePart}
             </div>
           </motion.main>
@@ -586,7 +569,6 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           {methodPart}
           {notesPart}
           {commentsPart}
-          {nutritionPart}
           {sourcePart}
           <div style={{ height: 120 }} />
         </motion.article>

@@ -21,6 +21,7 @@ import { spring } from '../lib/motion'
 import { flyToEach, flyToTab } from '../lib/fly'
 import { planText } from '../lib/shareText'
 import { shareOut } from '../lib/shareOut'
+import { PlanDayKcal } from '../components/nutrition/NutritionDoors'
 import './Plan.css'
 
 const SLOT_RANK: Record<MealSlot, number> = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 }
@@ -680,6 +681,7 @@ function DaySection({
             {rel && !compact ? `${fmtWeekdayLong(date)}, ` : ''}
             {fmtMonthDay(date)}
             {compact ? ' · nothing planned' : ''}
+            <PlanDayKcal entries={entries} recipes={recipes} />
           </span>
         </div>
         <motion.button

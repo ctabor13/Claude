@@ -35,6 +35,11 @@ import { setKeysInAccount, useAccountKeys } from '../lib/cloud/keys'
 import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
 import { enablePush, openNotificationSettings, setPushPref, usePush } from '../lib/cloud/push'
 import { looksLikeYouTubeKey, setYouTubeKey, useYouTubeKey } from '../lib/videos/key'
+import { Apple, FileSpreadsheet, Flame, LayoutGrid, Minus, Plus, Tag, Target, Utensils } from 'lucide-react'
+import { clearPrices, DEFAULT_GOAL, setNutritionPrefs, setPrice, useNutritionPrefs } from '../lib/nutrition'
+import { kcal } from '../lib/nutrition/format'
+import { dayTotals, eatenCsv, loadEaten, mergeEaten, nutritionCsv, removeEaten, useEaten, useEatenToday, type EatenEntry } from '../lib/nutrition/log'
+import { fmtMonthDay, fmtWeekdayLong, fromKey, relativeDay } from '../lib/dates'
 import './Settings.css'
 
 const APP_VERSION = '0.1'
@@ -158,7 +163,8 @@ export function SettingsScreen() {
     setBusy('backup')
     try {
       const data = dataOf(useData.getState())
-      const json = exportBackup(data, await collectImages(data))
+      await loadEaten().catch(() => {})
+      const json = exportBackup(data, await collectImages(data), { eaten: useEaten.getState().entries })
       const name = backupFileName()
       const how = await deliverBackup(json, name)
       if (how === 'downloaded') {
@@ -222,6 +228,7 @@ export function SettingsScreen() {
     setBusy('restore')
     try {
       const incoming = await internImages(pending.data)
+      if (pending.eaten.length) await mergeEaten(pending.eaten).catch(() => 0)
       const before = useData.getState()
       const beforeRecipes = before.recipes
       swapData(() => {
@@ -354,6 +361,8 @@ export function SettingsScreen() {
             />
           </div>
         </Group>
+
+        <NutritionGroup />
 
         <Group title="Import" index={3}>
           <AiKeyField value={settings.aiKey ?? ''} onChange={(v) => set({ aiKey: v.trim() || undefined })} />
@@ -621,10 +630,10 @@ function inFrame(): boolean {
  * Gets the backup off the device: a file download in a normal browser tab; in the Android app or a
  * sandboxed preview (where downloads are refused), the share sheet or the clipboard.
  */
-async function deliverBackup(json: string, name: string): Promise<'downloaded' | 'shared' | 'copied' | 'failed'> {
+async function deliverBackup(json: string, name: string, type = 'application/json'): Promise<'downloaded' | 'shared' | 'copied' | 'failed'> {
   if (!isNative && !inFrame()) {
     try {
-      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+      const url = URL.createObjectURL(new Blob([json], { type }))
       const a = document.createElement('a')
       a.href = url
       a.download = name
@@ -1058,6 +1067,177 @@ function MotionRow({ value, onChange }: { value: 'system' | 'full'; onChange: (v
         </p>
       )}
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Nutrition: what shows, the daily goal, the eaten log, exports (lib/nutrition)
+// ---------------------------------------------------------------------------
+
+const TINT_N = { kcal: 'var(--heart)', cost: 'var(--basil)', card: 'var(--violet)', goal: 'var(--gold)', log: '#7fd6ff', file: 'var(--basil)', reset: 'var(--gold)' }
+
+function NutritionGroup() {
+  const prefs = useNutritionPrefs()
+  const today = useEatenToday()
+  const [log, setLog] = useState(false)
+  const prices = Object.keys(prefs.prices).length
+  const goal = (d: number) => {
+    buzz('selection')
+    const next = Math.max(1000, Math.min(5000, prefs.goal + d))
+    setNutritionPrefs({ goal: next === DEFAULT_GOAL ? undefined : next })
+  }
+  const exportFile = async (text: string, name: string) => {
+    buzz('light')
+    const how = await deliverBackup(text, name, 'text/csv')
+    if (how === 'downloaded') toast({ text: `Saved ${name}`, icon: 'check' }, 3000)
+    else if (how === 'shared') toast({ text: 'Shared', icon: 'check' })
+    else if (how === 'copied') toast({ text: 'Copied to your clipboard', icon: 'check' })
+    else toast({ text: 'Couldn’t export that. Try again.', icon: 'info' })
+  }
+  return (
+    <Group title="Nutrition" index={2.5}>
+      <SwitchRow
+        tint={TINT_N.kcal}
+        icon={<Flame size={18} />}
+        title="Calories and macros"
+        sub="Per serving on recipes, a day’s total on the plan"
+        on={prefs.calories}
+        onChange={(on) => setNutritionPrefs({ calories: on ? undefined : false })}
+      />
+      <SwitchRow
+        tint={TINT_N.cost}
+        icon={<Tag size={18} />}
+        title="Cost estimates"
+        sub="About what a serving costs at typical US prices"
+        on={prefs.cost}
+        onChange={(on) => setNutritionPrefs({ cost: on ? undefined : false })}
+      />
+      {prefs.calories && (
+        <SwitchRow
+          tint={TINT_N.card}
+          icon={<LayoutGrid size={18} />}
+          title="Calories on recipe cards"
+          sub="A kcal chip on each card in your recipes"
+          on={prefs.cardKcal}
+          onChange={(on) => setNutritionPrefs({ cardKcal: on ? true : undefined })}
+        />
+      )}
+      {prefs.calories && (
+        <div className="set-row">
+          <RowHead tint={TINT_N.goal} icon={<Target size={18} />} title="Daily calorie goal" sub={`${kcal(prefs.goal)} kcal`} />
+          <div className="stepper set-goal">
+            <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="Lower goal" onClick={() => goal(-50)}>
+              <Minus size={18} strokeWidth={2.6} />
+            </motion.button>
+            <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label="Raise goal" onClick={() => goal(50)}>
+              <Plus size={18} strokeWidth={2.6} />
+            </motion.button>
+          </div>
+        </div>
+      )}
+      {prefs.calories && (
+        <ActionRow
+          tint={TINT_N.log}
+          icon={<Utensils size={18} />}
+          title={`Eaten today: ${kcal(today.total.calories)} kcal`}
+          sub={today.entries.length ? `${plural(today.entries.length, 'meal')} logged with “I ate this”` : 'Log a meal with “I ate this” on a recipe'}
+          onClick={() => {
+            buzz('light')
+            setLog(true)
+          }}
+        />
+      )}
+      <ActionRow
+        tint={TINT_N.file}
+        icon={<FileSpreadsheet size={18} />}
+        title="Export nutrition"
+        sub="Every recipe per serving, as a spreadsheet (CSV)"
+        onClick={() => void exportFile(nutritionCsv(Object.values(useData.getState().recipes)), 'igloo-eats-nutrition.csv')}
+      />
+      {prices > 0 && (
+        <ActionRow
+          tint={TINT_N.reset}
+          icon={<RotateCcw size={18} />}
+          title="Forget my prices"
+          sub={`${plural(prices, 'price')} you set. Typical US prices come back`}
+          onClick={() => {
+            const before = prefs.prices
+            clearPrices()
+            buzz('warning')
+            toast({ text: 'Your prices are forgotten', icon: 'trash', action: { label: 'Undo', run: () => { for (const [k, p] of Object.entries(before)) setPrice(k, p) } } })
+          }}
+        />
+      )}
+      <OnDemand open={log}>
+        <EatenSheet open={log} onClose={() => setLog(false)} onExport={(entries) => void exportFile(eatenCsv(entries), 'igloo-eats-eaten.csv')} />
+      </OnDemand>
+    </Group>
+  )
+}
+
+/** The eaten log: the last two weeks by day, each entry removable, and the export. */
+function EatenSheet({ open, onClose, onExport }: { open: boolean; onClose: () => void; onExport: (entries: EatenEntry[]) => void }) {
+  const entries = useEaten((s) => s.entries)
+  const prefs = useNutritionPrefs()
+  const days = [...new Set(entries.map((e) => e.day))].sort().reverse().slice(0, 14)
+  return (
+    <Sheet open={open} onClose={onClose} title="What I ate" size="full">
+      <div className="set-eaten">
+        {!days.length && (
+          <div className="empty">
+            <Apple size={30} />
+            <h3>Nothing logged yet</h3>
+            <p>Tap “I ate this” on a recipe, or at the end of cook mode, and it shows here.</p>
+          </div>
+        )}
+        {days.map((day) => {
+          const { entries: list, total } = dayTotals(entries, day)
+          const d = fromKey(day)
+          return (
+            <section key={day} className="set-eaten-day">
+              <h3>
+                <span>{relativeDay(day) ?? `${fmtWeekdayLong(d)}, ${fmtMonthDay(d)}`}</span>
+                <b className={(total.calories ?? 0) > prefs.goal ? 'over' : ''}>
+                  {kcal(total.calories)} <small>of {kcal(prefs.goal)} kcal</small>
+                </b>
+              </h3>
+              <ul>
+                {list.map((e) => (
+                  <li key={e.id} className="set-eaten-row">
+                    <span>
+                      <b>{e.title}</b>
+                      <small className="faint">
+                        {e.meal ? e.meal[0].toUpperCase() + e.meal.slice(1) : 'Meal'} · {e.servings === 1 ? '1 serving' : `${e.servings} servings`} ·{' '}
+                        {new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                      </small>
+                    </span>
+                    <span className="set-eaten-kcal">{kcal((e.per.calories ?? 0) * e.servings)} kcal</span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`Remove ${e.title}`}
+                      onClick={() => {
+                        buzz('warning')
+                        removeEaten(e.id)
+                        toast({ text: `Removed ${e.title}`, icon: 'trash', action: { label: 'Undo', run: () => void mergeEaten([e]) } })
+                      }}
+                    >
+                      <X size={18} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
+        {entries.length > 0 && (
+          <button type="button" className="btn btn-soft btn-block" onClick={() => onExport(entries)}>
+            <FileSpreadsheet size={18} /> Export the log (CSV)
+          </button>
+        )}
+        <p className="set-eaten-note faint">Kept on this device for whoever’s signed in. A calorie tracker can pick these up once it’s connected.</p>
+      </div>
+    </Sheet>
   )
 }
 

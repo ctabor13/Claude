@@ -88,7 +88,10 @@ export interface Recipe {
   /** 0 to 5, null when unrated. */
   rating?: number | null
   notes?: string
+  /** Per-serving nutrition the recipe's source gave (imported, or the sample recipes). */
   nutrition?: Nutrition | null
+  /** Calories, macros and cost worked out from the ingredients, with the cook's fixes (lib/nutrition). */
+  nutritionCalc?: NutritionCalc | null
   timesCooked: number
   lastCookedAt?: number | null
   /** Set on a copy saved from a recipe someone shared: links it back to the original and its comment thread. */
@@ -180,6 +183,8 @@ export interface Settings {
   haptics: boolean
   /** Keep the screen on in cook mode. */
   keepAwake: boolean
+  /** Calories and cost: what shows, the daily goal, the cook's own prices and matches (lib/nutrition). */
+  nutrition?: NutritionPrefs
   /** Optional Anthropic API key for AI import. Stored only on this device. */
   aiKey?: string
   /** Optional CORS proxy prefix for importing from links in the browser build. */
@@ -200,4 +205,72 @@ export interface Settings {
   showFavorites?: boolean
   /** Friends you added see the recipes you rated, with your stars. Missing means on. */
   showRatings?: boolean
+}
+
+// ---------------------------------------------------------------------------
+// Nutrition and cost worked out from the ingredients (lib/nutrition)
+// ---------------------------------------------------------------------------
+
+/**
+ * What the app worked out for a recipe: per serving, per ingredient line, and the cook's fixes. A cache: it is
+ * worked out again whenever what it came from changes (`hash`), and it syncs and backs up with the recipe.
+ */
+export interface NutritionCalc {
+  /** lib/nutrition's version that worked it out: a newer app works it out again, an older one keeps it */
+  v: number
+  /** hash of what it was worked out from: ingredients, servings, the fixes, the cook's prices and matches */
+  hash: string
+  /** per serving */
+  per: Nutrition
+  /** estimated cost of the whole recipe in US dollars; null when nothing could be priced */
+  cost: number | null
+  /** ingredient lines that count towards the total, and how many of them are covered */
+  lines: NutritionLine[]
+  /** the cook's fixes, by ingredient name key (lib/nutrition nameKey): kept whenever it is worked out again */
+  fixes?: Record<string, NutritionFix>
+  /** when it was worked out (ms) */
+  at: number
+}
+
+/** One ingredient line's share of the whole recipe (not per serving). */
+export interface NutritionLine {
+  /** Ingredient.id */
+  id: ID
+  /** how it was counted: ok (matched), guess (a loose match to check), est (an AI estimate), own (typed in),
+   *  none (no amount: "salt to taste"), skip (left out), miss (not matched), size (matched, amount unclear) */
+  s: 'ok' | 'guess' | 'est' | 'own' | 'none' | 'skip' | 'miss' | 'size'
+  /** the food it was matched to (lib/nutrition/foods.json id) */
+  f?: string
+  /** grams counted */
+  g?: number
+  /** calories, protein, carbs, fat, fiber, sugar (g) and sodium (mg) for the line as written */
+  n?: [number, number, number, number, number, number, number]
+  /** estimated cost of the line in US dollars */
+  c?: number | null
+  /** why it counts differently: "for the cooking water", "frying oil, a tenth counted" */
+  why?: string
+}
+
+export type NutritionFix =
+  /** matched by hand to a food in the table */
+  | { k: 'food'; food: string }
+  /** values typed in (or estimated by Claude: `ai`) for the line's amount at the time; they scale with it */
+  | { k: 'own' | 'ai'; n: [number, number, number, number, number, number, number]; q?: number | null; u?: string | null; g?: number | null; usd?: number | null }
+  /** not counted */
+  | { k: 'skip' }
+
+/** Settings > Nutrition. Missing fields mean the defaults. */
+export interface NutritionPrefs {
+  /** calories and macros on recipes and the plan (missing: on) */
+  calories?: boolean
+  /** estimated cost (missing: on) */
+  cost?: boolean
+  /** a kcal chip on recipe cards (missing: off) */
+  cardKcal?: boolean
+  /** daily calorie goal, kcal (missing: 2000) */
+  goal?: number
+  /** the cook's own prices: a food id, or "name:<key>" for an unmatched ingredient -> [usd, per unit] */
+  prices?: Record<string, [number, string]>
+  /** the cook's own matches, remembered for other recipes: ingredient name key -> food id */
+  foods?: Record<string, string>
 }

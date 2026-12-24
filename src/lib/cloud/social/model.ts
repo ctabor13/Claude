@@ -98,7 +98,7 @@ export interface Message {
 /** A recipe as it travels: what makes it a recipe, none of what makes it the sender's (notes, rating, cookbooks...). */
 export type SharedRecipe = Omit<
   Recipe,
-  'id' | 'notes' | 'favorite' | 'rating' | 'collectionIds' | 'timesCooked' | 'lastCookedAt' | 'origin' | 'createdAt' | 'updatedAt'
+  'id' | 'notes' | 'favorite' | 'rating' | 'collectionIds' | 'timesCooked' | 'lastCookedAt' | 'origin' | 'createdAt' | 'updatedAt' | 'nutritionCalc'
 >
 
 export interface Share {
@@ -223,7 +223,8 @@ export function devicePhotoOf(image: string | null | undefined): { kind: 'stored
 export function recipeSnapshot(r: Recipe): SharedRecipe {
   const {
     id: _id, notes: _n, favorite: _f, rating: _r, collectionIds: _c, timesCooked: _t, lastCookedAt: _l, origin: _o,
-    createdAt: _ca, updatedAt: _ua, image, ...rest
+    // worked-out nutrition stays home: it carries the sender's own prices, and the friend's app works it out again
+    createdAt: _ca, updatedAt: _ua, nutritionCalc: _nc, image, ...rest
   } = r
   const out: SharedRecipe = {
     ...rest,
