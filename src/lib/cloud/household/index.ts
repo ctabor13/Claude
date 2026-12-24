@@ -587,6 +587,8 @@ function createHousehold(name: string): Promise<string> {
       const clean = cleanName(name) ?? 'Our kitchen'
       const c = await cloud()
       const hid = await online(c.api.createHousehold(c.db, uid, clean))
+      // A copy kept on leaving an earlier household is no longer this account's latest word on it.
+      void c.api.markCopied(c.db, uid, null).catch(() => {})
       await entered(uid, { id: hid, name: clean, owner: uid, members: [uid], createdAt: Date.now() }, 'merge')
       set({ confirmed: true })
       return hid
@@ -646,7 +648,22 @@ function acceptInvite(inv: Invite, mode: 'merge' | 'account'): Promise<void> {
         await online(c.api.leaveHousehold(c.db, cur.hid, uid))
         await left(uid, cur, 'here')
       }
+      // A full household (or one that's gone) says so, rather than a refusal.
+      let before: Household | null = null
+      try {
+        before = await online(c.api.getHousehold(c.db, inv.hid))
+      } catch (err) {
+        // Refused: it's gone (or the invitation is). Offline or anything else: say so, and change nothing.
+        if (toCloudError(err).code !== 'permission-denied') throw err
+      }
+      if (!before) {
+        void c.api.dropInvite(c.db, inv.id).catch(() => {})
+        set({ invites: get().invites.filter((x) => x.id !== inv.id) })
+        throw new CloudError(`${inv.name} isn’t there any more.`, 'cloud/household-gone')
+      }
+      if (before.members.length >= HOUSEHOLD.members) throw new CloudError(`${inv.name} is full (${HOUSEHOLD.members} people).`, 'cloud/household-full')
       await online(c.api.acceptInvite(c.db, inv, uid))
+      void c.api.markCopied(c.db, uid, null).catch(() => {})
       set({ invites: get().invites.filter((x) => x.id !== inv.id) })
       const h = (await c.api.getHousehold(c.db, inv.hid).catch(() => null)) ?? { id: inv.hid, name: inv.name, owner: inv.from, members: [inv.from, uid], createdAt: null }
       await need(h.members)
@@ -690,6 +707,12 @@ async function renameHousehold(name: string): Promise<void> {
   await online(c.api.renameHousehold(c.db, cur.hid, clean))
 }
 
+/** A household I'm invited to, as it is now (who's in it), or null when it can't be read. */
+async function peek(hid: string): Promise<Household | null> {
+  const c = await cloud()
+  return c.api.getHousehold(c.db, hid).catch(() => null)
+}
+
 async function getRecipe(hid: string, id: string): Promise<HouseholdRecipe | null> {
   const have = get().recipes[id]
   if (have) return have
@@ -715,5 +738,6 @@ export const household = {
   removeMember,
   rename: renameHousehold,
   getRecipe,
+  peek,
   warm: () => void cloud().catch(() => {}),
 }

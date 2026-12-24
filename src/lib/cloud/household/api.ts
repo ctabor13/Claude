@@ -217,7 +217,8 @@ export async function copiedFrom(db: Firestore, me: string): Promise<string | nu
   return str(d?.data?.copied ?? null)
 }
 
-export async function markCopied(db: Firestore, me: string, hid: string): Promise<void> {
+/** Notes the household whose plan and list this account kept as its own (null: none, on joining one). */
+export async function markCopied(db: Firestore, me: string, hid: string | null): Promise<void> {
   await setDoc(metaRef(db, me), { data: { copied: hid }, updatedAt: Date.now(), deleted: false, syncedAt: serverTimestamp() })
 }
 

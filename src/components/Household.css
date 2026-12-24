@@ -359,7 +359,18 @@
   margin-top: 2px;
 }
 
-/* A kitchen screen: the people on the left, inviting and what's shared on the right. */
+/* A kitchen screen: a chip you can read from across the room; in the sheet, the people on the left, inviting and
+   what's shared on the right. */
+@media (min-width: 900px) {
+  .hh-chip {
+    min-height: 38px;
+    padding: 0 14px 0 12px;
+    font-size: 14.5px;
+  }
+  .hh-chip.on {
+    padding-left: 5px;
+  }
+}
 .hh-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

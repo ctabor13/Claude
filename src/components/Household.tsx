@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   CalendarDays, Check, ChevronRight, CloudOff, GitMerge, House, Lock, LogOut, Mail, PencilLine, Plus, RefreshCw, ShoppingBasket, UserMinus, UserPlus, Users, X,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useData } from '../store/data'
 import { toast } from '../store/toast'
 import { buzz } from '../lib/haptics'
@@ -40,9 +40,9 @@ export function HouseholdChip({ where }: { where: 'plan' | 'list' }) {
   const invites = useHousehold((s) => s.invites)
   const sharing = useSharing()
   if (status !== 'signedIn' && !(status === 'loading' && h)) return null
-  if (h && sharing) {
+  if (h) {
     const uids = h.members.map((m) => m.uid)
-    const state = sync?.status === 'offline' ? 'offline' : sync?.status === 'error' ? 'error' : sync && sync.phase === 'running' && sync.status === 'synced' ? 'live' : 'syncing'
+    const state = !sharing ? 'syncing' : sync?.status === 'offline' ? 'offline' : sync?.status === 'error' ? 'error' : sync && sync.phase === 'running' && sync.status === 'synced' ? 'live' : 'syncing'
     return (
       <motion.button
         type="button"
@@ -549,6 +549,20 @@ function AcceptSheet({ open, id }: { open: boolean; id: string | null }) {
   const groceries = useData((s) => s.groceries)
   const counts = useMemo(() => listCounts({ plan, groceries }), [plan, groceries])
   const [mode, setMode] = useState<null | 'merge' | 'account' | 'decline'>(null)
+  // who's in it already (the people invited can read it)
+  const [inIt, setInIt] = useState<{ hid: string; uids: string[] } | null>(null)
+  const hid = inv?.hid ?? null
+  useEffect(() => {
+    if (!hid) return
+    let live = true
+    void household.peek(hid).then((h) => {
+      if (live && h) setInIt({ hid, uids: h.members })
+    })
+    return () => {
+      live = false
+    }
+  }, [hid])
+  const members = inIt && inIt.hid === hid ? inIt.uids : inv ? [inv.from] : []
   const has = counts.meals + counts.items > 0
   const name = shortName(from, 'Someone')
 
@@ -593,10 +607,10 @@ function AcceptSheet({ open, id }: { open: boolean; id: string | null }) {
         </div>
       ) : (
         <div className="acct-pane hh-pane">
-          <Hero uids={[inv.from]} plus />
+          <Hero uids={members} plus />
           <p className="acct-lead center">
-            <b className="acct-strong">{from ? displayName(from) : 'Someone'}</b> invited you to share one meal plan and one shopping list. Your recipes,
-            cookbooks and notes stay your own.
+            <b className="acct-strong">{from ? displayName(from) : 'Someone'}</b> invited you to share one meal plan and one shopping list
+            {members.length > 1 ? ` with ${plural(members.length, 'person', 'people')}` : ''}. Your recipes, cookbooks and notes stay your own.
           </p>
           {cur && (
             <p className="hh-note">
