@@ -716,8 +716,9 @@ components/nutrition/NutritionSheet.tsx  lazy  the breakdown and the line editor
   `hash` (ingredients, servings, fixes, personal prices and matches) and `v`. `useNutrition` queues a stale one
   for idle time (12 recipes a slice); `cacheNutrition` stores it without touching `updatedAt` (a cache, not an edit:
   untouched sample recipes stay untouched for the first sync). It syncs and backs up with the recipe; a result from a
-  newer app version is never overwritten by an older one. Shares and the showcase leave it out (`recipeSnapshot`):
-  it carries the sender's prices, and the friend's app works it out again.
+  newer app version is never overwritten by an older one. Shares, the showcase and a household's recipes carry it
+  without the costs (`recipeSnapshot`: those are the sender's own prices), so a household's plan adds up the others'
+  meals too, and a friend's saved copy keeps the fixes and is worked out again with their own prices.
 - *Fixes* (`nutritionCalc.fixes`, by line key): `food` (matched by hand), `own` (typed values for the line's amount,
   scaling with it), `ai` (Claude's estimate, marked as one), `skip`. Fixes are the cook's edits, so they bump
   `updatedAt`. Personal prices (`settings.nutrition.prices`, a food id or `name:<key>`) are remembered for next time.

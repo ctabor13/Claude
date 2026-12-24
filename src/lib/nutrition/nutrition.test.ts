@@ -400,3 +400,16 @@ describe('serving words', () => {
     expect(aServing({ servingsLabel: 'egg rolls' })).toBe('an egg roll')
   })
 })
+
+describe('nutrition in shares', () => {
+  it('travels with a shared recipe, without the sender’s costs', async () => {
+    const { recipeSnapshot } = await import('../cloud/social/model')
+    const r = recipe('Toast', 2, ['2 slices white bread', '1 tbsp butter'])
+    const calc = computeNutrition(r, { ...prefs, prices: { butter: [9, 'lb'] } })
+    const snap = recipeSnapshot({ ...r, nutritionCalc: calc })
+    expect(snap.nutritionCalc?.per).toEqual(calc.per)
+    expect(snap.nutritionCalc?.cost).toBeNull()
+    expect(snap.nutritionCalc?.lines.every((l) => l.c === undefined)).toBe(true)
+    expect(perServing({ ...snap, servings: 2 })?.per.calories).toBe(calc.per.calories)
+  })
+})
