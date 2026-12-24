@@ -37,6 +37,7 @@ src/
   lib/format.ts         minutesLabel, shortMinutes, totalMinutes, hostname, plural
   lib/search.ts         searchRecipes, sortRecipes
   lib/organize/         Organize for me: cookbook suggestions, every recipe kept in a cookbook (see "Organize for me")
+  lib/nutrition/        calories, macros and cost per serving from the ingredients; "I ate this" (see "Nutrition and cost")
   components/           shared UI (Sheet, StackScreen, RecipeCard, RecipeImage, HeartButton, Stars, TabBar, Volume, ...)
   components/social/    share sheets (a recipe, a cookbook), comment thread, people (avatars, @handle lookup, picker), time
   screens/              one file (+ .css) per screen
@@ -669,3 +670,70 @@ lib/videos/                lazy   query (source video, searches, alternatives), 
   whole recipe and the step you're on in the system prompt; short, practical answers with correct food-safety figures.
   A `[[watch: ...]]` line in an answer becomes a chip that finds and plays that video. Conversations last the session.
   Without a key: the step's glossary for Explain, and a way to add one.
+
+## Nutrition and cost (lib/nutrition/, components/nutrition/)
+
+Calories, protein, carbs, fat, fiber, sugar and sodium per serving, and a rough cost per serving, worked out from
+the ingredients on the device, offline. A serving can be logged as eaten ("I ate this") for a calorie tracker to pick up.
+
+```
+lib/nutrition/key.ts        main  nameKey (the normal form of an ingredient name), Settings > Nutrition defaults
+                                  (nutritionPrefs), the inputs hash, NUTRITION_VERSION
+lib/nutrition/index.ts      main  isFresh, the idle-time queue (requestNutrition), useNutrition / useKcalFor, perServing,
+                                  the cook's fixes (setFix, setFixes), prices (setPrice) and remembered matches (rememberFood)
+lib/nutrition/log.ts        main  the eaten log (per account), bridges for calorie trackers, CSV exports
+lib/nutrition/format.ts     main  kcal, grams, money, the macro split, the share-text line, "a cookie"
+lib/nutrition/compute.ts    lazy  computeNutrition, workLines (each line: food, grams, values, cost), prices per gram
+lib/nutrition/match.ts      lazy  which food a line is
+lib/nutrition/grams.ts      lazy  how many grams it is
+lib/nutrition/foods.ts      lazy  the table, indexed by name; searchFoods
+lib/nutrition/foods.json    lazy  ~440 ingredients (built by scripts/nutrition/build-foods.mjs)
+lib/nutrition/ai.ts         lazy  "Estimate with AI" (Claude, the user's key, structured output, effort low)
+components/nutrition/NutritionDoors.tsx  main  NutritionCard (recipe page), EatSheet, PlanDayKcal, CardKcal, MacroRing
+components/nutrition/NutritionSheet.tsx  lazy  the breakdown and the line editor
+```
+
+- *The food table.* `scripts/nutrition/foods.mjs` lists the ingredients recipes use (ids, the names recipes call them,
+  portion weights, densities, typical US prices); `build-foods.mjs` reads their values per 100 g from USDA SR28
+  (`npm pack fda-nutrient-database`: USDA's public-domain ABBREV.txt and FOOD_DES.txt, unchanged; the npm wrapper is
+  MIT) and writes `foods.json`: about 108 KB, 33 KB gzipped, a lazy chunk with the matcher. A handful of entries SR28
+  lacks (curry paste, gochujang, mirin, matcha, oat milk, prosciutto...) carry our own label-based estimates and say so
+  (`est`). A new food needs a line in `foods.mjs`, then the build; a test checks that no name points at two foods.
+  Bump `NUTRITION_VERSION` whenever the table or the matcher changes what a recipe adds up to.
+- *Matching.* `nameKey` lowercases, drops accents, brackets, prep and size words, and singularises
+  ("Boneless, Skinless Chicken Thighs" -> "boneless skinless chicken thigh"). The longest known name ending on the
+  same head word wins ("chicken thigh"); "butter or margarine" tries each part; a counting word at the end is a unit
+  ("garlic cloves", "bay leaves"); another food word in front of a shorter match ("cashew" in "cashew cream") or a
+  loose name ("cheese", "~" in the source) makes it a guess for the cook to check. Rules for "pepper" (black or bell
+  by the amount), "cloves" (garlic when minced), cooked forms ("cooked rice"), canned forms ("1 can corn") and juice
+  or zest ("juice of 1 lemon"). The cook's remembered matches (`settings.nutrition.foods`) come first.
+- *Grams.* Weights as written (bone-in weights lose the bone: `r`); cups and spoons through the food's density, or the
+  author's own weight ("1 cup (125 g) flour"); counts through portion weights and size words ("3 large eggs"); cans
+  and packages through the size in the note ("1 (15 oz) can, drained", `dr`), the food's own, or a typical one; "4
+  (6 oz) fillets" and "about 1 1/2 lb" in the note. Lines for the pot, not the plate: salt "for the pasta water"
+  counts nothing, oil "for frying" a tenth. Lines without an amount ("salt to taste") add nothing.
+- *The cache.* `Recipe.nutritionCalc` keeps the per-serving result, every line's share, and the cook's fixes, with
+  `hash` (ingredients, servings, fixes, and only the cook's prices and matches that touch the recipe, so a new price
+  for butter leaves recipes without butter alone) and `v`. `useNutrition` queues a stale one
+  for idle time (12 recipes a slice); `cacheNutrition` stores it without touching `updatedAt` (a cache, not an edit:
+  untouched sample recipes stay untouched for the first sync). It syncs and backs up with the recipe; a result from a
+  newer app version is never overwritten by an older one. Shares, the showcase and a household's recipes carry it
+  without the costs (`recipeSnapshot`: those are the sender's own prices), so a household's plan adds up the others'
+  meals too, and a friend's saved copy keeps the fixes and is worked out again with their own prices.
+- *Fixes* (`nutritionCalc.fixes`, by line key): `food` (matched by hand), `own` (typed values for the line's amount,
+  scaling with it), `ai` (Claude's estimate, marked as one), `skip`. Fixes are the cook's edits, so they bump
+  `updatedAt`. Personal prices (`settings.nutrition.prices`, a food id or `name:<key>`) are remembered for next time.
+- *Doors.* The recipe page's card under the servings stepper (calories in a macro ring, cost "about $0.40 a cookie"
+  with an *estimate* label, what the stepper's servings add up to, "I ate this"); the stats strip's kcal; the
+  breakdown sheet (per serving, fiber, sugar, sodium, the day's goal, cost, every line grouped as needs a look /
+  counted / not counted; a line opens its editor: price, match search, typed values, leave it out, back to automatic;
+  "Estimate with AI" for unmatched lines with a key); the editor asks how many a new recipe makes when its source
+  didn't say; the plan's day totals (one serving of each planned recipe); a kcal chip on recipe cards (off by
+  default); the end of cook mode; Settings > Nutrition (calories, cost, card chips, daily goal, the eaten log, export,
+  forget my prices); share text gets a "Per serving: about ..." line.
+- *I ate this* (`log.ts`): servings and a meal (guessed from the time of day), logged with a snapshot of one serving's
+  numbers under `nutrition:eaten:<slot>` (per account, like the recipes), with Undo, in backups (`eaten`), and handed
+  to every bridge (`addBridge({ id, name, logged, removed })`). The comment at the top of `log.ts` maps an entry onto
+  Android Health Connect's NutritionRecord; `eatenCsv` and `nutritionCsv` are the plain exports. A bridge to Igloo
+  CalTally plugs in there.
+

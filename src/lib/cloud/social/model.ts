@@ -223,10 +223,13 @@ export function devicePhotoOf(image: string | null | undefined): { kind: 'stored
 export function recipeSnapshot(r: Recipe): SharedRecipe {
   const {
     id: _id, notes: _n, favorite: _f, rating: _r, collectionIds: _c, timesCooked: _t, lastCookedAt: _l, origin: _o,
-    createdAt: _ca, updatedAt: _ua, image, ...rest
+    createdAt: _ca, updatedAt: _ua, image, nutritionCalc, ...rest
   } = r
   const out: SharedRecipe = {
     ...rest,
+    // Worked-out nutrition travels (a household's plan adds it up; a friend's copy keeps the fixes and works it out
+    // again with their own prices), without the costs: those are the sender's own prices.
+    nutritionCalc: nutritionCalc ? { ...nutritionCalc, cost: null, lines: nutritionCalc.lines.map(({ c: _cost, ...l }) => l) } : undefined,
     title: clip(r.title, LIMITS.title) || 'Untitled recipe',
     image: portableImage(image),
     ingredients: r.ingredients.slice(0, 400),

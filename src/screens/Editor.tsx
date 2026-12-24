@@ -120,6 +120,8 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
   const base = init.base
   const [form, setForm] = useState<Form>(init.form)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+  // Calories and cost are per serving: a new recipe whose source didn't say how many it makes asks.
+  const [servingsSure, setServingsSure] = useState(() => !!recipe || !!(draft?.servings && draft.servings > 0))
 
   const collections = useData((s) => s.collections)
   const recipes = useData((s) => s.recipes)
@@ -436,6 +438,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
                   aria-label="Fewer servings"
                   onClick={() => {
                     buzz('selection')
+                    setServingsSure(true)
                     set('servings', Math.max(1, form.servings - 1))
                   }}
                 >
@@ -454,6 +457,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
                   aria-label="More servings"
                   onClick={() => {
                     buzz('selection')
+                    setServingsSure(true)
                     set('servings', Math.min(99, form.servings + 1))
                   }}
                 >
@@ -469,6 +473,34 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
                 aria-label="What a serving is called"
               />
             </div>
+            <AnimatePresence initial={false}>
+              {!servingsSure && (
+                <motion.div
+                  className="ed-serv-ask"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={spring}
+                >
+                  <div className="ed-serv-ask-in">
+                    <p>
+                      <b>How many does it make?</b> Calories and cost are worked out per serving, and the recipe didn’t say. Set it with
+                      the buttons above.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-soft ed-serv-ok"
+                      onClick={() => {
+                        buzz('selection')
+                        setServingsSure(true)
+                      }}
+                    >
+                      {form.servings} is right
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <div className="ed-times">
               <MinutesField label="Prep" value={form.prep} onChange={(v) => set('prep', v)} />

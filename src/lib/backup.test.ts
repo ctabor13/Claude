@@ -310,3 +310,45 @@ describe('shared recipes in backups', () => {
     expect(parsed.data.recipes.r2.origin).toBeUndefined()
   })
 })
+
+describe('nutrition in backups', () => {
+  const calc = {
+    v: 1,
+    hash: 'abc',
+    per: { calories: 410, protein: 30, carbs: 20, fat: 22, fiber: 5, sugar: 6, sodium: 700 },
+    cost: 12.4,
+    lines: [
+      { id: 'r1_i0', s: 'ok' as const, f: 'flour', g: 250, n: [910, 25.8, 190.8, 2.5, 6.8, 0.7, 5] as [number, number, number, number, number, number, number], c: 0.33 },
+      { id: 'r1_i1', s: 'bogus', f: 'x' },
+    ],
+    fixes: {
+      'mystery spice': { k: 'own' as const, n: [10, 0, 2, 0, 1, 0, 50] as [number, number, number, number, number, number, number], q: 1, u: 'tsp' },
+      'house stock': { k: 'food' as const, food: 'beef-broth' },
+      broken: { k: 'nope' },
+    },
+    at: 5,
+  }
+
+  it('keeps worked-out nutrition, the cook’s fixes, their prices and the eaten log', () => {
+    const d = data({
+      recipes: { r1: recipe('r1', { nutritionCalc: calc as never }) },
+      settings: { theme: 'dark', units: 'us', haptics: true, keepAwake: true, weekStart: 1, nutrition: { cost: false, goal: 1800, prices: { butter: [5.2, 'lb'] }, foods: { 'house stock': 'beef-broth' } } },
+    })
+    const eaten = [{ id: 'e1', at: 1766600000000, day: '2025-12-24', meal: 'dinner' as const, recipeId: 'r1', title: 'Recipe r1', servings: 1, per: { calories: 410 }, from: 'ingredients' as const }]
+    const parsed = parseBackupFile(exportBackup(d, {}, { eaten }))
+    const r = parsed.data.recipes.r1
+    expect(r.nutritionCalc?.per.calories).toBe(410)
+    expect(r.nutritionCalc?.lines).toHaveLength(1)
+    expect(Object.keys(r.nutritionCalc?.fixes ?? {})).toEqual(['mystery spice', 'house stock'])
+    expect(parsed.data.settings.nutrition).toEqual({ cost: false, goal: 1800, prices: { butter: [5.2, 'lb'] }, foods: { 'house stock': 'beef-broth' } })
+    expect(parsed.eaten).toEqual(eaten)
+  })
+
+  it('merges the cook’s prices and matches into the device’s own', () => {
+    const cur = data({ settings: { theme: 'dark', units: 'us', haptics: true, keepAwake: true, weekStart: 1, nutrition: { goal: 1500, prices: { butter: [6, 'lb'] } } } })
+    const inc = data({ settings: { theme: 'light', units: 'metric', haptics: true, keepAwake: true, weekStart: 0, nutrition: { prices: { butter: [4, 'lb'], egg: [5, 'dozen'] }, foods: { 'house stock': 'beef-broth' } } } })
+    const m = mergeData(cur, inc)
+    expect(m.settings.theme).toBe('dark')
+    expect(m.settings.nutrition).toEqual({ goal: 1500, prices: { butter: [6, 'lb'], egg: [5, 'dozen'] }, foods: { 'house stock': 'beef-broth' } })
+  })
+})

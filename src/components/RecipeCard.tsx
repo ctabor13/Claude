@@ -11,6 +11,7 @@ import { buzz } from '../lib/haptics'
 import { spring } from '../lib/motion'
 import { LIBRARY, useIsSelected, useSelection } from '../store/selection'
 import { useHold } from '../lib/useHold'
+import { CardKcal } from './nutrition/NutritionDoors'
 
 /** How a card arrives: staggered with the first screenful of its list, a quick fade later (filters), or not at all. */
 export type CardEnter = 'stagger' | 'fade' | 'none'
@@ -127,6 +128,7 @@ export const RecipeCard = memo(function RecipeCard({ recipe: r, origin, index = 
             {t}
           </span>
         )}
+        <CardKcal recipe={r} />
         <div className="rcard-text">
           <h3>{r.title}</h3>
           <p className="faint">{r.sourceName || r.cuisine || ' '}</p>

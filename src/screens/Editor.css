@@ -242,6 +242,36 @@
   font-weight: 750;
   color: var(--accent-ink);
 }
+/* "How many does it make?": a new recipe whose source didn't say (calories and cost are per serving) */
+.ed-serv-ask {
+  overflow: hidden;
+}
+.ed-serv-ask-in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 11px 12px 11px 14px;
+  border-radius: var(--r-md);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 26%, transparent);
+}
+.ed-serv-ask-in p {
+  flex: 1;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.ed-serv-ask-in b {
+  color: var(--gold-ink);
+}
+.ed-serv-ok {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
 .ed-servings .stepper {
   flex: none;
 }

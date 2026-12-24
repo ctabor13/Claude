@@ -3,8 +3,10 @@
 // caller passes them in (see collectImages), and stored again on restore (see internImages).
 import type { Data } from '../store/data'
 import type {
-  AisleKey, Collection, Course, GroceryItem, Ingredient, MealSlot, Nutrition, PlanEntry, Recipe, RecipeOrigin, Settings, Step,
+  AisleKey, Collection, Course, GroceryItem, Ingredient, MealSlot, Nutrition, NutritionCalc, NutritionFix, NutritionLine,
+  NutritionPrefs, PlanEntry, Recipe, RecipeOrigin, Settings, Step,
 } from '../types'
+import type { EatenEntry } from './nutrition/log'
 import { uid } from './id'
 import { load, save, storageKind } from './persist'
 
@@ -21,6 +23,8 @@ export interface BackupFile {
   groceries: GroceryItem[]
   /** Device preferences. The optional AI key is never written to a backup. */
   settings: Omit<Settings, 'aiKey'>
+  /** "I ate this": the servings logged on this device for these recipes' owner (lib/nutrition/log) */
+  eaten?: EatenEntry[]
 }
 
 export interface ParsedBackup {
@@ -29,6 +33,8 @@ export interface ParsedBackup {
   exportedAt: number | null
   /** Recipes whose photo was left behind on the device that made the backup. */
   missingPhotos: number
+  /** the eaten log in the file, if any */
+  eaten: EatenEntry[]
 }
 
 const FALLBACK_SETTINGS: Settings = { theme: 'system', units: 'original', haptics: true, keepAwake: true, weekStart: 1 }
@@ -54,7 +60,7 @@ export function backupFileName(d = new Date()): string {
  * Pretty JSON backup of everything. `images` maps "img:<id>" refs to data URLs (from collectImages);
  * refs without an entry are kept as-is, so a restore on the same device still finds the photo.
  */
-export function exportBackup(data: Data, images: Record<string, string> = {}): string {
+export function exportBackup(data: Data, images: Record<string, string> = {}, extras: { eaten?: EatenEntry[] } = {}): string {
   const recipes = Object.values(data.recipes)
     .sort((a, b) => a.createdAt - b.createdAt)
     .map((r) => (r.image?.startsWith('img:') && images[r.image] ? { ...r, image: images[r.image] } : r))
@@ -76,6 +82,7 @@ export function exportBackup(data: Data, images: Record<string, string> = {}): s
     groceries: data.groceries,
     settings,
   }
+  if (extras.eaten?.length) file.eaten = extras.eaten
   return JSON.stringify(file, null, 2)
 }
 
@@ -152,6 +159,7 @@ export function parseBackupFile(text: string): ParsedBackup {
     data: { version: 1, recipes, collections, plan, groceries, settings: normSettings(src.settings) },
     exportedAt: exported != null && Number.isFinite(exported) ? exported : null,
     missingPhotos,
+    eaten: list(root.eaten).map(normEaten).filter((e): e is EatenEntry => !!e),
   }
 }
 
@@ -211,7 +219,18 @@ export function mergeData(current: Data, incoming: Data): Data {
     grocerySigs.add(grocerySig(g))
   }
 
-  return { version: 1, recipes, collections, plan, groceries, settings: current.settings }
+  // The device's settings stay; the cook's own prices and ingredient matches from the backup join theirs.
+  const mine = current.settings.nutrition
+  const theirs = incoming.settings.nutrition
+  const settings = theirs && (theirs.prices || theirs.foods)
+    ? { ...current.settings, nutrition: { ...mine, prices: union(theirs.prices, mine?.prices), foods: union(theirs.foods, mine?.foods) } }
+    : current.settings
+  return { version: 1, recipes, collections, plan, groceries, settings }
+}
+
+function union<T>(a: Record<string, T> | undefined, b: Record<string, T> | undefined): Record<string, T> | undefined {
+  const out = { ...(a ?? {}), ...(b ?? {}) }
+  return Object.keys(out).length ? out : undefined
 }
 
 /** Every stored-photo ref ("img:<id>") used by recipes. */
@@ -348,6 +367,98 @@ function normNutrition(v: unknown): Nutrition | null {
   return Object.keys(out).length ? out : null
 }
 
+const N7 = (v: unknown): [number, number, number, number, number, number, number] | null => {
+  if (!Array.isArray(v) || v.length !== 7) return null
+  const out = v.map((x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0))
+  return out as [number, number, number, number, number, number, number]
+}
+const LINE_STATES: NutritionLine['s'][] = ['ok', 'guess', 'est', 'own', 'none', 'skip', 'miss', 'size']
+
+function normFix(v: unknown): NutritionFix | null {
+  if (!isObj(v)) return null
+  if (v.k === 'skip') return { k: 'skip' }
+  if (v.k === 'food') return str(v.food) ? { k: 'food', food: str(v.food)! } : null
+  if (v.k === 'own' || v.k === 'ai') {
+    const n = N7(v.n)
+    if (!n) return null
+    return compact({ k: v.k === 'ai' ? ('ai' as const) : ('own' as const), n, q: num(v.q), u: str(v.u), g: num(v.g), usd: num(v.usd) })
+  }
+  return null
+}
+
+/** Worked-out nutrition and the cook's fixes (lib/nutrition). A cache but for the fixes: anything odd is dropped. */
+function normNutritionCalc(v: unknown): NutritionCalc | undefined {
+  if (!isObj(v)) return undefined
+  const fixes: Record<string, NutritionFix> = {}
+  if (isObj(v.fixes)) for (const [k, f] of Object.entries(v.fixes)) {
+    const fix = normFix(f)
+    if (fix) fixes[k] = fix
+  }
+  const lines: NutritionLine[] = []
+  for (const l of list(v.lines)) {
+    if (!isObj(l) || !str(l.id) || !oneOf(l.s, LINE_STATES)) continue
+    lines.push(compact({
+      id: str(l.id)!, s: l.s as NutritionLine['s'], f: str(l.f) ?? undefined, g: num(l.g) ?? undefined, n: N7(l.n) ?? undefined,
+      c: num(l.c) ?? undefined, why: str(l.why) ?? undefined,
+    }))
+  }
+  const calc: NutritionCalc = {
+    v: num(v.v) ?? 0,
+    hash: str(v.hash) ?? '',
+    per: normNutrition(v.per) ?? {},
+    cost: num(v.cost),
+    lines,
+    at: num(v.at) ?? 0,
+  }
+  if (Object.keys(fixes).length) calc.fixes = fixes
+  return calc
+}
+
+/** Settings > Nutrition: switches, the goal, the cook's prices and matches. */
+function normNutritionPrefs(v: unknown): NutritionPrefs | undefined {
+  if (!isObj(v)) return undefined
+  const out: NutritionPrefs = {}
+  if (v.calories === false) out.calories = false
+  if (v.cost === false) out.cost = false
+  if (v.cardKcal === true) out.cardKcal = true
+  const goal = num(v.goal)
+  if (goal && goal >= 500 && goal <= 10000) out.goal = Math.round(goal)
+  if (isObj(v.prices)) {
+    const prices: Record<string, [number, string]> = {}
+    for (const [k, p] of Object.entries(v.prices)) {
+      if (Array.isArray(p) && num(p[0]) != null && p[0] >= 0 && str(p[1])) prices[k] = [p[0], p[1]]
+    }
+    if (Object.keys(prices).length) out.prices = prices
+  }
+  if (isObj(v.foods)) {
+    const foods: Record<string, string> = {}
+    for (const [k, f] of Object.entries(v.foods)) if (str(f)) foods[k] = f as string
+    if (Object.keys(foods).length) out.foods = foods
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function normEaten(v: unknown): EatenEntry | null {
+  if (!isObj(v)) return null
+  const id = str(v.id)
+  const at = num(v.at)
+  const servings = num(v.servings)
+  const per = normNutrition(v.per)
+  if (!id || at == null || !servings || servings <= 0 || !per) return null
+  const day = str(v.day)
+  return {
+    id,
+    at,
+    day: day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : new Date(at).toISOString().slice(0, 10),
+    meal: oneOf(v.meal, SLOTS),
+    recipeId: str(v.recipeId),
+    title: str(v.title) ?? 'A meal',
+    servings,
+    per,
+    from: oneOf(v.from, ['ingredients', 'recipe', 'manual'] as const) ?? 'manual',
+  }
+}
+
 /** A shared recipe's link back to the original (and its comment thread). */
 function normOrigin(v: unknown): RecipeOrigin | undefined {
   if (!isObj(v)) return undefined
@@ -400,6 +511,7 @@ function normRecipe(v: unknown, now: number): Recipe | null {
     rating: rating != null && rating >= 0 && rating <= 5 ? rating : undefined,
     notes: typeof v.notes === 'string' ? v.notes : undefined,
     nutrition: normNutrition(v.nutrition) ?? undefined,
+    nutritionCalc: normNutritionCalc(v.nutritionCalc),
     origin: normOrigin(v.origin),
     timesCooked: Math.max(0, Math.round(num(v.timesCooked) ?? 0)),
     lastCookedAt: num(v.lastCookedAt) ?? undefined,
@@ -481,5 +593,7 @@ function normSettings(v: unknown): Settings {
   if (s.movingArchive === false) out.movingArchive = false
   if (s.showFavorites === false) out.showFavorites = false
   if (s.showRatings === false) out.showRatings = false
+  const nutrition = normNutritionPrefs(s.nutrition)
+  if (nutrition) out.nutrition = nutrition
   return out
 }

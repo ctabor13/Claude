@@ -2,15 +2,29 @@
 // the week's plan, as plain text that reads well in a message.
 import type { MealSlot, PlanEntry, Recipe } from '../types'
 import { fmtMonthDay, fmtWeekdayLong, fromKey } from './dates'
+import { useData } from '../store/data'
+import { nutritionPrefs, perServing } from './nutrition'
+import { nutritionLine } from './nutrition/format'
 
-/** A whole recipe: title, ingredients, steps, and its link. */
-export function recipeText(r: Pick<Recipe, 'title' | 'ingredients' | 'steps' | 'sourceUrl'>): string {
+type Shared = Pick<Recipe, 'title' | 'ingredients' | 'steps' | 'sourceUrl'> & Partial<Pick<Recipe, 'nutrition' | 'nutritionCalc' | 'servings'>>
+
+/** "Per serving: about 520 kcal, ..." when the recipe has numbers and Settings > Nutrition shows them. */
+function nutritionText(r: Shared): string {
+  const prefs = nutritionPrefs(useData.getState().settings)
+  if (!prefs.calories || (!r.nutritionCalc && !r.nutrition)) return ''
+  const p = perServing({ nutrition: r.nutrition, nutritionCalc: r.nutritionCalc, servings: r.servings ?? 1 })
+  return p ? `\n${nutritionLine(p.per, prefs.cost ? p.cost : null)}` : ''
+}
+
+/** A whole recipe: title, ingredients, steps, its numbers per serving, and its link. */
+export function recipeText(r: Shared): string {
   const lines = [
     r.title,
     '',
     ...r.ingredients.map((i) => '• ' + i.raw),
     '',
     ...r.steps.map((s, n) => `${n + 1}. ${s.text}`),
+    ...[nutritionText(r)].filter(Boolean),
     r.sourceUrl ? `\n${r.sourceUrl}` : '',
   ]
   return lines.join('\n').trim()
@@ -20,7 +34,7 @@ export function recipeText(r: Pick<Recipe, 'title' | 'ingredients' | 'steps' | '
 export const FULL_LIMIT = 8
 
 /** Several recipes, one after another; a long set becomes a list of titles and links. */
-export function recipesText(rs: Pick<Recipe, 'title' | 'ingredients' | 'steps' | 'sourceUrl'>[], heading?: string): string {
+export function recipesText(rs: Shared[], heading?: string): string {
   if (rs.length === 1 && !heading) return recipeText(rs[0])
   const head = heading ?? `${rs.length} recipes`
   if (rs.length > FULL_LIMIT) {

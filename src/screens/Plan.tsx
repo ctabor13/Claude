@@ -23,6 +23,7 @@ import { shareOut } from '../lib/shareOut'
 import { membersLine, openPlanned, useHousehold, usePlanRecipes, useSharing } from '../lib/cloud/household'
 import { shortName, useSocial } from '../lib/cloud/social'
 import { AddedBy, HouseholdChip, InviteBanner } from '../components/Household'
+import { PlanDayKcal } from '../components/nutrition/NutritionDoors'
 import './Plan.css'
 
 const SLOT_RANK: Record<MealSlot, number> = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 }
@@ -693,6 +694,7 @@ function DaySection({
             {rel && !compact ? `${fmtWeekdayLong(date)}, ` : ''}
             {fmtMonthDay(date)}
             {compact ? ' · nothing planned' : ''}
+            <PlanDayKcal entries={entries} recipes={recipes} />
           </span>
         </div>
         <motion.button

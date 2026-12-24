@@ -9,6 +9,7 @@ import type {
   ID,
   Ingredient,
   MealSlot,
+  NutritionCalc,
   PlanEntry,
   Recipe,
   Settings,
@@ -68,6 +69,11 @@ interface Actions {
   toggleFavorite(id: ID): void
   setRating(id: ID, rating: number | null): void
   markCooked(id: ID): void
+  /**
+   * Stores worked-out nutrition on recipes (lib/nutrition). A cache, not an edit: `updatedAt` stays, so an untouched
+   * sample recipe still counts as untouched. Sync carries it like any change.
+   */
+  cacheNutrition(calcs: Record<ID, NutritionCalc>): void
   // collections
   addCollection(name: string, color: string, icon?: string): ID
   updateCollection(id: ID, patch: Partial<Collection>): void
@@ -397,6 +403,16 @@ export const useData = create<Store>()((set, get) => {
     markCooked(id) {
       const r = get().recipes[id]
       if (r) get().updateRecipe(id, { timesCooked: (r.timesCooked || 0) + 1, lastCookedAt: Date.now() })
+    },
+
+    cacheNutrition(calcs) {
+      const ids = Object.keys(calcs).filter((id) => get().recipes[id])
+      if (!ids.length) return
+      commit((s) => {
+        const recipes = { ...s.recipes }
+        for (const id of ids) if (recipes[id]) recipes[id] = { ...recipes[id], nutritionCalc: calcs[id] }
+        return { recipes }
+      })
     },
 
     addCollection(name, color, icon) {
