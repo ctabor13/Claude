@@ -31,7 +31,8 @@ import { CookingHelpCard, ExplainButton, HelpButton, TermMark } from '../compone
 import { findTerms } from '../lib/help/terms'
 import { EatSheet, NutritionCard, NutritionSheet } from '../components/nutrition/NutritionDoors'
 import { perServing, useNutritionPrefs } from '../lib/nutrition'
-import { kcal, nutritionLine } from '../lib/nutrition/format'
+import { kcal, nutritionLine, servingWord } from '../lib/nutrition/format'
+import { servingCheck } from '../lib/nutrition/yield'
 import './RecipeDetail.css'
 
 const spring = springs.settle
@@ -63,6 +64,8 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
   const [sheet, setSheet] = useState<null | 'plan' | 'cookbooks' | 'more' | 'groceries' | 'share' | 'photo' | 'adjust' | 'nutrition' | 'eat'>(null)
   const nutritionPrefs = useNutritionPrefs()
   const serving = perServing(r)
+  // A serving count that can't be right (a batch of candy as 4 servings): the summary shows the whole batch instead.
+  const servingDoubt = serving?.from === 'ingredients' ? servingCheck(r, serving.per.calories) : null
   // With accounts in this build, Share offers sending it to a friend in the app (or as text); without, it's text.
   const accounts = useAuth((s) => s.status !== 'disabled')
 
@@ -188,7 +191,13 @@ function Detail({ r, origin, initialServings }: { r: Recipe; origin?: string; in
           {total ? <Stat icon={<Timer size={18} />} label="Total" value={minutesLabel(total)!} /> : null}
           {r.prepMinutes ? <Stat label="Prep" value={minutesLabel(r.prepMinutes)!} /> : null}
           {r.cookMinutes ? <Stat label="Cook" value={minutesLabel(r.cookMinutes)!} /> : null}
-          {nutritionPrefs.calories && serving?.per.calories ? <Stat icon={<Flame size={18} />} label="Per serving" value={`${kcal(serving.per.calories)} kcal`} /> : null}
+          {nutritionPrefs.calories && serving?.per.calories ? (
+            servingDoubt ? (
+              <Stat icon={<Flame size={18} />} label="Whole batch" value={`${kcal(servingDoubt.total)} kcal`} />
+            ) : (
+              <Stat icon={<Flame size={18} />} label={`Per ${servingWord(r, 1)}`} value={`${kcal(serving.per.calories)} kcal`} />
+            )
+          ) : null}
         </div>
       ) : null}
     </>

@@ -881,7 +881,7 @@
 .nc-ask-in {
   display: grid;
   gap: 10px;
-  margin: 0 10px 10px;
+  margin: 10px 10px 0;
   padding: 12px 14px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--gold) 12%, transparent);

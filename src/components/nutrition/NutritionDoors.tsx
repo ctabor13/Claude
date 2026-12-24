@@ -108,6 +108,10 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
   const check = prefs.calories && fresh && p?.from === 'ingredients' ? servingCheck(r, per?.calories) : null
   return (
     <div className={`nc glass-panel ${prefs.calories ? '' : 'cost-only'}`} onPointerDown={() => void loadCompute().catch(() => {})}>
+      {/* A count that can't be right comes first: the numbers under it are only as good as the answer. */}
+      <AnimatePresence initial={false}>
+        {check && <ServingsAsk key="ask" recipe={r} check={check} />}
+      </AnimatePresence>
       <div className="nc-top">
       <button type="button" className="nc-open press" onClick={() => { buzz('light'); onOpen() }} aria-label="Nutrition and cost per serving: open the breakdown">
         {prefs.calories && (
@@ -153,10 +157,7 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
         </button>
       )}
       </div>
-      {per?.calories != null && <MadeRow recipe={r} servings={servings} />}
-      <AnimatePresence initial={false}>
-        {check && <ServingsAsk key="ask" recipe={r} check={check} />}
-      </AnimatePresence>
+      {per?.calories != null && !check && <MadeRow recipe={r} servings={servings} />}
     </div>
   )
 }
@@ -254,6 +255,7 @@ function ServingsAsk({ recipe: r, check }: { recipe: Recipe; check: ServingCheck
     })
   }
   const word = servingWord(r, r.servings)
+  const pieceWord = check.suggestions[0]?.label ?? 'servings'
   return (
     <motion.div
       className="nc-ask"
@@ -264,8 +266,11 @@ function ServingsAsk({ recipe: r, check }: { recipe: Recipe; check: ServingCheck
     >
       <div className="nc-ask-in">
         <p>
-          <b>Does it really make {r.servings} {word}?</b> All of it comes to {kcal(check.total)} kcal
-          {r.servingsGuessed ? ', and the recipe didn’t say how many it makes.' : '.'}
+          <b>How many {pieceWord} does it make?</b>{' '}
+          {r.servingsGuessed
+            ? `The recipe didn’t say, so the app guessed ${r.servings} ${word}.`
+            : `It’s set to ${r.servings} ${word}.`}{' '}
+          The whole batch is {kcal(check.total)} kcal, so that’s {kcal(check.total / r.servings)} kcal each. Pick how many it really makes:
         </p>
         <div className="nc-ask-row">
           {check.suggestions.map((s) => (
@@ -286,7 +291,7 @@ function ServingsAsk({ recipe: r, check }: { recipe: Recipe; check: ServingCheck
             onSubmit={(e) => {
               e.preventDefault()
               const n = Math.round(Number(typed))
-              if (n >= 1 && n <= 500) set(n, undefined)
+              if (n >= 1 && n <= 500) set(n, pieceWord)
             }}
           >
             <input

@@ -52,3 +52,10 @@ describe('how many did you make?', () => {
     expect(perServing({ servings: 24, nutrition: { calories: 240 }, madeYield: 12 })!.per.calories).toBe(480)
   })
 })
+
+describe('the recipe’s own word for its pieces', () => {
+  it('calls crockpot candy clusters when the recipe does', () => {
+    const candy = { ...base, title: 'Crockpot Candy', servings: 4, description: 'Salty roasted peanuts slow-melted with almond bark and chocolate, scooped into sweet bite-size clusters finished with sea salt.' }
+    expect(servingCheck(candy, 3293)!.suggestions.map((s) => s.label)).toEqual(['clusters', 'clusters'])
+  })
+})

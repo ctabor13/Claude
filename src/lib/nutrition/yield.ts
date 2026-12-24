@@ -44,10 +44,16 @@ const KINDS: Kind[] = [
 ]
 const MAIN: Kind = { words: /$^/, label: 'servings', portion: 600, step: 2 }
 
-function kindOf(r: Pick<Recipe, 'title' | 'tags' | 'servingsLabel'>): Kind {
+/** The recipe's own word for its pieces, when it uses one: "bite-size clusters", "makes 30 truffles". */
+const PIECE_WORDS = /\b(clusters|truffles|balls|bites|haystacks|turtles|squares|bars|cookies|muffins|cupcakes|brownies)\b/i
+
+function kindOf(r: Pick<Recipe, 'title' | 'tags' | 'servingsLabel'> & { description?: string }): Kind {
   const hay = [r.title, ...(r.tags ?? [])].join(' ')
-  const found = KINDS.find((k) => k.words.test(hay))
-  if (found) return found
+  const found = KINDS.find((k) => k.words.test(hay)) ?? (r.description ? KINDS.find((k) => k.words.test(r.description!)) : undefined)
+  if (found) {
+    const own = found.label === 'pieces' ? (r.description ?? '').match(PIECE_WORDS)?.[1]?.toLowerCase() : undefined
+    return own ? { ...found, label: own } : found
+  }
   if (r.servingsLabel) {
     const fromLabel = KINDS.find((k) => k.words.test(r.servingsLabel!))
     if (fromLabel) return fromLabel
