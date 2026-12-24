@@ -90,10 +90,12 @@ const roundTo = (n: number, step: number) => (n >= step * 4 ? Math.max(step, Mat
  * `perKcal` is the calories a serving at the recipe's current count.
  */
 export function servingCheck(
-  r: Pick<Recipe, 'title' | 'tags' | 'servings' | 'servingsLabel' | 'servingsGuessed' | 'description' | 'notes' | 'steps'>,
+  r: Pick<Recipe, 'title' | 'tags' | 'servings' | 'servingsLabel' | 'servingsGuessed' | 'description' | 'notes' | 'steps'> & Pick<Partial<Recipe>, 'madeYield'>,
   perKcal: number | null | undefined,
 ): ServingCheck | null {
   if (perKcal == null || !(r.servings > 0)) return null
+  // The cook said how many it made: nothing to ask.
+  if (r.madeYield) return null
   if (r.servingsGuessed === false) return null
   const limit = r.servingsGuessed ? GUESS_TOO_MUCH : TOO_MUCH
   if (perKcal <= limit) return null

@@ -14,7 +14,7 @@ import { toast } from '../../store/toast'
 import { buzz } from '../../lib/haptics'
 import { Sheet } from '../Sheet'
 import {
-  loadCompute, needsLook, perServing, useKcalFor, useNutrition, useNutritionPrefs,
+  loadCompute, madeCount, needsLook, perServing, useKcalFor, useNutrition, useNutritionPrefs,
 } from '../../lib/nutrition'
 import { aServing, kcal, grams, macroSplit, money, servingWord, servingsLabel } from '../../lib/nutrition/format'
 import { dayTotals, logServing, mealAt, useEaten, useEatenToday } from '../../lib/nutrition/log'
@@ -101,7 +101,9 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
   const per = p?.per ?? null
   const split = per ? macroSplit(per) : null
   const costEach = prefs.cost ? (p?.cost ?? null) : null
-  const total = per?.calories != null ? per.calories * servings : null
+  // How many this batch (the stepper's servings) makes: the recipe's count, or the cook's own ("I made 36").
+  const pieces = (servings * madeCount(r)) / (r.servings > 0 ? r.servings : 1)
+  const total = per?.calories != null ? per.calories * pieces : null
   // Only on a fresh result: right after the servings change, the cached one is still per the old count.
   const check = prefs.calories && fresh && p?.from === 'ingredients' ? servingCheck(r, per?.calories) : null
   return (
@@ -114,6 +116,7 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
             <span className="nc-macros">
               <span className="nc-kicker">
                 Per {servingWord(r, 1)}
+                {r.madeYield ? <span className="nc-src"> · as you made it</span> : null}
                 {p?.from === 'recipe' && <span className="nc-src"> · from the recipe</span>}
                 {pending && <span className="nc-src"> · working it out</span>}
               </span>
@@ -131,9 +134,9 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
           )}
           <span className="nc-foot-row">
             <span className="nc-batch">
-              {servingsLabel(servings)} {servingWord(r, servings)}
+              {servingsLabel(r.madeYield ? Math.max(1, Math.round(pieces)) : Math.round(pieces * 4) / 4)} {servingWord(r, pieces)}
               {prefs.calories && total != null ? `: ${kcal(total)} kcal` : ''}
-              {costEach != null ? ` · ${money(costEach * servings)}` : ''}
+              {costEach != null ? ` · ${money(costEach * pieces)}` : ''}
             </span>
             {look.miss > 0 && (
               <span className="nc-warn">
@@ -150,9 +153,84 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
         </button>
       )}
       </div>
+      {per?.calories != null && <MadeRow recipe={r} servings={servings} />}
       <AnimatePresence initial={false}>
         {check && <ServingsAsk key="ask" recipe={r} check={check} />}
       </AnimatePresence>
+    </div>
+  )
+}
+
+/**
+ * "How many did you make?": the recipe says 24 cookies, the cook made 36 smaller ones. Changes only the numbers per
+ * cookie (the same batch, cut into more or fewer pieces); the ingredients, the servings and the stepper stay as they
+ * are. Kept on the recipe as madeYield, the count for a batch as written, so doubling the batch doubles it too.
+ */
+function MadeRow({ recipe: r, servings }: { recipe: Recipe; servings: number }) {
+  const base = r.servings > 0 ? r.servings : 1
+  const here = Math.max(1, Math.round((servings * madeCount(r)) / base))
+  const [text, setText] = useState<string | null>(null)
+  const custom = !!r.madeYield
+  const set = (n: number) => {
+    const count = Math.max(1, Math.min(999, Math.round(n)))
+    const y = Math.round(((count * base) / servings) * 1000) / 1000
+    useData.getState().updateRecipe(r.id, { madeYield: Math.abs(y - base) < 0.001 ? null : y })
+  }
+  const step = (d: number) => {
+    buzz('selection')
+    setText(null)
+    set(here + d)
+  }
+  const commit = () => {
+    if (text == null) return
+    const n = Number(text)
+    if (n >= 1) set(n)
+    setText(null)
+  }
+  const one = servingWord(r, 1)
+  return (
+    <div className={`nc-made ${custom ? 'on' : ''}`}>
+      <span className="nc-made-text">
+        <b>How many did you make?</b>
+        <small>
+          {custom
+            ? `The recipe says ${servingsLabel(servings)}. Only the numbers per ${one} change.`
+            : `Made more or fewer? Only the numbers per ${one} change, not the recipe.`}
+        </small>
+        {custom && (
+          <button
+            type="button"
+            className="nc-made-reset"
+            onClick={() => {
+              buzz('selection')
+              setText(null)
+              useData.getState().updateRecipe(r.id, { madeYield: null })
+            }}
+          >
+            Back to the recipe’s {servingsLabel(servings)}
+          </button>
+        )}
+      </span>
+      <div className="stepper nc-made-step">
+        <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label={`Made one fewer`} onClick={() => step(-1)} disabled={here <= 1}>
+          <Minus size={18} strokeWidth={2.6} />
+        </motion.button>
+        <input
+          className="nc-made-input"
+          inputMode="numeric"
+          aria-label={`How many ${servingWord(r, 2)} you made`}
+          value={text ?? String(here)}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+          }}
+        />
+        <motion.button type="button" whileTap={{ scale: 0.82 }} aria-label={`Made one more`} onClick={() => step(1)}>
+          <Plus size={18} strokeWidth={2.6} />
+        </motion.button>
+      </div>
     </div>
   )
 }

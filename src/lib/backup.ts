@@ -499,6 +499,7 @@ function normRecipe(v: unknown, now: number): Recipe | null {
     servings: servings != null && servings > 0 ? servings : 4,
     servingsLabel: str(v.servingsLabel) ?? undefined,
     ...(typeof v.servingsGuessed === 'boolean' ? { servingsGuessed: v.servingsGuessed } : {}),
+    ...(typeof v.madeYield === 'number' && v.madeYield > 0 && v.madeYield < 10000 ? { madeYield: v.madeYield } : {}),
     prepMinutes: minutes(v.prepMinutes),
     cookMinutes: minutes(v.cookMinutes),
     totalMinutes: minutes(v.totalMinutes),

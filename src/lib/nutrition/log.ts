@@ -14,7 +14,7 @@ import { useData } from '../../store/data'
 import { load, save } from '../persist'
 import { uid } from '../id'
 import { todayKey, toKey } from '../dates'
-import { perServing } from './index'
+import { madeCount, perServing } from './index'
 
 export interface EatenEntry {
   id: string
@@ -239,7 +239,7 @@ export function nutritionCsv(recipes: Recipe[]): string {
   for (const r of [...recipes].sort((a, b) => a.title.localeCompare(b.title))) {
     const p = perServing(r)
     if (!p) continue
-    rows.push([r.title, r.servings, Math.round(p.per.calories ?? 0), fix1(p.per.protein), fix1(p.per.carbs), fix1(p.per.fat), fix1(p.per.fiber),
+    rows.push([r.title, madeCount(r), Math.round(p.per.calories ?? 0), fix1(p.per.protein), fix1(p.per.carbs), fix1(p.per.fat), fix1(p.per.fiber),
       fix1(p.per.sugar), Math.round(p.per.sodium ?? 0), p.cost != null ? Math.round(p.cost * 100) / 100 : '', p.from])
   }
   return csv(rows)

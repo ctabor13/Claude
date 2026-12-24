@@ -13,7 +13,7 @@ import { toast } from '../../store/toast'
 import { buzz } from '../../lib/haptics'
 import { Sheet } from '../Sheet'
 import {
-  computeNow, rememberFood, setFix, setFixes, setPrice, useNutritionPrefs, type Prefs,
+  computeNow, madeCount, rememberFood, setFix, setFixes, setPrice, useNutritionPrefs, type Prefs,
 } from '../../lib/nutrition'
 import {
   PRICE_UNITS, foodDb, gramsPerPriceUnit, namePriceKey, perGram, priceFor, searchFoods, toNutrition, totals, workLines,
@@ -110,7 +110,10 @@ function groupOf(l: LineOut): Group {
 function Breakdown({ recipe: r, lines, servings, onEdit }: { recipe: Recipe; lines: LineOut[]; servings: number; onEdit: (id: string) => void }) {
   const prefs = useNutritionPrefs()
   const aiKey = useData((s) => s.settings.aiKey)
-  const yieldN = r.servings > 0 ? r.servings : 1
+  // Per piece as made: the cook's own count ("I made 36") when given, else the recipe's servings.
+  const yieldN = madeCount(r)
+  // How many the stepper's batch comes to
+  const pieces = (servings * yieldN) / (r.servings > 0 ? r.servings : 1)
   const per: Nutrition = toNutrition(totals(lines).map((x) => x / yieldN) as Parameters<typeof toNutrition>[0])
   const priced = lines.filter((l) => l.c != null)
   const cost = priced.length ? priced.reduce((a, l) => a + (l.c ?? 0), 0) : null
@@ -182,7 +185,7 @@ function Breakdown({ recipe: r, lines, servings, onEdit }: { recipe: Recipe; lin
               <span style={{ transform: `scaleX(${Math.min(1, pctGoal / 100)})` }} />
             </span>
             <span className="faint">
-              {pctGoal}% of your {kcal(prefs.goal)} kcal day · {servingsLabel(servings)} {servingWord(r, servings)}: {kcal((per.calories ?? 0) * servings)} kcal
+              {pctGoal}% of your {kcal(prefs.goal)} kcal day · {servingsLabel(Math.round(pieces * 4) / 4)} {servingWord(r, pieces)}: {kcal((per.calories ?? 0) * pieces)} kcal
             </span>
           </div>
         </section>
@@ -198,8 +201,8 @@ function Breakdown({ recipe: r, lines, servings, onEdit }: { recipe: Recipe; lin
               About {money(cost / yieldN)} {aServing(r)}
             </b>
             <span className="faint">
-              {servings !== r.servings && `${money((cost / yieldN) * servings)} for ${servingsLabel(servings)} · `}
-              {money(cost)} for the whole recipe ({r.servings} {servingWord(r, r.servings)})
+              {servings !== r.servings && `${money((cost / yieldN) * pieces)} for ${servingsLabel(Math.round(pieces * 4) / 4)} · `}
+              {money(cost)} for the whole recipe ({servingsLabel(yieldN)} {servingWord(r, yieldN)})
             </span>
           </span>
           <span className="nc-est">estimate</span>
@@ -232,7 +235,8 @@ function Breakdown({ recipe: r, lines, servings, onEdit }: { recipe: Recipe; lin
       <LineGroup title="Not counted" lines={groups.out} onEdit={onEdit} prefs={prefs} />
 
       <p className="ns-credit faint">
-        For the whole recipe as written, divided by {r.servings} {r.servingsLabel || 'servings'}. Values from USDA FoodData Central (SR Legacy, public domain) for
+        For the whole recipe as written, divided by {servingsLabel(yieldN)} {servingWord(r, yieldN)}
+        {r.madeYield ? `, the number you made (the recipe says ${r.servings})` : ''}. Values from USDA FoodData Central (SR Legacy, public domain) for
         about 440 everyday ingredients; prices are typical US grocery prices. Both are estimates.
         {r.nutrition?.calories ? ` The recipe itself says ${kcal(r.nutrition.calories)} kcal a serving.` : ''}
       </p>

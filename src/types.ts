@@ -76,6 +76,11 @@ export interface Recipe {
   servingsLabel?: string
   /** true: the source didn't say how many it makes, so `servings` is a guess; false: the cook confirmed it */
   servingsGuessed?: boolean
+  /**
+   * How many a batch made as written really came to, when the cook made more or fewer than `servings` (36 small cookies
+   * instead of 24): calories and cost per piece use it. The ingredients and `servings` stay as they are.
+   */
+  madeYield?: number | null
   prepMinutes?: number | null
   cookMinutes?: number | null
   totalMinutes?: number | null

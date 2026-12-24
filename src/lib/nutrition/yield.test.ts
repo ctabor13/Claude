@@ -37,3 +37,18 @@ describe('does it really make that many?', () => {
     expect(servingCheck({ ...base, title: 'Pot Roast', servings: 4, servingsGuessed: true }, 1100)?.suggestions[0]).toEqual({ n: 7, label: 'servings' })
   })
 })
+
+describe('how many did you make?', () => {
+  it('splits the same batch into the pieces the cook made', async () => {
+    const { perServing, madeCount } = await import('./index')
+    const calc = { v: 1, hash: 'x', per: { calories: 236, protein: 2.4 }, cost: 9.6, lines: [{ id: 'a', s: 'ok' as const, n: [5664, 58, 0, 0, 0, 0, 0] as [number, number, number, number, number, number, number] }], at: 0 }
+    const asWritten = { servings: 24, nutritionCalc: calc }
+    expect(perServing(asWritten)!.per.calories).toBe(236)
+    const made36 = { ...asWritten, madeYield: 36 }
+    expect(madeCount(made36)).toBe(36)
+    expect(perServing(made36)!.per.calories).toBeCloseTo(157.33, 1)
+    expect(perServing(made36)!.cost).toBeCloseTo(0.2667, 3)
+    // The recipe's own figure follows too.
+    expect(perServing({ servings: 24, nutrition: { calories: 240 }, madeYield: 12 })!.per.calories).toBe(480)
+  })
+})

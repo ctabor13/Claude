@@ -942,3 +942,66 @@
   font-weight: 700;
   color: var(--ink-3);
 }
+
+/* "How many did you make?": per-piece numbers for a batch cut into more or fewer pieces */
+.nc-made {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 14px;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--line);
+}
+.nc-made-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.nc-made-text b {
+  font-size: 14.5px;
+  font-weight: 750;
+}
+.nc-made-text small {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink-3);
+}
+.nc-made.on .nc-made-text b {
+  color: var(--accent-ink);
+}
+.nc-made-reset {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--accent-ink);
+}
+.nc-made-step {
+  flex: none;
+}
+.nc-made-step button:disabled {
+  opacity: 0.4;
+}
+.nc-made-input {
+  width: 48px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.nc-made-input:focus {
+  outline: none;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.nc-made.on .nc-made-input {
+  color: var(--accent-ink);
+}

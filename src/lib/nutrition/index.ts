@@ -118,12 +118,30 @@ export function hasCounted(c: NutritionCalc | null | undefined): boolean {
   return !!c?.lines?.some((l) => l.n && l.n[0] > 0 && l.s !== 'skip')
 }
 
-/** What a serving is: worked out from the ingredients when anything counted, else the source's own figure. */
-export function perServing(r: Pick<Recipe, 'nutritionCalc' | 'nutrition' | 'servings'>): PerServing | null {
+/** How many a batch made as written comes to: the cook's own count ("I made 36") when given, else the servings. */
+export function madeCount(r: Pick<Recipe, 'servings' | 'madeYield'>): number {
+  if (r.madeYield && r.madeYield > 0) return r.madeYield
+  return r.servings > 0 ? r.servings : 1
+}
+
+function scaled(n: Nutrition, f: number): Nutrition {
+  if (f === 1) return n
+  const out: Nutrition = {}
+  for (const [k, v] of Object.entries(n) as [keyof Nutrition, number | undefined][]) if (v != null) out[k] = v * f
+  return out
+}
+
+/**
+ * What a serving is: worked out from the ingredients when anything counted, else the source's own figure. With the
+ * cook's own count (madeYield), one of those instead: the same batch, cut into more or fewer pieces.
+ */
+export function perServing(r: Pick<Recipe, 'nutritionCalc' | 'nutrition' | 'servings' | 'madeYield'>): PerServing | null {
   const c = r.nutritionCalc
   const servings = r.servings > 0 ? r.servings : 1
-  if (c && hasCounted(c)) return { per: c.per, from: 'ingredients', cost: c.cost != null ? c.cost / servings : null }
-  if (r.nutrition?.calories) return { per: r.nutrition, from: 'recipe', cost: c?.cost != null ? c.cost / servings : null }
+  const made = madeCount(r)
+  const f = servings / made
+  if (c && hasCounted(c)) return { per: scaled(c.per, f), from: 'ingredients', cost: c.cost != null ? c.cost / made : null }
+  if (r.nutrition?.calories) return { per: scaled(r.nutrition, f), from: 'recipe', cost: c?.cost != null ? c.cost / made : null }
   return null
 }
 
