@@ -33,15 +33,17 @@ describe.skipIf(!RUN)('notification devices (emulators)', () => {
   })
 
   it('lets a phone register itself, update its prefs and remove itself', async () => {
-    await api.saveDevice(ana.db, ana.uid, 'phone1', 'tok-1', { messages: true, recipes: true, comments: true })
-    await api.saveDevice(ana.db, ana.uid, 'phone1', 'tok-2', { messages: true, recipes: false, comments: true })
+    await api.saveDevice(ana.db, ana.uid, 'phone1', 'tok-1', { messages: true, recipes: true, comments: true, household: true })
+    await api.saveDevice(ana.db, ana.uid, 'phone1', 'tok-2', { messages: true, recipes: false, comments: true, household: false })
+    // a phone on a build from before households writes its three kinds only
+    await api.saveDevice(ana.db, ana.uid, 'phone1', 'tok-2', { messages: true, recipes: false, comments: true } as never)
     await api.removeDevice(ana.db, ana.uid, 'phone1')
   }, T)
 
   it('keeps other people out of your devices', async () => {
-    await expect(api.saveDevice(ben.db, ana.uid, 'evil', 'tok-x', { messages: true, recipes: true, comments: true })).rejects.toMatchObject({ code: 'permission-denied' })
+    await expect(api.saveDevice(ben.db, ana.uid, 'evil', 'tok-x', { messages: true, recipes: true, comments: true, household: true })).rejects.toMatchObject({ code: 'permission-denied' })
     const { doc, getDoc } = await import('firebase/firestore')
-    await api.saveDevice(ana.db, ana.uid, 'phone2', 'tok-3', { messages: true, recipes: true, comments: true })
+    await api.saveDevice(ana.db, ana.uid, 'phone2', 'tok-3', { messages: true, recipes: true, comments: true, household: true })
     await expect(getDoc(doc(ben.db, 'users', ana.uid, 'devices', 'phone2'))).rejects.toMatchObject({ code: 'permission-denied' })
   }, T)
 })

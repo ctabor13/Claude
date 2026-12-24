@@ -9,6 +9,7 @@ import { load, remove, save } from '../persist'
 import { pinSlot, setPinsLoading } from '../photoPins'
 import { takeSnapshot } from '../safety'
 import { changeRegistry, readRegistry, slotKey, syncStateKey, type Registry } from './registry'
+import { withHouseholdLists } from '../cloud/household/local'
 
 export interface OpenedSlot {
   key: string
@@ -16,6 +17,8 @@ export interface OpenedSlot {
   owner: string | null
   /** undefined: nothing saved under the key yet */
   data: Data | undefined
+  /** where the plan and list are also kept when they are a household's (lib/cloud/household), else null */
+  shared: string | null
 }
 
 const hasData = (d: Data | undefined | null): d is Data => !!d && typeof d.recipes === 'object' && d.recipes !== null
@@ -33,7 +36,9 @@ export async function openActiveSlot(): Promise<OpenedSlot> {
     await remove(syncStateKey(owner))
     data = undefined
   }
-  return { key, owner, data: hasData(data) ? data : undefined }
+  // In a household, the plan and list are the household's, as this device last had them.
+  const opened = await withHouseholdLists(owner, hasData(data) ? data : undefined)
+  return { key, owner, data: opened.data, shared: opened.shared }
 }
 
 /**

@@ -77,6 +77,77 @@ export function forComment(comment, thread, sender, threadId) {
   }
 }
 
+/**
+ * An invitation into a household: the person invited, as a message (it waits in their inbox too). Opens the
+ * invitation, to accept or decline it.
+ */
+export function forHouseholdInvite(invite, sender) {
+  const to = typeof invite?.to === 'string' ? invite.to : ''
+  if (!invite?.from || !to || to === invite.from || typeof invite.hid !== 'string' || !invite.hid) return null
+  const household = clip(invite.name || 'their household', 60)
+  return {
+    to: [to],
+    kind: 'messages',
+    title: `${nameOf(sender)} invited you to ${household}`,
+    body: 'Share one meal plan and one shopping list. Your recipes stay your own.',
+    data: { type: 'household', hid: String(invite.hid), invite: `${invite.hid}_${to}` },
+    tag: `household-${invite.hid}`,
+  }
+}
+
+/** "5 items", "1 item". */
+function items(n) {
+  return `${n} ${n === 1 ? 'item' : 'items'}`
+}
+
+/** "Tacos for Tuesday", "Tacos for Tuesday and Chili for Wednesday", "Tacos for Tuesday and 2 more meals". */
+function mealsText(meals, count) {
+  const named = (Array.isArray(meals) ? meals : [])
+    .filter((m) => m && typeof m.title === 'string' && m.title.trim())
+    .map((m) => clip(m.title, 60) + (typeof m.day === 'string' && m.day.trim() ? ` for ${clip(m.day, 24)}` : ''))
+  const n = Number.isInteger(count) && count > 0 ? count : named.length
+  if (!n) return null
+  if (!named.length) return `${n} ${n === 1 ? 'meal' : 'meals'}`
+  if (n <= 2 && named.length >= n) return named.slice(0, n).join(' and ')
+  const rest = n - 1
+  return `${named[0]} and ${rest} more ${rest === 1 ? 'meal' : 'meals'}`
+}
+
+/**
+ * A batch of what someone added to the household's list and plan (written by their phone after a quiet minute, so a
+ * whole shop's worth is one notification): everyone else in the household. "Karen added 5 items to the list",
+ * "Chris planned Tacos for Tuesday", or both at once.
+ */
+export function forHouseholdActivity(activity, household, sender, hid) {
+  const members = Array.isArray(household?.members) ? household.members : []
+  const from = activity?.by
+  const to = members.filter((m) => typeof m === 'string' && m && m !== from)
+  if (!from || !to.length || !members.includes(from)) return null
+  const n = Number.isInteger(activity.items) && activity.items > 0 ? activity.items : 0
+  const meals = mealsText(activity.meals, activity.mealCount)
+  const name = nameOf(sender)
+  let title
+  let body
+  if (n && meals) {
+    title = name
+    body = `Added ${items(n)} to the list and planned ${meals}`
+  } else if (n) {
+    title = `${name} added ${items(n)} to the list`
+    body = clip(household?.name || 'Your household', 60)
+  } else if (meals) {
+    title = `${name} planned ${meals}`
+    body = clip(household?.name || 'Your household', 60)
+  } else return null
+  return {
+    to,
+    kind: 'household',
+    title: clip(title, 120),
+    body: clip(body),
+    data: { type: 'household', hid: String(hid), tab: n ? 'groceries' : 'plan' },
+    tag: `household-${hid}-${from}`,
+  }
+}
+
 /** Device documents to tokens, keeping the ones that want this kind. */
 export function tokensFor(devices, kind) {
   const out = []

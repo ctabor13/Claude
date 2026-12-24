@@ -19,6 +19,12 @@ rules_version = '2';
 //   users/{uid}/devices/{id}    where uid's notifications go         read + write: uid only (Cloud Functions read it)
 //   profiles/{uid}/showcase/{id} uid's favourites and rated recipes  read: uid + the friends uid added (not blocked)
 //                                                                    write: uid only
+//   households/{hid}            up to 6 people sharing a plan + list  read: members (+ the people invited)
+//     /plan/{id}, /groceries/{id}  the shared plan and list (envelopes) read + write: members
+//     /recipes/{id}             recipes members planned, as shared    read: members   write: the member who shared it
+//     /activity/{id}            what someone added (notifications)   create: members as themselves; read: nobody
+//   householdInvites/{hid_to}   an invitation into a household       read: sender, recipient, members
+//                                                                    create: a member   delete: sender or recipient
 // Anything not matched below is denied (Firestore's default).
 //
 // Extending (sharing, comments, messages): give each new feature its own top-level collection with its own
@@ -172,7 +178,7 @@ service cloud.firestore {
         && request.resource.data.token is string && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
         && request.resource.data.platform in ['android']
         && request.resource.data.prefs is map
-        && request.resource.data.prefs.keys().hasOnly(['messages', 'recipes', 'comments'])
+        && request.resource.data.prefs.keys().hasOnly(['messages', 'recipes', 'comments', 'household'])
         && request.resource.data.updatedAt == request.time;
     }
 
@@ -350,6 +356,178 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedAt'])
         && request.resource.data.savedAt == request.time;
       allow delete: if signedIn() && me() == resource.data.from;
+    }
+
+    // ---- Households: households/{hid} = { name, owner, members, createdAt, updatedAt } ----------------------------
+    // Up to six people who share one meal plan and one shopping list (src/lib/cloud/household); recipes, cookbooks,
+    // favourites and notes stay in each person's own users/{uid}/**. Membership only ever changes through invitations:
+    // a household is created with only its creator in it; someone joins by using up an invitation to them in the same
+    // write; members leave by taking themselves out; the owner can take one other member out at a time. Limits mirror
+    // HOUSEHOLD in src/lib/cloud/household/model.ts. Tested by src/lib/cloud/household/household.rules.cloud.test.ts.
+    function household(hid) {
+      return get(/databases/$(database)/documents/households/$(hid)).data;
+    }
+    function memberOf(hid) {
+      return signedIn() && me() in household(hid).members;
+    }
+    function inviteFor(hid) {
+      return /databases/$(database)/documents/householdInvites/$(hid + '_' + me());
+    }
+    function validHousehold(d) {
+      return d.keys().hasOnly(['name', 'owner', 'members', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.owner is string
+        && d.members is list && d.members.size() >= 1 && d.members.size() <= 6
+        && d.members.toSet().size() == d.members.size()
+        && d.owner in d.members
+        && d.updatedAt == request.time;
+    }
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    match /households/{hid} {
+      allow read: if signedIn() && (me() in resource.data.members || exists(inviteFor(hid)));
+      allow create: if signedIn()
+        && hid.size() <= 64
+        && validHousehold(request.resource.data)
+        && request.resource.data.owner == me()
+        && request.resource.data.members == [me()]
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn()
+        && validHousehold(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          // joining: only me, at the end, with an invitation to me that this same write uses up
+          (!(me() in resource.data.members)
+            && request.resource.data.members == resource.data.members.concat([me()])
+            && request.resource.data.owner == resource.data.owner
+            && onlyChanged(['members', 'updatedAt'])
+            && exists(inviteFor(hid))
+            && !existsAfter(inviteFor(hid)))
+          // leaving: only me; an owner who leaves hands the household to someone still in it
+          || (me() in resource.data.members
+            && request.resource.data.members == resource.data.members.removeAll([me()])
+            && (resource.data.owner == me() || request.resource.data.owner == resource.data.owner)
+            && onlyChanged(['members', 'owner', 'updatedAt']))
+          // the owner takes one other member out
+          || (resource.data.owner == me()
+            && request.resource.data.owner == me()
+            && request.resource.data.members.size() == resource.data.members.size() - 1
+            && resource.data.members.hasAll(request.resource.data.members)
+            && me() in request.resource.data.members
+            && onlyChanged(['members', 'updatedAt']))
+          // any member renames it
+          || (me() in resource.data.members && onlyChanged(['name', 'updatedAt']))
+        );
+      // The last one out deletes it (functions/ tidies up what was under it).
+      allow delete: if signedIn() && resource.data.members == [me()];
+
+      // The shared plan and list: the sync engine's envelopes (as under users/{uid}), with what's in them checked.
+      function validPlanEntry(e) {
+        return e.keys().hasOnly(['id', 'date', 'slot', 'recipeId', 'note', 'servings', 'order', 'by'])
+          && e.date is string && e.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && e.slot in ['breakfast', 'lunch', 'dinner', 'snack']
+          && (e.get('recipeId', null) == null || (e.recipeId is string && e.recipeId.size() <= 128))
+          && optString(e, 'note', 200)
+          && (e.get('servings', null) == null || e.servings is number)
+          && e.order is number
+          && optString(e, 'by', 128);
+      }
+      function validGrocery(g) {
+        return g.keys().hasOnly(['id', 'name', 'quantity', 'unit', 'aisle', 'checked', 'sources', 'manual', 'order', 'createdAt', 'by'])
+          && g.name is string && g.name.size() <= 200
+          && (g.get('quantity', null) == null || g.quantity is number)
+          && optString(g, 'unit', 24)
+          && g.aisle is string && g.aisle.size() <= 24
+          && g.checked is bool
+          && g.sources is list && g.sources.size() <= 30
+          && g.manual is bool
+          && g.order is number
+          && g.createdAt is number
+          && optString(g, 'by', 128);
+      }
+      function validSharedEnvelope(kind, d) {
+        return d.keys().hasOnly(['data', 'updatedAt', 'deleted', 'syncedAt'])
+          && d.updatedAt is number
+          && d.deleted is bool
+          && d.syncedAt == request.time
+          && (d.deleted
+            || (d.data is map && ((kind == 'plan' && validPlanEntry(d.data)) || (kind == 'groceries' && validGrocery(d.data)))));
+      }
+      match /{kind}/{id} {
+        allow read: if kind in ['plan', 'groceries'] && memberOf(hid);
+        allow create, update: if kind in ['plan', 'groceries']
+          && id.size() <= 128
+          && memberOf(hid)
+          && validSharedEnvelope(kind, request.resource.data);
+        // Never hard-deleted: other devices learn of deletions from tombstones.
+        allow delete: if false;
+      }
+
+      // recipes/{recipeId} = { from, title, image, imageColor, thumb, updatedAt, recipe }: a recipe someone planned,
+      // as the household sees it (a snapshot as shares carry it: no notes, rating or cookbooks). Only the member who
+      // shared it writes or removes it.
+      match /recipes/{recipeId} {
+        allow read: if memberOf(hid);
+        allow create, update: if memberOf(hid)
+          && recipeId.size() <= 128
+          && request.resource.data.keys().hasOnly(['from', 'title', 'image', 'imageColor', 'thumb', 'updatedAt', 'recipe'])
+          && request.resource.data.from == me()
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+          && optString(request.resource.data, 'image', 2048)
+          && optString(request.resource.data, 'imageColor', 40)
+          && optString(request.resource.data, 'thumb', 60000)
+          && request.resource.data.updatedAt is number
+          && request.resource.data.recipe is map;
+        allow delete: if memberOf(hid) && resource.data.from == me();
+      }
+
+      // activity/{id} = { by, at, items, meals: [{ title, day }] (at most 3), mealCount }: a batch of what someone
+      // added, written by them for the others' notifications. functions/ sends it and deletes it; nobody reads it.
+      match /activity/{id} {
+        function validMeal(m) {
+          return m is map && m.keys().hasOnly(['title', 'day'])
+            && m.title is string && m.title.size() <= 80
+            && m.day is string && m.day.size() <= 24;
+        }
+        allow read: if false;
+        allow create: if memberOf(hid)
+          && request.resource.data.keys().hasOnly(['by', 'at', 'items', 'meals', 'mealCount'])
+          && request.resource.data.by == me()
+          && request.resource.data.at == request.time
+          && request.resource.data.items is int && request.resource.data.items >= 0 && request.resource.data.items <= 500
+          && request.resource.data.mealCount is int && request.resource.data.mealCount >= 0 && request.resource.data.mealCount <= 100
+          && (request.resource.data.items > 0 || request.resource.data.mealCount > 0)
+          && request.resource.data.meals is list && request.resource.data.meals.size() <= 3
+          && (request.resource.data.meals.size() < 1 || validMeal(request.resource.data.meals[0]))
+          && (request.resource.data.meals.size() < 2 || validMeal(request.resource.data.meals[1]))
+          && (request.resource.data.meals.size() < 3 || validMeal(request.resource.data.meals[2]));
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- Household invitations: householdInvites/{hid_toUid} = { hid, name, from, to, createdAt } --------------------
+    // A member invites someone who isn't in it yet, while there is room, never someone who has blocked them. One per
+    // household and person, never rewritten. The person invited uses it up by joining (above) or turns it down; the
+    // sender can take it back.
+    match /householdInvites/{inviteId} {
+      allow read: if signedIn()
+        && (resource == null || me() == resource.data.to || me() == resource.data.from || memberOf(resource.data.hid));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['hid', 'name', 'from', 'to', 'createdAt'])
+        && request.resource.data.hid is string
+        && request.resource.data.to is string && request.resource.data.to != me()
+        && inviteId == request.resource.data.hid + '_' + request.resource.data.to
+        && request.resource.data.from == me()
+        && request.resource.data.createdAt == request.time
+        && me() in household(request.resource.data.hid).members
+        && !(request.resource.data.to in household(request.resource.data.hid).members)
+        && household(request.resource.data.hid).members.size() < 6
+        && request.resource.data.name == household(request.resource.data.hid).name
+        && !blockedBy(request.resource.data.to, me());
+      allow update: if false;
+      allow delete: if signedIn() && (me() == resource.data.to || me() == resource.data.from);
     }
 
     // ---- Chats: chats/{uidA_uidB} (uids sorted) ------------------------------------------------------------------

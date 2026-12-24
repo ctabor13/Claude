@@ -1,5 +1,7 @@
 // App data: recipes, cookbooks, plan, groceries, settings. One zustand store, persisted as one document under the key
 // of whoever's recipes are showing (`slot`: an account's 'data:<uid>', or 'data' for this device's own; lib/accounts).
+// In a household (lib/cloud/household) the plan and list are the household's: they are also saved under `shared`
+// ('hh:<hid>'), which every member's slot on this device opens, so switching between them shows the same ones.
 import { create } from 'zustand'
 import type {
   Collection,
@@ -47,7 +49,14 @@ interface Actions {
    * Shows another person's recipes (lib/cloud/session, switching accounts): the current ones are saved under their own
    * key first, then `data` shows and saves under `key`. With `persist`, `data` is new and is saved now.
    */
-  swapSlot(key: string, data: Data, opts?: { persist?: boolean }): Promise<void>
+  swapSlot(key: string, data: Data, opts?: { persist?: boolean; shared?: string | null }): Promise<void>
+  /**
+   * The plan and list showing become a household's (`key`: 'hh:<hid>') or stop being one (null). With `lists`, those
+   * show (and are saved there); without, the ones showing now are saved under the key.
+   */
+  setShared(key: string | null, lists?: Lists): Promise<void>
+  /** Replaces just the plan and the list (a household's first sync, an earlier copy). */
+  replaceLists(lists: Lists): void
   /** Resolves once every change so far is saved. */
   flushSaves(): Promise<void>
   // recipes
@@ -136,6 +145,9 @@ export interface NewCookbook {
   icon?: string
 }
 
+/** The meal plan and the shopping list: the part a household shares. */
+export type Lists = Pick<Data, 'plan' | 'groceries'>
+
 /** Puts and deletes by id, per kind; settings replace the synced ones (the device's own aiKey is kept). */
 export interface RemotePatch {
   recipes?: { put?: Recipe[]; del?: ID[] }
@@ -185,10 +197,29 @@ export type Store = Data & {
   ready: boolean
   /** the persist key these recipes are saved under (whose they are: lib/accounts/registry slotKey) */
   slot: string
+  /** the persist key the plan and list are also saved under while they are a household's ('hh:<hid>'), else null */
+  shared: string | null
 } & Actions
 
 const saver = slotSaver('data')
 const saveData = (d: Data) => saver.save(d)
+const sharedSaver = slotSaver('hh:')
+
+// Set by the household module (lib/cloud/household): who is adding things to a shared plan or list, and the recipes
+// of the other members that the shared plan uses (so their meals can go on the list too).
+let author: () => string | null = () => null
+let otherRecipe: (id: ID) => Recipe | undefined = () => undefined
+export function setPlanAuthor(fn: () => string | null): void {
+  author = fn
+}
+export function setOtherRecipes(fn: (id: ID) => Recipe | undefined): void {
+  otherRecipe = fn
+}
+/** `by` for something new on the plan or the list: who added it, in a household. */
+const byNow = (): { by?: string } => {
+  const a = author()
+  return a ? { by: a } : {}
+}
 
 /** An account's recipes before its first sync: nothing (its own recipes arrive from the cloud). */
 export function emptyData(settings: Settings = defaultSettings): Data {
@@ -213,14 +244,20 @@ function newIngredient(i: Omit<Ingredient, 'id'> | Ingredient): Ingredient {
 export const useData = create<Store>()((set, get) => {
   // wrap set so every change persists
   const commit = (fn: (s: Store) => Partial<Store>) => {
+    const before = get()
     set((s) => fn(s))
-    saveData(snapshot(get()))
+    const after = get()
+    saveData(snapshot(after))
+    if (after.shared && (after.plan !== before.plan || after.groceries !== before.groceries)) {
+      sharedSaver.save({ plan: after.plan, groceries: after.groceries })
+    }
   }
 
   return {
     version: 1,
     ready: false,
     slot: 'data',
+    shared: null,
     recipes: {},
     collections: {},
     plan: [],
@@ -229,8 +266,9 @@ export const useData = create<Store>()((set, get) => {
 
     async hydrate() {
       const reg = initAccounts()
-      const { key, owner, data: opened } = await openActiveSlot().catch(() => ({ key: 'data', owner: null, data: undefined }))
+      const { key, owner, data: opened, shared } = await openActiveSlot().catch(() => ({ key: 'data', owner: null, data: undefined, shared: null }))
       await saver.moveTo(key)
+      await sharedSaver.moveTo(shared ?? 'hh:')
       let data = opened
       if (!data || !data.recipes) {
         // A device's first launch gets the sample recipes; an account whose recipes aren't here starts empty and
@@ -238,21 +276,39 @@ export const useData = create<Store>()((set, get) => {
         data = owner ? emptyData() : buildSeed(defaultSettings)
         saveData(data)
       }
-      set({ ...renameSampleSource(data), settings: { ...defaultSettings, ...data.settings }, slot: key, ready: true })
+      set({ ...renameSampleSource(data), settings: { ...defaultSettings, ...data.settings }, slot: key, shared: shared ?? null, ready: true })
       // Photos the other people on this device use are kept (lib/photoPins).
       void loadPins(reg, key)
     },
 
     async swapSlot(key, data, opts) {
       await saver.moveTo(key)
-      set({ ...data, settings: { ...defaultSettings, ...data.settings }, slot: key, ready: true })
+      const shared = opts?.shared ?? null
+      await sharedSaver.moveTo(shared ?? 'hh:')
+      set({ ...data, settings: { ...defaultSettings, ...data.settings }, slot: key, shared, ready: true })
       if (opts?.persist) {
         saveData(snapshot(get()))
         await saver.flush()
       }
+      if (shared) {
+        sharedSaver.save({ plan: get().plan, groceries: get().groceries })
+        await sharedSaver.flush()
+      }
     },
 
-    flushSaves: () => saver.flush(),
+    async setShared(key, lists) {
+      await sharedSaver.moveTo(key ?? 'hh:')
+      set({ shared: key })
+      if (lists) commit(() => ({ plan: lists.plan, groceries: lists.groceries }))
+      if (key) sharedSaver.save({ plan: get().plan, groceries: get().groceries })
+      await Promise.all([saver.flush(), sharedSaver.flush()])
+    },
+
+    replaceLists(lists) {
+      commit(() => ({ plan: lists.plan, groceries: lists.groceries }))
+    },
+
+    flushSaves: () => Promise.all([saver.flush(), sharedSaver.flush()]).then(() => {}),
 
     addRecipe(draft) {
       const id = uid('r')
@@ -527,7 +583,7 @@ export const useData = create<Store>()((set, get) => {
       commit((s) => ({
         plan: [
           ...s.plan,
-          { id, date, slot, recipeId, note: note ?? null, order: s.plan.filter((p) => p.date === date).length },
+          { id, date, slot, recipeId, note: note ?? null, order: s.plan.filter((p) => p.date === date).length, ...byNow() },
         ],
       }))
       return id
@@ -552,7 +608,7 @@ export const useData = create<Store>()((set, get) => {
         const plan = [...s.plan]
         ids.forEach((recipeId, i) => {
           const date = days[i]
-          const entry: PlanEntry = { id: uid('p'), date, slot, recipeId, note: null, order: plan.filter((p) => p.date === date).length }
+          const entry: PlanEntry = { id: uid('p'), date, slot, recipeId, note: null, order: plan.filter((p) => p.date === date).length, ...byNow() }
           plan.push(entry)
           added.push(entry)
         })
@@ -614,7 +670,7 @@ export const useData = create<Store>()((set, get) => {
       const shift = Math.round((fromKey(to).getTime() - fromKey(from).getTime()) / 86_400_000)
       const last = toKey(addDays(fromKey(from), days - 1))
       const s = get()
-      const src = s.plan.filter((p) => p.date >= from && p.date <= last && (p.recipeId ? s.recipes[p.recipeId] : p.note))
+      const src = s.plan.filter((p) => p.date >= from && p.date <= last && (p.recipeId ? s.recipes[p.recipeId] ?? otherRecipe(p.recipeId) : p.note))
       if (!src.length || !shift) return []
       const same = (a: PlanEntry, date: string, b: PlanEntry) =>
         a.date === date && a.slot === b.slot && a.recipeId === b.recipeId && (a.recipeId || a.note === b.note)
@@ -625,7 +681,8 @@ export const useData = create<Store>()((set, get) => {
           const date = toKey(addDays(fromKey(p.date), shift))
           if (plan.some((x) => same(x, date, p))) continue
           const id = uid('p')
-          plan.push({ ...p, id, date, order: plan.filter((x) => x.date === date).length })
+          const { by: _by, ...rest } = p
+          plan.push({ ...rest, id, date, order: plan.filter((x) => x.date === date).length, ...byNow() })
           added.push(id)
         }
         return added.length ? { plan } : {}
@@ -684,6 +741,7 @@ export const useData = create<Store>()((set, get) => {
             manual: true,
             order: 0,
             createdAt: now,
+            ...byNow(),
           })
         }
         return { groceries: items }
@@ -768,7 +826,8 @@ export const useData = create<Store>()((set, get) => {
     const inputs: Parameters<typeof aggregateGroceries>[0] = []
     for (const p of s.plan) {
       if (!p.recipeId || !match(p)) continue
-      const r = s.recipes[p.recipeId]
+      // another household member's recipe: from what they shared with the household
+      const r = s.recipes[p.recipeId] ?? otherRecipe(p.recipeId)
       if (!r) continue
       const factor = p.servings && r.servings ? p.servings / r.servings : 1
       for (const ingredient of r.ingredients) inputs.push({ ingredient, factor, recipeId: r.id, title: r.title })
@@ -813,7 +872,7 @@ export const useData = create<Store>()((set, get) => {
             if (!hit.sources.some((x) => x.recipeId === src.recipeId)) hit.sources = [...hit.sources, src]
           }
         } else {
-          items.push({ ...d, id: uid('g'), checked: false, manual: false, order: items.length, createdAt: now })
+          items.push({ ...d, id: uid('g'), checked: false, manual: false, order: items.length, createdAt: now, ...byNow() })
         }
         touched++
       }

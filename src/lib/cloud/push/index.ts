@@ -4,7 +4,7 @@
 //   initPush()       once, from App: routes notification taps, and registers this phone while someone is signed in
 //   usePush          'unsupported' (web) | 'ask' (Android hasn't been asked) | 'denied' | 'on', plus what to hear about
 //   enablePush()     asks Android for permission (Android 13+), then registers
-//   setPushPref()    messages / recipes / comments on or off for this phone
+//   setPushPref()    messages / recipes / comments / household on or off for this phone
 //
 // The sending happens in Cloud Functions (/functions): a message, a recipe, a cookbook or a comment written to
 // Firestore wakes one, which looks up the recipient's devices here and sends through Firebase Cloud Messaging. While
@@ -20,6 +20,7 @@ import { uid as randomId } from '../../id'
 import { useNav } from '../../../store/nav'
 import { toast } from '../../../store/toast'
 import { useSocial } from '../social'
+import { openInvite } from '../household'
 import { CHANNELS, DEFAULT_PREFS, readPrefs, targetOf, type PushKind, type PushPrefs, type PushTarget } from './model'
 
 export * from './model'
@@ -131,7 +132,7 @@ export async function enablePush(): Promise<PushStatus> {
   }
 }
 
-/** Messages / recipes / comments on or off for this phone. */
+/** Messages / recipes / comments / household on or off for this phone. */
 export async function setPushPref(kind: PushKind, on: boolean): Promise<void> {
   const prefs = { ...usePush.getState().prefs, [kind]: on }
   usePush.setState({ prefs })
@@ -197,6 +198,13 @@ export function openTarget(t: PushTarget): void {
     const top = nav.stack.at(-1)?.route
     if (top?.name === 'cookbookShare' && top.id === t.id) return
     nav.push({ name: 'cookbookShare', id: t.id })
+  } else if (t.type === 'household') {
+    // An invitation: its sheet (accept or decline). Something added: the plan or the list it went on.
+    if (t.invite) openInvite(t.invite)
+    else {
+      useNav.setState({ stack: [] })
+      nav.setTab(t.tab ?? 'plan')
+    }
   } else {
     // A comment: the recipe it's on, as it was shared with this person, else the inbox's shared list.
     const share = Object.values(useSocial.getState().shares).find((s) => s.threadId === t.threadId)

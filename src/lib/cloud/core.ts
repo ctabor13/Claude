@@ -142,10 +142,13 @@ export function entitiesOf(d: Data, kind: SyncKind): Map<string, Entity> {
   return m
 }
 
-/** Records local changes since the last sync as pending entries. Returns true if anything changed. */
-export function detectLocal(st: SyncState, d: Data, now: number): boolean {
+/**
+ * Records local changes since the last sync as pending entries. Returns true if anything changed. Only `kinds` are
+ * looked at: an account in a household leaves its plan and list to the household's engine (lib/cloud/household).
+ */
+export function detectLocal(st: SyncState, d: Data, now: number, kinds: readonly SyncKind[] = SYNC_KINDS): boolean {
   let changed = false
-  for (const kind of SYNC_KINDS) {
+  for (const kind of kinds) {
     const local = entitiesOf(d, kind)
     const entries = st.entries[kind]
     for (const [id, obj] of local) {
