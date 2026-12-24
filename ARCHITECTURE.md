@@ -32,6 +32,7 @@ src/
   lib/photoPins.ts      photos other accounts on the device still use (deleteImage keeps them)
   lib/cloud/            accounts (Firebase Auth), profiles + @handles, local-first sync to Firestore (lazy-loaded)
   lib/cloud/social/     sharing recipes, comment threads, one-to-one messages, blocking, friend profiles (Firestore lazy)
+  lib/cloud/household/  a household: one shared meal plan and shopping list for up to six people (see "Households")
   lib/dates.ts          local "YYYY-MM-DD" keys, week helpers, Intl formatting
   lib/format.ts         minutesLabel, shortMinutes, totalMinutes, hostname, plural
   lib/search.ts         searchRecipes, sortRecipes
@@ -47,7 +48,7 @@ src/
 
 - Four tabs (`recipes`, `cookbooks`, `plan`, `groceries`) stay mounted once visited. Each tab's root element is
   `<div className="tab-scroll scroll-y" data-tab-scroll="<tab>">` so tapping the active tab scrolls it to top.
-- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings' | 'inbox' | 'chat' | 'shared' | 'cookbookShare' | 'profile' | 'showcase', ... })`, `nav.pop()`.
+- Pushed screens: `nav.push({ name: 'recipe' | 'cook' | 'edit' | 'collection' | 'settings' | 'inbox' | 'chat' | 'shared' | 'cookbookShare' | 'profile' | 'showcase' | 'householdRecipe', ... })`, `nav.pop()`.
   Routes are typed in `store/nav.ts`. `App.tsx` wraps each in `<StackScreen>` which animates it in, adds swipe-right-to-go-back,
   and registers it with the back stack. Recipe detail opened from a card uses a shared-element morph:
   the card image has `layoutId={\`img-${origin}-${id}\`}`, `data-origin={layoutId}` and `transition={spring.morph}`, and the
@@ -311,6 +312,7 @@ users/{uid}/collections/{id}   { data: Collection, ... }
 users/{uid}/plan/{id}          { data: PlanEntry, ... }
 users/{uid}/groceries/{id}     { data: GroceryItem, ... }
 users/{uid}/meta/settings      { data: Settings minus aiKey, ... }               the Anthropic key never leaves the device
+users/{uid}/meta/household     { data: { copied: hid }, ... }                    the household whose plan and list it kept on leaving
 users/{uid}/images/{imgId}     { data: base64 JPEG, type, w, h, updatedAt, syncedAt }   photos ("img:<imgId>"), no Cloud Storage
 ```
 
@@ -334,6 +336,12 @@ is the server's commit time (`serverTimestamp()`, enforced by the rules) and is 
   in again goes through the join (silently when nothing is new).
 - `SyncDeps` (db, uid, local store, kv, photos, clock, online) are injected, which is how the emulator tests run several
   "devices" in one process.
+- *Scope* (`SyncDeps.scope`, `SyncScope`): what one engine keeps in step and where. The default is an account's
+  everything under `users/{uid}`. An account in a household syncs only recipes, cookbooks and settings (its plan and
+  list entries are left as they were, untouched); a second engine with the household's scope (`household/scope.ts`:
+  `households/{hid}`, plan and groceries, no settings or photos, batches of 10, the first sync decided by the person's
+  answer when they joined) keeps the shared plan and list in step, with the same envelopes, last writer wins and
+  tombstones.
 
 **Security rules** live in `firestore.rules` (with `firebase.json` for the emulators). `users/{uid}/**` is owner-only
 with validated envelopes; profiles are readable by signed-in users; handles are create-only by their claimer (and only
@@ -356,6 +364,92 @@ registry, moving a device signed in before, swapping recipes, photo pins) too. `
 (`accounts.cloud.test.ts`: two people on one device, adding, switching back and forth, removing, signing out; sync engine with
 two to four devices, profiles + handles, security rules) against the Auth + Firestore emulators via
 `firebase emulators:exec`; those files skip themselves when no emulator is running.
+
+## Households (lib/cloud/household/, components/Household.tsx)
+
+A household is up to six people (Chris and Karen) with one meal plan and one live shopping list between them, while
+recipes, cookbooks, favourites and notes stay each person's own. Only for someone signed in.
+
+```
+lib/cloud/household/
+  model.ts     main  types, HOUSEHOLD limits (mirrored by the rules), sharedPlanEntry / sharedGrocery (only what the rules
+                     take), combineLists ("Combine our plans and lists": every meal once, lines merged by aggregateGroceries),
+                     recipeFromShared, planPublish, noteActivity (what I added, for the batched notification), keepOnLeaving
+  local.ts     main  what this device remembers: mise:household:<uid> (localStorage: the household, its members, and how the
+                     first sync goes right after joining), hh:<hid> (the household's lists), cloud:hh:<hid> (its sync
+                     bookkeeping), withHouseholdLists (a slot opening in a household gets the household's lists)
+  index.ts     main  useHousehold (the household of the person showing, invitations, the other members' recipes, sync status),
+                     useHouseholdUI (the sheets), household.* (create, invite, accept, decline, leave, removeMember, rename),
+                     initHousehold (App): live membership, invitations, recipes; the publisher of my planned recipes; the
+                     activity batcher; useSharing, usePlanRecipes, openPlanned
+  api.ts       lazy  Firestore: watchMine / watchInvitesTo / watchInvitesFrom / watchRecipes, create, invite, acceptInvite (one
+                     batch with the invitation), leaveHousehold (a transaction: the last one out deletes it, an owner hands it
+                     on), removeMember, isMember (from the server), copiedFrom / markCopied, publishRecipes, writeActivity
+  scope.ts     lazy  householdScope: the household engine's SyncScope
+components/Household.tsx   HouseholdChip (Plan, List), AddedBy (who added a meal or a line), InviteBanner, InviteCards (inbox),
+                           HouseholdHost (App): create, invite, manage, accept (the join choice), leave
+screens/ShowcaseRecipe.tsx HouseholdRecipeScreen: another member's planned recipe, read-only, Save to my recipes
+```
+
+**Data model (Firestore).** Top-level, in the "Households" section of `firestore.rules`.
+
+```
+households/{hid}                 { name, owner, members[1..6] (in the order they joined), createdAt, updatedAt }
+households/{hid}/plan/{id}       { data: PlanEntry, updatedAt, deleted, syncedAt }      sync engine envelopes
+households/{hid}/groceries/{id}  { data: GroceryItem, updatedAt, deleted, syncedAt }
+households/{hid}/recipes/{rid}   { from, title, image, imageColor, thumb, updatedAt, recipe }   a recipe someone planned
+households/{hid}/activity/{id}   { by, at, items, meals[<= 3], mealCount }   a batch for the others' notifications
+householdInvites/{hid_toUid}     { hid, name, from, to, createdAt }          one invitation; using it up is the only way in
+```
+
+`PlanEntry.by` and `GroceryItem.by` say who added a meal or a line (set by the store while the lists are shared:
+`setPlanAuthor`).
+
+- *Rules.* Members read and write the household and its lists; the people invited can read the household doc (to see
+  it before deciding). Membership only changes through invitations: created with only its creator in it; joining adds
+  exactly me, at the end, and deletes the invitation to me in the same write (`exists` before, `!existsAfter`); leaving
+  removes exactly me (an owner hands it to someone still in it); the owner takes one other member out at a time; the
+  last one out deletes it. Six people at most. Every field of a meal and a list line is checked (keys, types, sizes);
+  `sharedPlanEntry` / `sharedGrocery` trim the app's own to fit, so a write is never refused for its shape.
+- *On the device.* While the account showing is in a household, `useData.shared` is `'hh:<hid>'`: the store saves the
+  plan and list there as well as in the slot, and every member's slot opens with them (`withHouseholdLists`), so on a
+  shared kitchen screen switching between Chris and Karen shows the very same arrays, at once (`session.activate`).
+  The household engine runs for the person showing (its LocalSide is live only while their slot and the household's
+  lists show); its bookkeeping is the household's, so the next member picks up where the last left off, pending
+  offline changes included.
+- *Joining* (`session.applyHousehold('enter')`): an earlier copy of the plan and list first (`takeSnapshot('household')`,
+  which keeps them; Earlier copies can bring them back). The person's own engine stops and restarts without the plan
+  and list; on a device that has the household already the lists are combined (or replaced) right there, else the
+  household engine's first sync does it (`join: 'merge' | 'account'`). The question is asked once, in the accept
+  sheet ("Combine our plans and lists" / "Use the household's"); the person's other devices simply take the household's.
+- *Leaving* (`'leave'`): the device that leaves keeps the household's plan and list as the person's own (meals of
+  others' recipes stay, on my saved copy of it, else as a note with its name), pushes them to the account and notes
+  `users/{uid}/meta/household.copied`; the person's other devices, hearing of it, take the account's copy instead
+  (`'pull'`: that account's plan and list bookkeeping is forgotten and read again). Taken out by the owner, the first
+  device to hear keeps the copy. Membership is followed live (`watchMine`, server snapshots only) and every change is
+  checked with the server first (`isMember`), so a snapshot taken a moment before a change made here is never acted on.
+- *Others' recipes.* My recipes that the shared plan uses are published to `households/{hid}/recipes` (a snapshot as
+  shares carry them, ~360px thumbnail), a few seconds after the plan or the recipe changes; the others read them live
+  (kept on the device for offline). The plan shows them (`usePlanRecipes`), "Shop for this week" adds their ingredients
+  (`setOtherRecipes`), and a tap opens them read-only with Save to my recipes (`openPlanned`).
+- *Notifications.* My phone counts what I add (new lines, meals planned from today on) and, after 45 s without more
+  (at most 3 minutes, or when the app goes to the background), writes one activity document; a Cloud Function tells
+  the others ("Karen added 5 items to the list", "Chris planned Tacos for Tuesday") on the `household` channel (Settings
+  > Notifications > Household) and deletes it. An invitation notifies the person invited as a message. A deleted
+  household is tidied up by a function (its subcollections and invitations).
+- *Offline.* Plan and list edits are offline-first like everything else (the household engine keeps pending changes
+  across restarts). Creating, joining and leaving need the server, and say so when it can't be reached.
+- *UI.* Plan and List: the household chip under the title (avatars, name, a live dot; "Plan together" / "Shop together"
+  when not in one; "Invitation" when one waits), an invitation banner, avatars on meals and lines (with two or more
+  people), empty states that say who sees what. Settings: a Household group. Inbox: invitations at the top of Messages,
+  counted in the badge. Wide screens: the household sheet in two columns.
+
+**Tests.** `household/model.test.ts` (npm test). `household.rules.cloud.test.ts` (every allow and deny: creating,
+reading, invitations, joining only by invitation, six at most, leaving and handing on, the owner taking someone out,
+the shapes and limits of meals, lines, recipes and activity), `household.cloud.test.ts` (two phones: joining combines,
+a tick in under 2.5 s, both editing, offline edits by last writer wins with tombstones, an offline change across a
+restart, leaving keeps a copy) and `household.session.cloud.test.ts` (the kitchen device with the real session) run in
+`npm run test:cloud`.
 
 ## Sharing, comments, messages and profiles (lib/cloud/social/)
 

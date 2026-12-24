@@ -25,6 +25,8 @@ import { tint } from '../components/Volume'
 import { cookbookList, fileAllUnfiled } from '../lib/organize/autofile'
 import { preloadProfile } from './ProfileEntry'
 import { preloadSharedCookbook } from './SharedCookbookEntry'
+import { InviteCards } from '../components/Household'
+import { useHousehold } from '../lib/cloud/household'
 import './Inbox.css'
 
 type Tab = 'messages' | 'shared' | 'friends'
@@ -59,7 +61,8 @@ export function Inbox({ tab: initial }: { tab?: Tab }) {
   const { scrollY } = useScroll({ container: scroller })
   const barBg = useTransform(scrollY, [24, 64], [0, 1])
 
-  const unread = useSocial(unreadTotal)
+  // household invitations wait at the top of Messages, and count with them
+  const unread = useSocial(unreadTotal) + useHousehold((s) => s.invites.length)
   const shares = useSocial((s) => s.shares)
   const cookbooks = useSocial((s) => s.cookbooks)
   const blocked = useSocial((s) => s.blocked)
@@ -225,6 +228,7 @@ function Messages({ me, onNew, onBlocked }: { me: string; onNew: () => void; onB
   if (!ready) return <Skeleton />
   return (
     <>
+      <InviteCards />
       {list.length === 0 ? (
         <div className="empty">
           <div className="art">

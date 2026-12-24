@@ -586,3 +586,19 @@
   background: var(--accent-fill);
   box-shadow: 0 0 12px -2px color-mix(in srgb, var(--accent) 80%, transparent);
 }
+
+/* Households (components/Household.tsx): the chip under the title, who put each line on the list */
+.gro-hh {
+  display: flex;
+  margin-top: 8px;
+}
+.gro-hh:empty {
+  display: none;
+}
+.gro-by {
+  align-self: center;
+  margin-left: 6px;
+}
+.gro-row.done .gro-by {
+  opacity: 0.55;
+}

@@ -1,4 +1,5 @@
-// Settings > Your data > Earlier copies (lib/safety): the copies the phone kept, and "Put cookbooks back" from one.
+// Settings > Your data > Earlier copies (lib/safety): the copies the phone kept, "Put cookbooks back" from one, and
+// "Bring back the plan and list" from a copy taken before joining or leaving a household.
 import { motion } from 'motion/react'
 import { ArchiveRestore } from 'lucide-react'
 import { Spinner } from './AccountSheets'
@@ -18,6 +19,7 @@ const REASONS: Record<SnapReason, string> = {
   organize: 'Before sorting into cookbooks',
   shared: 'Before saving a cookbook a friend sent',
   accounts: 'Before an account change on this device',
+  household: 'Before joining or leaving a household',
 }
 
 function when(at: number): string {
@@ -68,6 +70,31 @@ export function EarlierCopiesSheet({ open, onClose }: { open: boolean; onClose: 
     }
   }
 
+  const listsBack = async (m: SnapshotMeta) => {
+    setBusy(m.id)
+    try {
+      const snap = await loadSnapshot(m.id)
+      if (!snap?.plan || !snap.groceries) throw new Error('gone')
+      const st = useData.getState()
+      const before = { plan: st.plan, groceries: st.groceries }
+      st.replaceLists({ plan: snap.plan, groceries: snap.groceries })
+      buzz('success')
+      onClose()
+      toast(
+        {
+          text: `Brought back ${plural(snap.plan.length, 'planned meal')} and ${plural(snap.groceries.length, 'list item')}`,
+          icon: 'check',
+          action: { label: 'Undo', run: () => useData.getState().replaceLists(before) },
+        },
+        8000,
+      )
+    } catch {
+      toast({ text: 'That copy couldn’t be read', icon: 'info' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <Sheet open={open} onClose={onClose} title="Earlier copies">
       <p className="faint plan-sub" style={{ marginTop: 0 }}>
@@ -98,11 +125,18 @@ export function EarlierCopiesSheet({ open, onClose }: { open: boolean; onClose: 
                 <b>{when(m.at)}</b>
                 <span className="faint" style={{ fontSize: 13, fontWeight: 550 }}>
                   {REASONS[m.reason]} · {plural(m.recipes, 'recipe')}, {m.filed} in cookbooks
+                  {m.meals != null ? ` · ${plural(m.meals, 'meal')}, ${plural(m.items ?? 0, 'list item')}` : ''}
                 </span>
               </span>
-              <button type="button" className="btn btn-soft" style={{ minHeight: 38, padding: '0 12px', fontSize: 13.5 }} disabled={!!busy} onClick={() => void putBack(m)}>
-                {busy === m.id ? <Spinner size={16} /> : 'Put cookbooks back'}
-              </button>
+              {m.meals != null ? (
+                <button type="button" className="btn btn-soft" style={{ minHeight: 38, padding: '0 12px', fontSize: 13.5 }} disabled={!!busy} onClick={() => void listsBack(m)}>
+                  {busy === m.id ? <Spinner size={16} /> : 'Bring back plan and list'}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-soft" style={{ minHeight: 38, padding: '0 12px', fontSize: 13.5 }} disabled={!!busy} onClick={() => void putBack(m)}>
+                  {busy === m.id ? <Spinner size={16} /> : 'Put cookbooks back'}
+                </button>
+              )}
             </motion.div>
           ))}
         </div>

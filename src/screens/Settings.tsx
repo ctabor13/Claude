@@ -34,6 +34,9 @@ import {
 import { setKeysInAccount, useAccountKeys } from '../lib/cloud/keys'
 import { openProfile, publishSoon, useShowcase } from '../lib/cloud/social'
 import { enablePush, openNotificationSettings, setPushPref, usePush } from '../lib/cloud/push'
+import { membersLine, openHouseholdSheet, openInvite, useHousehold } from '../lib/cloud/household'
+import { shortName, useSocial } from '../lib/cloud/social'
+import { House, Mail } from 'lucide-react'
 import { looksLikeYouTubeKey, setYouTubeKey, useYouTubeKey } from '../lib/videos/key'
 import './Settings.css'
 
@@ -280,6 +283,7 @@ export function SettingsScreen() {
 
         <DeviceAccountsGroup />
         {signedIn && user && <ProfileGroup me={user.uid} />}
+        {signedIn && <HouseholdGroup />}
         {signedIn && isNative && <NotificationsGroup />}
 
         <Group title="Appearance" index={1}>
@@ -898,6 +902,58 @@ function ProfileGroup({ me }: { me: string }) {
   )
 }
 
+/**
+ * The household of the person showing (lib/cloud/household): one meal plan and one shopping list shared with up to five
+ * others. Opens it, answers an invitation, or starts one.
+ */
+function HouseholdGroup() {
+  const h = useHousehold((s) => s.household)
+  const me = useHousehold((s) => s.uid)
+  const invites = useHousehold((s) => s.invites)
+  const people = useSocial((s) => s.people)
+  const names = h ? h.members.map((m) => (m.uid === me ? 'You' : shortName(people[m.uid] ?? (m.name ? { displayName: m.name } : null)))) : []
+  return (
+    <Group title="Household" index={0.55}>
+      {h ? (
+        <ActionRow
+          tint={TINT.account}
+          icon={<House size={18} />}
+          title={h.name}
+          sub={`${membersLine(names)} · one meal plan and one shopping list`}
+          onClick={() => {
+            buzz('light')
+            openHouseholdSheet({ kind: 'manage' })
+          }}
+        />
+      ) : (
+        <ActionRow
+          tint={TINT.account}
+          icon={<Users size={18} />}
+          title="Plan and shop together"
+          sub="Share one meal plan and one live shopping list with the people you live with"
+          onClick={() => {
+            buzz('light')
+            openHouseholdSheet({ kind: 'create' })
+          }}
+        />
+      )}
+      {invites.map((inv) => (
+        <ActionRow
+          key={inv.id}
+          tint="var(--gold)"
+          icon={<Mail size={18} />}
+          title={`Invitation to ${inv.name}`}
+          sub={`From ${shortName(people[inv.from])}. Tap to answer.`}
+          onClick={() => {
+            buzz('light')
+            openInvite(inv.id)
+          }}
+        />
+      ))}
+    </Group>
+  )
+}
+
 /** Notifications on this phone (lib/cloud/push): allowed or not, and which kinds. Android app, signed in. */
 function NotificationsGroup() {
   const status = usePush((s) => s.status)
@@ -929,6 +985,14 @@ function NotificationsGroup() {
             sub="On recipes you’ve shared or been sent"
             on={prefs.comments}
             onChange={(on) => void setPushPref('comments', on)}
+          />
+          <SwitchRow
+            tint={TINT.units}
+            icon={<House size={18} />}
+            title="Household"
+            sub="When someone adds to your shared list or plans a meal (a few at a time, never one by one)"
+            on={prefs.household}
+            onChange={(on) => void setPushPref('household', on)}
           />
         </>
       ) : status === 'denied' ? (

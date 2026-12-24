@@ -32,6 +32,8 @@ export type Route =
   | { name: 'profile'; uid: string }
   /** one recipe from someone's profile, read-only, with Save to my recipes; `origin` is the card's morph prefix */
   | { name: 'showcase'; uid: string; id: string; origin?: string }
+  /** another household member's recipe that the shared plan uses, read-only, with Save to my recipes */
+  | { name: 'householdRecipe'; hid: string; id: ID; origin?: string }
   /** online recipe search (lib/discover), starting from `query`; with `open`, that result's preview */
   | { name: 'discover'; query?: string; open?: DiscoverResult }
   /**
