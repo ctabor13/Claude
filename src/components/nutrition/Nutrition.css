@@ -867,3 +867,78 @@
     gap: 6px;
   }
 }
+
+/* The card's top (the breakdown door and "I ate this", which sits in its corner) */
+.nc-top {
+  position: relative;
+  display: grid;
+}
+
+/* "Does it really make 4?" */
+.nc-ask {
+  overflow: hidden;
+}
+.nc-ask-in {
+  display: grid;
+  gap: 10px;
+  margin: 0 10px 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 34%, transparent);
+}
+.nc-ask-in p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.nc-ask-in p b {
+  color: var(--ink);
+}
+.nc-ask-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nc-ask-chip {
+  min-height: 40px;
+  padding: 0 14px;
+  font-weight: 750;
+  font-size: 14px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--gold) 22%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+.nc-ask-chip.ghost {
+  background: transparent;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.nc-ask-chip:active {
+  transform: scale(0.96);
+}
+.nc-ask-other {
+  display: flex;
+  gap: 8px;
+}
+.nc-ask-other .field-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: inherit;
+  font-size: 16px;
+}
+.nc-ask-keep {
+  justify-self: start;
+  padding: 4px 2px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+}

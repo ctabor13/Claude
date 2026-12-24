@@ -74,6 +74,8 @@ export interface Recipe {
   servings: number
   /** What a serving is called: "servings", "cookies", "slices". */
   servingsLabel?: string
+  /** true: the source didn't say how many it makes, so `servings` is a guess; false: the cook confirmed it */
+  servingsGuessed?: boolean
   prepMinutes?: number | null
   cookMinutes?: number | null
   totalMinutes?: number | null

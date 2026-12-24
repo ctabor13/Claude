@@ -121,7 +121,7 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
   const [form, setForm] = useState<Form>(init.form)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   // Calories and cost are per serving: a new recipe whose source didn't say how many it makes asks.
-  const [servingsSure, setServingsSure] = useState(() => !!recipe || !!(draft?.servings && draft.servings > 0))
+  const [servingsSure, setServingsSure] = useState(() => (!!recipe && !recipe.servingsGuessed) || !!(draft?.servings && draft.servings > 0))
 
   const collections = useData((s) => s.collections)
   const recipes = useData((s) => s.recipes)
@@ -250,6 +250,8 @@ function EditorForm({ id, recipe, draft }: { id?: string; recipe?: Recipe; draft
       imageColor: form.image ? form.imageColor : undefined,
       servings: Math.max(1, form.servings),
       servingsLabel: form.servingsLabel.trim() || undefined,
+      // Settled once the cook touched or confirmed it; an import that didn't say stays a guess (lib/nutrition/yield).
+      servingsGuessed: base.servingsGuessed ? !(servingsSure || form.servings !== base.servings) : base.servingsGuessed,
       prepMinutes: toNum(form.prep),
       cookMinutes: toNum(form.cook),
       totalMinutes: toNum(form.total),

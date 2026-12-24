@@ -18,6 +18,7 @@ import {
 } from '../../lib/nutrition'
 import { aServing, kcal, grams, macroSplit, money, servingWord, servingsLabel } from '../../lib/nutrition/format'
 import { dayTotals, logServing, mealAt, useEaten, useEatenToday } from '../../lib/nutrition/log'
+import { servingCheck, type ServingCheck } from '../../lib/nutrition/yield'
 import './Nutrition.css'
 
 // ---------------------------------------------------------------------------
@@ -101,8 +102,11 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
   const split = per ? macroSplit(per) : null
   const costEach = prefs.cost ? (p?.cost ?? null) : null
   const total = per?.calories != null ? per.calories * servings : null
+  // Only on a fresh result: right after the servings change, the cached one is still per the old count.
+  const check = prefs.calories && fresh && p?.from === 'ingredients' ? servingCheck(r, per?.calories) : null
   return (
     <div className={`nc glass-panel ${prefs.calories ? '' : 'cost-only'}`} onPointerDown={() => void loadCompute().catch(() => {})}>
+      <div className="nc-top">
       <button type="button" className="nc-open press" onClick={() => { buzz('light'); onOpen() }} aria-label="Nutrition and cost per serving: open the breakdown">
         {prefs.calories && (
           <span className="nc-main">
@@ -145,7 +149,94 @@ export function NutritionCard({ recipe: r, servings, onOpen, onAte }: { recipe: 
           <Utensils size={16} strokeWidth={2.4} /> I ate this
         </button>
       )}
+      </div>
+      <AnimatePresence initial={false}>
+        {check && <ServingsAsk key="ask" recipe={r} check={check} />}
+      </AnimatePresence>
     </div>
+  )
+}
+
+/**
+ * "Does it really make 4?": a batch of candy imported as 4 servings comes to thousands of calories each. Offers what
+ * it probably makes (the recipe's own words first), any other number, or "That's right".
+ */
+function ServingsAsk({ recipe: r, check }: { recipe: Recipe; check: ServingCheck }) {
+  const [other, setOther] = useState(false)
+  const [typed, setTyped] = useState('')
+  const set = (n: number, label: string | undefined) => {
+    const before = { servings: r.servings, servingsLabel: r.servingsLabel, servingsGuessed: r.servingsGuessed }
+    const nextLabel = label && label !== 'servings' ? label : r.servingsLabel && r.servingsLabel !== 'servings' && !label ? r.servingsLabel : undefined
+    useData.getState().updateRecipe(r.id, { servings: n, servingsLabel: nextLabel, servingsGuessed: false })
+    buzz('success')
+    toast({
+      text: `Makes ${n} ${servingWord({ servingsLabel: nextLabel }, n)}`,
+      icon: 'check',
+      action: { label: 'Undo', run: () => useData.getState().updateRecipe(r.id, before) },
+    })
+  }
+  const word = servingWord(r, r.servings)
+  return (
+    <motion.div
+      className="nc-ask"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+    >
+      <div className="nc-ask-in">
+        <p>
+          <b>Does it really make {r.servings} {word}?</b> All of it comes to {kcal(check.total)} kcal
+          {r.servingsGuessed ? ', and the recipe didn’t say how many it makes.' : '.'}
+        </p>
+        <div className="nc-ask-row">
+          {check.suggestions.map((s) => (
+            <button key={s.n + s.label} type="button" className="chip nc-ask-chip" onClick={() => set(s.n, s.label)}>
+              {s.n} {s.label}
+              {s.fromText && <span className="nc-src"> · the recipe says</span>}
+            </button>
+          ))}
+          {!other && (
+            <button type="button" className="chip nc-ask-chip ghost" onClick={() => setOther(true)}>
+              Other…
+            </button>
+          )}
+        </div>
+        {other && (
+          <form
+            className="nc-ask-other"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const n = Math.round(Number(typed))
+              if (n >= 1 && n <= 500) set(n, undefined)
+            }}
+          >
+            <input
+              className="field-input"
+              inputMode="numeric"
+              autoFocus
+              value={typed}
+              onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="How many?"
+              aria-label="How many it makes"
+            />
+            <button type="submit" className="btn btn-soft" disabled={!(Number(typed) >= 1)}>
+              Set
+            </button>
+          </form>
+        )}
+        <button
+          type="button"
+          className="nc-ask-keep"
+          onClick={() => {
+            buzz('selection')
+            useData.getState().updateRecipe(r.id, { servingsGuessed: false })
+          }}
+        >
+          {r.servings} is right
+        </button>
+      </div>
+    </motion.div>
   )
 }
 

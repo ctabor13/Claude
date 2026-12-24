@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import { servingCheck, yieldFromText } from './yield'
+
+const base = { tags: [], description: '', notes: '', steps: [] as { id: string; text: string }[] }
+
+describe('does it really make that many?', () => {
+  it('reads what a recipe says it makes', () => {
+    expect(yieldFromText('Drop by spoonfuls onto wax paper. Makes about 5 dozen.')).toEqual({ n: 60, label: 'pieces', fromText: true })
+    expect(yieldFromText('This yields 48 clusters')).toEqual({ n: 48, label: 'clusters', fromText: true })
+    expect(yieldFromText('Makes 2 dozen cookies')).toEqual({ n: 24, label: 'cookies', fromText: true })
+    // Times and amounts aren't yields.
+    expect(yieldFromText('Cook on low for about 2 hours, stirring every 15 minutes. Add about 2 cups of chips.')).toBeNull()
+  })
+
+  it('questions crockpot candy at 4 servings and suggests pieces', () => {
+    const candy = { ...base, title: 'Crockpot Candy', servings: 4, servingsGuessed: true }
+    const c = servingCheck(candy, 3293)!
+    expect(c.total).toBe(13172)
+    expect(c.suggestions[0].label).toBe('pieces')
+    expect(c.suggestions[0].n).toBeGreaterThan(90)
+    expect(c.suggestions[0].n % 6).toBe(0)
+  })
+
+  it('puts the recipe’s own count first', () => {
+    const candy = { ...base, title: 'Crockpot Candy', servings: 4, steps: [{ id: 's', text: 'Let set for 1 hour. Makes about 6 dozen.' }] }
+    expect(servingCheck(candy, 3293)!.suggestions[0]).toEqual({ n: 72, label: 'pieces', fromText: true })
+  })
+
+  it('leaves believable servings, and ones the cook confirmed, alone', () => {
+    expect(servingCheck({ ...base, title: 'Chili', servings: 6 }, 520)).toBeNull()
+    expect(servingCheck({ ...base, title: 'Lasagna', servings: 4, servingsGuessed: true }, 820)).toBeNull()
+    expect(servingCheck({ ...base, title: 'Crockpot Candy', servings: 4, servingsGuessed: false }, 3293)).toBeNull()
+  })
+
+  it('asks sooner when the count was only a guess', () => {
+    expect(servingCheck({ ...base, title: 'Pot Roast', servings: 4 }, 1100)).toBeNull()
+    expect(servingCheck({ ...base, title: 'Pot Roast', servings: 4, servingsGuessed: true }, 1100)?.suggestions[0]).toEqual({ n: 7, label: 'servings' })
+  })
+})
