@@ -135,6 +135,8 @@ export interface PlanEntry {
   /** Servings to cook; defaults to the recipe's own servings. */
   servings?: number | null
   order: number
+  /** Who planned it, in a shared household plan (their uid: lib/cloud/household). */
+  by?: ID | null
 }
 
 export type AisleKey =
@@ -170,6 +172,8 @@ export interface GroceryItem {
   manual: boolean
   order: number
   createdAt: number
+  /** Who put it on the list, in a shared household list (their uid: lib/cloud/household). */
+  by?: ID | null
 }
 
 export type UnitSystem = 'original' | 'us' | 'metric'
