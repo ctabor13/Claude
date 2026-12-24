@@ -331,6 +331,9 @@
 .cook-viewport {
   position: relative;
   flex: 1;
+  /* without it a long step makes the viewport grow past the screen instead of the page scrolling (its end sat
+     under the buttons, out of reach) */
+  min-height: 0;
   overflow: hidden;
   /* clip (not a scroll container): focusing a chip must never scroll the track sideways */
   overflow: clip;
