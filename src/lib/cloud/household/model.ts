@@ -351,13 +351,17 @@ export function membersLine(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
-/** The days of the plan worth keeping as one's own copy on leaving: everything (old weeks are history). */
-export function keepOnLeaving(lists: Lists, others: (recipeId: ID) => Recipe | undefined): Lists {
-  // Meals of others' recipes stay, as a note with the recipe's name: their recipe won't open once you've left.
+/**
+ * The plan and list kept as one's own on leaving. Meals of others' recipes stay: on my copy of the recipe when I saved
+ * one (`copies`), else as a note with the recipe's name, since their recipe won't open once I've left.
+ */
+export function keepOnLeaving(lists: Lists, others: (recipeId: ID) => Recipe | undefined, copies: (recipeId: ID) => ID | null = () => null): Lists {
   const plan = lists.plan.map((p) => {
     if (!p.recipeId) return p
     const r = others(p.recipeId)
-    return r ? { ...p, recipeId: null, note: (r.title || 'A meal').slice(0, HOUSEHOLD.note) } : p
+    if (!r) return p
+    const mine = copies(p.recipeId)
+    return mine ? { ...p, recipeId: mine } : { ...p, recipeId: null, note: (r.title || 'A meal').slice(0, HOUSEHOLD.note) }
   })
   return { plan, groceries: lists.groceries }
 }

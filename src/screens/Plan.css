@@ -772,3 +772,12 @@
   bottom: -4px;
   z-index: 1;
 }
+.plan-body > .hh-banner-wrap {
+  padding: 0 var(--pad);
+}
+@media (min-width: 900px) {
+  .plan-body > .hh-banner-wrap {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+}

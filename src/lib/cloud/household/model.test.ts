@@ -104,6 +104,9 @@ describe('household: the other members’ recipes', () => {
     const kept = keepOnLeaving(lists, (id) => (id === 'r_theirs' ? recipe('r_theirs', { title: 'Karen’s chili' }) : undefined))
     expect(kept.plan[0]).toMatchObject({ recipeId: 'r_mine' })
     expect(kept.plan[1]).toMatchObject({ recipeId: null, note: 'Karen’s chili' })
+    // saved a copy of it: the meal stays, on my copy
+    const withCopy = keepOnLeaving(lists, (id) => (id === 'r_theirs' ? recipe('r_theirs') : undefined), (id) => (id === 'r_theirs' ? 'r_my_copy' : null))
+    expect(withCopy.plan[1]).toMatchObject({ recipeId: 'r_my_copy', note: null })
   })
 })
 

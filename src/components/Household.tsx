@@ -281,13 +281,15 @@ function CreatePane() {
       <Hero uids={[user.uid]} plus />
       <p className="acct-lead center">One meal plan and one shopping list for everyone at home, live on every phone and the kitchen screen.</p>
       <Points />
-      <label className="label" htmlFor="hh-name">
-        Name
-      </label>
-      <label className="field">
-        <House size={19} />
-        <input id="hh-name" value={name} maxLength={HOUSEHOLD.name} onChange={(e) => setName(e.target.value)} placeholder="Our kitchen" enterKeyHint="done" />
-      </label>
+      <div className="hh-field">
+        <label className="label" htmlFor="hh-name">
+          Name
+        </label>
+        <label className="field">
+          <House size={19} />
+          <input id="hh-name" value={name} maxLength={HOUSEHOLD.name} onChange={(e) => setName(e.target.value)} placeholder="Our kitchen" enterKeyHint="done" />
+        </label>
+      </div>
       <motion.button type="button" className="btn btn-primary btn-block" whileTap={{ scale: 0.97 }} disabled={!!busy || !name.trim()} onClick={() => void create()}>
         {busy === 'create' ? <Spinner size={18} /> : <Users size={18} />} Start a household
       </motion.button>
@@ -446,6 +448,9 @@ function ManageSheet({ open }: { open: boolean }) {
       <div className="hh-pane">
         <div className="hh-head">
           <AvatarStack uids={h.members.map((m) => m.uid)} size={34} max={6} />
+          <span className={`hh-status ${status.tone}`}>
+            {status.icon} {status.text}
+          </span>
           {editing ? (
             <form
               className="field hh-rename"
@@ -471,9 +476,6 @@ function ManageSheet({ open }: { open: boolean }) {
               <PencilLine size={15} /> Rename
             </button>
           )}
-          <span className={`hh-status ${status.tone}`}>
-            {status.icon} {status.text}
-          </span>
         </div>
         {wide ? (
           <div className="hh-cols">

@@ -26,7 +26,7 @@ import { takeSnapshot } from '../../safety'
 import { todayKey } from '../../dates'
 import { buzz } from '../../haptics'
 import { CloudError, OFFLINE, toCloudError } from '../errors'
-import { need, portableImage, recipeSnapshot, shortName, useSocial } from '../social'
+import { copyOf, need, portableImage, recipeSnapshot, shortName, useSocial } from '../social'
 import type { SyncSnapshot } from '../sync'
 import {
   HOUSEHOLD, cleanName, hasActivity, keepOnLeaving, noActivity, noteActivity, planPublish, plannedRecipesOf, publishKey, recipeFromShared,
@@ -276,8 +276,15 @@ async function left(uid: string, cur: CachedHousehold, how: 'here' | 'elsewhere'
   if (how === 'elsewhere') keep = (await c.api.copiedFrom(c.db, uid)) === cur.hid ? 'pull' : 'copy'
   const s = useData.getState()
   const showing = s.slot === slotKey(uid) && s.shared === listsKey(cur.hid)
-  // Others' recipes won't open once out: their meals stay, as notes with the recipe's name.
-  const lists = showing ? keepOnLeaving({ plan: s.plan, groceries: s.groceries }, (id) => (s.recipes[id] ? undefined : otherRecipe(id))) : undefined
+  // Others' recipes won't open once out: their meals stay, on my saved copy of the recipe, else as a note with its name.
+  const theirs = get().recipes
+  const lists = showing
+    ? keepOnLeaving(
+        { plan: s.plan, groceries: s.groceries },
+        (id) => (s.recipes[id] ? undefined : otherRecipe(id)),
+        (id) => (theirs[id] ? copyOf(s.recipes, theirs[id].from, id) : null),
+      )
+    : undefined
   await takeSnapshot('household', copyNow(), uid)
   if (keep === 'copy') await c.api.markCopied(c.db, uid, cur.hid).catch(() => {})
   remember(uid, null)
@@ -326,11 +333,14 @@ class Session {
         if (s.sync?.phase === 'running' && p.sync?.phase !== 'running') this.schedulePublish(400)
       }),
     )
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') void this.flushActivity()
+    // Going to the background: what was added goes now (the app may not come back for a while).
+    if (typeof document !== 'undefined') {
+      const onHidden = () => {
+        if (document.visibilityState === 'hidden') void this.flushActivity()
+      }
+      document.addEventListener('visibilitychange', onHidden)
+      this.stops.push(() => document.removeEventListener('visibilitychange', onHidden))
     }
-    document.addEventListener('visibilitychange', onHidden)
-    this.stops.push(() => document.removeEventListener('visibilitychange', onHidden))
     this.followRecipes()
   }
 
