@@ -13,6 +13,8 @@
 //         waits (briefly) for its photo so it appears with it. Photos nobody uses any more are removed.
 //   join  the first time a device syncs with an account: read the account once, then merge or take the
 //         account's data (planJoin() decides when to ask the person).
+//   scope the same engine keeps a household's shared plan and list in step (households/{hid}: lib/cloud/household),
+//         and an account in a household syncs everything but those (SyncScope).
 import {
   Timestamp,
   collection,
@@ -86,6 +88,49 @@ export interface SyncDeps {
   photoWaitMs?: number
   /** how long a photo nobody uses stays on the server (Undo can still bring it back) */
   photoGcMs?: number
+  /** What this engine keeps in step, and where (an account's own data unless said otherwise). */
+  scope?: Partial<SyncScope>
+}
+
+/**
+ * What one engine keeps in step. An account (the default): everything, under users/{uid}. An account in a household:
+ * the same without the plan and list, which a second engine keeps in step under households/{hid}, shared with the
+ * other members (lib/cloud/household).
+ */
+export interface SyncScope {
+  /** whose bookkeeping it is (SyncState.uid): the account's uid, or the household's id */
+  id: string
+  /** the document the kinds' collections live under */
+  root: readonly [string, string]
+  /** the entity kinds it syncs */
+  kinds: readonly core.Kind[]
+  /** the account's settings document (users/{uid}/meta/settings) */
+  settings: boolean
+  /** recipe photos (users/{uid}/images) */
+  photos: boolean
+  /** where the bookkeeping is kept on this device */
+  stateKey: string
+  /** documents per batched write (the household's rules look one document up per write) */
+  batchDocs: number
+  /** the first sync: ask the person, or what to do */
+  planJoin(local: Data, remote: Data): core.JoinPlan
+  /** the data to continue with after the first sync */
+  resolveJoin(local: Data, remote: Data, settings: core.SyncedSettings | null, mode: 'merge' | 'account'): Data
+}
+
+function scopeOf(uid: string, s: Partial<SyncScope> = {}): SyncScope {
+  return {
+    id: uid,
+    root: ['users', uid],
+    kinds: core.KINDS,
+    settings: true,
+    photos: true,
+    stateKey: stateKey(s.id ?? uid),
+    batchDocs: BATCH_DOCS,
+    planJoin: core.planJoin,
+    resolveJoin: core.resolveJoin,
+    ...s,
+  }
 }
 
 type Held = { t: number; data: Recipe }
@@ -112,6 +157,9 @@ export { stateKey }
 
 export class SyncEngine {
   private readonly d: SyncDeps
+  private readonly scope: SyncScope
+  /** the scope's kinds, plus settings when it has them */
+  private readonly kinds: readonly core.SyncKind[]
   private readonly now: () => number
   private readonly isOnline: () => boolean
   private st: State | null = null
@@ -148,6 +196,10 @@ export class SyncEngine {
 
   constructor(deps: SyncDeps) {
     this.d = deps
+    this.scope = scopeOf(deps.uid, deps.scope)
+    this.kinds = [...this.scope.kinds, ...(this.scope.settings ? (['settings'] as const) : [])]
+    // Kinds outside the scope never hold the engine back.
+    for (const k of core.SYNC_KINDS) this.inSync[k] = !this.kinds.includes(k)
     this.now = deps.now ?? Date.now
     this.isOnline = deps.online ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false)
   }
@@ -173,9 +225,9 @@ export class SyncEngine {
       window.addEventListener('online', online)
       this.unsubs.push(() => window.removeEventListener('online', online))
     }
-    const saved = await this.d.kv.load<State>(stateKey(this.d.uid)).catch(() => undefined)
+    const saved = await this.d.kv.load<State>(this.scope.stateKey).catch(() => undefined)
     if (this.stopped) return
-    if (core.isSyncState(saved, this.d.uid)) {
+    if (core.isSyncState(saved, this.scope.id)) {
       this.st = { ...saved, hold: saved.hold ?? {} }
       this.run()
       return
@@ -197,7 +249,7 @@ export class SyncEngine {
     if (this.gone()) return
     // From here on nothing awaits, so no local edit can slip in between reading the data and replacing it.
     const before = this.d.local.get()
-    const next = core.resolveJoin(before, ctx.data, ctx.settings, mode)
+    const next = this.outOfScope(this.scope.resolveJoin(before, ctx.data, ctx.settings, mode), before)
     const st = ctx.state
     // Account recipes whose photo isn't on this phone yet wait for it, rather than showing an empty cover
     // that never refreshes. They have no entry yet, so the first look at local data doesn't take them for deletions.
@@ -212,7 +264,7 @@ export class SyncEngine {
     }
     this.st = st
     this.d.local.replace({ ...next, recipes })
-    if (mode === 'account') this.dropLocalPhotos(before, { ...next, recipes: next.recipes })
+    if (mode === 'account' && this.scope.photos) this.dropLocalPhotos(before, { ...next, recipes: next.recipes })
     this.persist(true)
     this.run()
   }
@@ -250,7 +302,7 @@ export class SyncEngine {
     if (this.persistTimer) {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
-      if (save && this.st) void this.d.kv.save(stateKey(this.d.uid), this.st).catch(() => {})
+      if (save && this.st) void this.d.kv.save(this.scope.stateKey, this.st).catch(() => {})
     }
     this.snap = { ...this.snap, phase: 'stopped' }
     for (const cb of this.subs) cb(this.snap)
@@ -270,13 +322,13 @@ export class SyncEngine {
     const st = this.st
     const running = !this.stopped
     this.stop(false)
-    if (st && running) await this.d.kv.save(stateKey(this.d.uid), st).catch(() => {})
+    if (st && running) await this.d.kv.save(this.scope.stateKey, st).catch(() => {})
   }
 
   /** Forget this device's sync bookkeeping for the account (sign-out). The local data itself stays. */
   async forget(): Promise<void> {
     this.stop(false)
-    await this.d.kv.remove(stateKey(this.d.uid)).catch(() => {})
+    await this.d.kv.remove(this.scope.stateKey).catch(() => {})
   }
 
   /** Resolves when nothing is pending, held or in flight and every listener is in step (tests, sign-out). */
@@ -306,7 +358,7 @@ export class SyncEngine {
     if (this.gone()) return
     this.retries = 0
     this.joinCtx = account
-    const plan = core.planJoin(this.d.local.get(), account.data)
+    const plan = this.scope.planJoin(this.inScope(this.d.local.get()), account.data)
     if (plan.ask) {
       this.set({ phase: 'choose', join: plan, status: 'syncing' })
       return
@@ -316,14 +368,15 @@ export class SyncEngine {
 
   /** Reads everything in the account once (from the server, never a cache). */
   private async fetchAccount() {
-    const st: State = { ...core.emptyState(this.d.uid), hold: {} }
+    const st: State = { ...core.emptyState(this.scope.id), hold: {} }
     const local = this.d.local.get()
     const data: Data = { version: 1, recipes: {}, collections: {}, plan: [], groceries: [], settings: local.settings }
+    const kinds = this.scope.kinds
     const [snaps, settingsSnap] = await Promise.all([
-      Promise.all(core.KINDS.map((k) => getDocsFromServer(collection(this.d.db, 'users', this.d.uid, COLLECTION[k])))),
-      getDocFromServer(this.settingsRef()),
+      Promise.all(kinds.map((k) => getDocsFromServer(this.col(k)))),
+      this.scope.settings ? getDocFromServer(this.settingsRef()) : Promise.resolve(null),
     ])
-    core.KINDS.forEach((kind, i) => {
+    kinds.forEach((kind, i) => {
       for (const s of snaps[i].docs) {
         const raw = s.data()
         st.cursors[kind] = Math.max(st.cursors[kind], millis(raw.syncedAt))
@@ -341,7 +394,7 @@ export class SyncEngine {
       }
     })
     let settings: core.SyncedSettings | null = null
-    if (settingsSnap.exists()) {
+    if (settingsSnap?.exists()) {
       const r = core.decode('settings', 'settings', settingsSnap.data())
       if (r && !r.del && r.obj) {
         settings = r.obj as core.SyncedSettings
@@ -359,7 +412,7 @@ export class SyncEngine {
     if (this.gone()) return
     const st = this.st!
     this.set({ phase: 'running', join: null })
-    this.refs = core.imageIdsOf(this.d.local.get().recipes)
+    if (this.scope.photos) this.refs = core.imageIdsOf(this.d.local.get().recipes)
     this.unsubs.push(
       this.d.local.subscribe(() => {
         if (!this.applying) this.schedulePush()
@@ -386,27 +439,29 @@ export class SyncEngine {
     this.detect()
     this.updateStatus()
     this.schedulePush(0)
-    this.later(() => void this.fetchMissingPhotos(), 1500)
+    if (this.scope.photos) this.later(() => void this.fetchMissingPhotos(), 1500)
   }
 
   private listenAll(): void {
     const st = this.st!
-    for (const kind of core.KINDS) {
+    for (const kind of this.scope.kinds) {
       const since = Timestamp.fromMillis(Math.max(0, st.cursors[kind] - CURSOR_SLACK_MS))
-      const q = query(collection(this.d.db, 'users', this.d.uid, COLLECTION[kind]), where('syncedAt', '>', since))
+      const q = query(this.col(kind), where('syncedAt', '>', since))
       this.listeners.push(
         onSnapshot(q, { includeMetadataChanges: true }, (s) => this.onQuery(kind, s), (err) => this.onListenError(err)),
       )
     }
-    this.listeners.push(
-      onSnapshot(this.settingsRef(), { includeMetadataChanges: true }, (s) => this.onSettings(s), (err) => this.onListenError(err)),
-    )
+    if (this.scope.settings) {
+      this.listeners.push(
+        onSnapshot(this.settingsRef(), { includeMetadataChanges: true }, (s) => this.onSettings(s), (err) => this.onListenError(err)),
+      )
+    }
   }
 
   /** Rebuilds the listeners (after one failed), resuming from the cursors. */
   private relisten(): void {
     for (const u of this.listeners.splice(0)) u()
-    for (const k of core.SYNC_KINDS) this.inSync[k] = false
+    for (const k of this.kinds) this.inSync[k] = false
     if (this.stopped || !this.st) return
     this.listenAll()
     this.updateStatus()
@@ -459,7 +514,7 @@ export class SyncEngine {
     this.detect()
     const patch: RemotePatch = {}
     for (const r of remotes) {
-      if (kind === 'recipes') {
+      if (kind === 'recipes' && this.scope.photos) {
         const waiting = this.held.get(r.id)
         if (waiting && waiting.t >= r.t) continue
         if (waiting) this.unhold(r.id)
@@ -471,7 +526,7 @@ export class SyncEngine {
         if (e?.p && !this.inflight.has(kind + '/' + r.id)) delete e.p
         continue
       }
-      if (kind === 'recipes' && !r.del && photoOf(r.obj as Recipe)) {
+      if (kind === 'recipes' && this.scope.photos && !r.del && photoOf(r.obj as Recipe)) {
         this.hold(r)
         continue
       }
@@ -506,6 +561,11 @@ export class SyncEngine {
       this.d.local.apply(patch)
     } finally {
       this.applying = false
+    }
+    if (!this.scope.photos) {
+      this.persist()
+      this.updateStatus()
+      return
     }
     const after = this.d.local.get().recipes
     // Photos let go of by remote changes: forget them here; the device that made the change removes them online.
@@ -615,7 +675,7 @@ export class SyncEngine {
 
   /** Uploads photos used by recipes that the server doesn't have yet. Resolves once they are confirmed. */
   private async uploadPhotos(): Promise<void> {
-    if (this.gone()) return
+    if (this.gone() || !this.scope.photos) return
     const st = this.st!
     const want = [...core.imageIdsOf(this.d.local.get().recipes)].filter((id) => !st.images[id] && !this.badPhotos.has(id))
     if (!want.length) return
@@ -665,8 +725,8 @@ export class SyncEngine {
   /** Dates local changes since the last look. */
   private detect(): void {
     if (!this.st || this.snap.phase !== 'running' || this.gone()) return
-    if (core.detectLocal(this.st, this.d.local.get(), this.now())) {
-      this.collectPhotos()
+    if (core.detectLocal(this.st, this.d.local.get(), this.now(), this.kinds)) {
+      if (this.scope.photos) this.collectPhotos()
       this.persist()
       this.updateStatus()
     }
@@ -721,6 +781,7 @@ export class SyncEngine {
     const out: { kind: core.SyncKind; id: string; e: core.Entry; obj: core.Entity | null }[] = []
     let bytes = 0
     for (const kind of PUSH_ORDER) {
+      if (!this.kinds.includes(kind)) continue
       const have = core.entitiesOf(local, kind)
       for (const [id, e] of Object.entries(st.entries[kind])) {
         if (!e.p || this.inflight.has(kind + '/' + id)) continue
@@ -728,7 +789,7 @@ export class SyncEngine {
         if (!e.d && !obj) continue
         bytes += obj ? approxSize(obj) : 64
         out.push({ kind, id, e: { ...e }, obj })
-        if (out.length >= BATCH_DOCS || bytes >= BATCH_BYTES) return out
+        if (out.length >= this.scope.batchDocs || bytes >= BATCH_BYTES) return out
       }
     }
     return out
@@ -777,13 +838,13 @@ export class SyncEngine {
   // -------------------------------------------------------------------------
 
   private allInSync(): boolean {
-    return core.SYNC_KINDS.every((k) => this.inSync[k])
+    return this.kinds.every((k) => this.inSync[k])
   }
 
   private pendingCount(): number {
     if (!this.st) return 0
     let n = this.held.size
-    for (const k of core.SYNC_KINDS) for (const e of Object.values(this.st.entries[k])) if (e.p) n++
+    for (const k of this.kinds) for (const e of Object.values(this.st.entries[k])) if (e.p) n++
     return n
   }
 
@@ -840,7 +901,7 @@ export class SyncEngine {
     if (this.persistTimer) clearTimeout(this.persistTimer)
     const save = () => {
       this.persistTimer = null
-      if (this.st) void this.d.kv.save(stateKey(this.d.uid), this.st).catch(() => {})
+      if (this.st) void this.d.kv.save(this.scope.stateKey, this.st).catch(() => {})
     }
     // A little after the store's own save (250 ms), so a saved cursor never runs ahead of saved data.
     if (now) save()
@@ -868,7 +929,35 @@ export class SyncEngine {
   }
 
   private ref(kind: core.SyncKind, id: string) {
-    return kind === 'settings' ? this.settingsRef() : doc(this.d.db, 'users', this.d.uid, COLLECTION[kind], id)
+    return kind === 'settings' ? this.settingsRef() : doc(this.col(kind), id)
+  }
+  private col(kind: core.Kind) {
+    return collection(this.d.db, this.scope.root[0], this.scope.root[1], COLLECTION[kind])
+  }
+  /** The data as this engine's first sync weighs it: kinds outside the scope left out. */
+  private inScope(d: Data): Data {
+    const k = this.scope.kinds
+    if (k.length === core.KINDS.length) return d
+    return {
+      ...d,
+      recipes: k.includes('recipes') ? d.recipes : {},
+      collections: k.includes('collections') ? d.collections : {},
+      plan: k.includes('plan') ? d.plan : [],
+      groceries: k.includes('groceries') ? d.groceries : [],
+    }
+  }
+  /** After the first sync: kinds outside the scope stay as they were here (another engine keeps them). */
+  private outOfScope(next: Data, before: Data): Data {
+    const k = this.scope.kinds
+    if (k.length === core.KINDS.length && this.scope.settings) return next
+    return {
+      ...next,
+      recipes: k.includes('recipes') ? next.recipes : before.recipes,
+      collections: k.includes('collections') ? next.collections : before.collections,
+      plan: k.includes('plan') ? next.plan : before.plan,
+      groceries: k.includes('groceries') ? next.groceries : before.groceries,
+      settings: this.scope.settings ? next.settings : before.settings,
+    }
   }
   private settingsRef() {
     return doc(this.d.db, 'users', this.d.uid, 'meta', 'settings')

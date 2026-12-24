@@ -16,6 +16,7 @@ import { spring } from '../lib/motion'
 import { firstName, useAccounts, useAuth } from '../lib/cloud'
 import { AccountButton } from '../components/Accounts'
 import { useUnreadTotal } from '../lib/cloud/social'
+import { useHousehold } from '../lib/cloud/household'
 import { SearchOnlineRow } from './DiscoverEntry'
 import { OrganizeBanner } from '../components/OrganizeDoors'
 import './Library.css'
@@ -317,7 +318,8 @@ function Greeting() {
 /** Messages and recipes friends sent, with the unread count. Only in builds with accounts. */
 function InboxButton() {
   const status = useAuth((s) => s.status)
-  const unread = useUnreadTotal()
+  // unread messages, plus household invitations waiting for an answer
+  const unread = useUnreadTotal() + useHousehold((s) => s.invites.length)
   if (status === 'disabled') return null
   const label = unread ? `Inbox, ${unread} unread` : 'Inbox'
   return (

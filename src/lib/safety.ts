@@ -1,18 +1,19 @@
 // Earlier copies: the phone keeps a few snapshots of the recipes and cookbooks (not the photos, which stay where they
 // are), taken once a day and before anything that changes data wholesale: a device joining the account, a sync that
-// takes recipes out of their cookbooks, restoring a backup, going back to the samples, saving a cookbook a friend sent.
+// takes recipes out of their cookbooks, restoring a backup, going back to the samples, saving a cookbook a friend sent,
+// joining or leaving a household (those copies keep the meal plan and shopping list too).
 // So a mix-up can be undone: Settings > Your data > Earlier copies > "Put cookbooks back" returns recipes to the
-// cookbooks they were in then (never taking any out), with Undo.
+// cookbooks they were in then (never taking any out), and "Bring back the plan and list" puts those back, with Undo.
 //
 // Each copy says whose recipes it holds (an account on this device, or the device's own: lib/accounts), and each person
 // sees and keeps only their own. Copies from before accounts sat side by side have no owner and show for everyone.
-import type { Collection, ID, Recipe } from '../types'
+import type { Collection, GroceryItem, ID, PlanEntry, Recipe } from '../types'
 import type { Data, RemotePatch } from '../store/data'
 import { load, remove, save } from './persist'
 import { uid } from './id'
 import { ownerTag, readRegistry } from './accounts/registry'
 
-export type SnapReason = 'daily' | 'sync' | 'restore' | 'reset' | 'organize' | 'shared' | 'accounts'
+export type SnapReason = 'daily' | 'sync' | 'restore' | 'reset' | 'organize' | 'shared' | 'accounts' | 'household'
 
 export interface SnapshotMeta {
   id: string
@@ -24,11 +25,17 @@ export interface SnapshotMeta {
   filed: number
   /** whose recipes: an account's uid, or 'device' (lib/accounts ownerTag); missing on copies from before */
   owner?: string
+  /** planned meals and list lines, on copies that keep them (before joining or leaving a household) */
+  meals?: number
+  items?: number
 }
 
 export interface SnapshotData {
   recipes: Record<ID, Recipe>
   collections: Record<ID, Collection>
+  /** the meal plan and shopping list, on copies taken before a household changed them */
+  plan?: PlanEntry[]
+  groceries?: GroceryItem[]
 }
 
 const INDEX = 'snap:index'
@@ -57,12 +64,13 @@ export async function loadSnapshot(id: string): Promise<SnapshotData | undefined
 }
 
 /** Counts for a copy. */
-export function describe(d: SnapshotData): Pick<SnapshotMeta, 'recipes' | 'cookbooks' | 'filed'> {
+export function describe(d: SnapshotData): Pick<SnapshotMeta, 'recipes' | 'cookbooks' | 'filed' | 'meals' | 'items'> {
   const recipes = Object.values(d.recipes)
   return {
     recipes: recipes.length,
     cookbooks: Object.keys(d.collections).length,
     filed: recipes.filter((r) => r.collectionIds?.some((c) => d.collections[c])).length,
+    ...(d.plan || d.groceries ? { meals: d.plan?.length ?? 0, items: d.groceries?.length ?? 0 } : {}),
   }
 }
 
@@ -72,9 +80,18 @@ let queue: Promise<void> = Promise.resolve()
  * Keeps a copy of these recipes and cookbooks (taken as they are now: pass the data before it changes). They are the
  * recipes of `owner`: the person showing now unless said otherwise.
  */
-export function takeSnapshot(reason: SnapReason, data: Pick<Data, 'recipes' | 'collections'>, owner = currentOwner()): Promise<void> {
+export function takeSnapshot(
+  reason: SnapReason,
+  data: Pick<Data, 'recipes' | 'collections'> & Partial<Pick<Data, 'plan' | 'groceries'>>,
+  owner = currentOwner(),
+): Promise<void> {
   const copy: SnapshotData = { recipes: data.recipes, collections: data.collections }
-  if (!Object.keys(copy.recipes).length) return queue
+  // Before a household changes them, the plan and list go along.
+  if (reason === 'household') {
+    copy.plan = data.plan ?? []
+    copy.groceries = data.groceries ?? []
+  }
+  if (!Object.keys(copy.recipes).length && !copy.plan?.length && !copy.groceries?.length) return queue
   queue = queue
     .then(async () => {
       const id = uid('snap')

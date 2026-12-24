@@ -9,6 +9,9 @@
 //   2. everything that follows the person stops: social, links, push and the showcase follow useAuth; sync stops here
 //   3. the outgoing recipes are saved under their own key, and the incoming person's show at once
 //   4. the incoming person's session takes over: their sync resumes from its own bookkeeping, nothing asked
+// In a household (lib/cloud/household) the plan and list are the household's: the person's own engine leaves them alone,
+// and a second engine keeps them in step with households/{hid}. Two people in the same household switch without the
+// plan and list changing at all: both slots show the same ones (useData.shared).
 // Signing in adds an account (on a fresh app). The first one on a device takes the device's own recipes with it (and
 // may ask how they join the account); any later one starts with its own recipes from the cloud, asking nothing.
 //
@@ -29,7 +32,7 @@ import {
   type User,
 } from 'firebase/auth'
 import { buildSeed } from '../../data/load'
-import { defaultSettings, emptyData, useData, type Data } from '../../store/data'
+import { defaultSettings, emptyData, useData, type Data, type Lists } from '../../store/data'
 import { load, remove, save } from '../persist'
 import { isNative } from '../platform'
 import { uid as randomId } from '../id'
@@ -48,8 +51,13 @@ import { CloudError } from './errors'
 import { dropApp, fbFor, setActiveApp, type Fb } from './firebase'
 import { devicePhotos } from './images'
 import { claimHandle, ensureProfile, handleStatus, updateProfileFields } from './profiles'
-import { SyncEngine, type LocalSide } from './sync'
+import { SyncEngine, type LocalSide, type SyncScope } from './sync'
 import { idleSync, syncControls, useSync } from './syncStatus'
+import { emptyState, isSyncState, type SyncState } from './core'
+import { householdStateKey, listsKey, loadLists, readHousehold, withHouseholdLists, writeHousehold, type CachedHousehold } from './household/local'
+import { combineLists, sharedLists } from './household/model'
+import { householdScope } from './household/scope'
+import { reportHouseholdSync } from './household'
 
 let started = false
 let engine: SyncEngine | null = null
@@ -101,6 +109,31 @@ function localFor(key: string): LocalSide {
       if (!mine()) return
       void takeSnapshot('sync', useData.getState())
       useData.getState().replaceAll(data)
+    },
+  }
+}
+
+/**
+ * The store as a household's engine sees it: only the plan and list, made fit for the household's rules, and only
+ * while they are that household's on that person's slot (switching to someone in another household stops it).
+ */
+function householdLocal(key: string, lists: string): LocalSide {
+  const mine = () => {
+    const s = useData.getState()
+    return s.slot === key && s.shared === lists
+  }
+  return {
+    live: mine,
+    get: () => sharedLists(useData.getState()),
+    subscribe: (fn) =>
+      useData.subscribe((s) => {
+        if (s.slot === key && s.shared === lists) fn()
+      }),
+    apply: (patch) => {
+      if (mine()) useData.getState().applyRemote({ plan: patch.plan, groceries: patch.groceries })
+    },
+    replace: (data) => {
+      if (mine()) useData.getState().replaceLists({ plan: data.plan, groceries: data.groceries })
     },
   }
 }
@@ -202,7 +235,10 @@ async function startEngine(uid: string, fb: Fb): Promise<void> {
     stopEngine()
     return
   }
-  const e = new SyncEngine({ db: fb.db, uid, local: localFor(key), kv: { load, save, remove }, photos: devicePhotos })
+  // In a household (or on the way in or out of one), the plan and list aren't this engine's.
+  const hh = readHousehold(uid)
+  const scope: Partial<SyncScope> | undefined = hh || useData.getState().shared ? { kinds: ['recipes', 'collections'] } : undefined
+  const e = new SyncEngine({ db: fb.db, uid, local: localFor(key), kv: { load, save, remove }, photos: devicePhotos, scope })
   engine = e
   engineOff = useData.subscribe((s) => {
     if (s.slot !== key && engine === e) stopEngine()
@@ -211,9 +247,47 @@ async function startEngine(uid: string, fb: Fb): Promise<void> {
     if (engine === e) useSync.setState(s)
   })
   syncControls.choose = (mode) => e.choose(mode)
-  syncControls.retry = () => e.retry()
+  syncControls.retry = () => {
+    e.retry()
+    hhEngine?.retry()
+  }
   useSync.setState(e.snapshot)
+  if (hh) startHouseholdEngine(uid, fb, hh)
   await e.start()
+}
+
+/** the household engine of the person showing, when they're in one */
+let hhEngine: SyncEngine | null = null
+
+function startHouseholdEngine(uid: string, fb: Fb, hh: CachedHousehold): void {
+  const key = slotKey(uid)
+  const lists = listsKey(hh.hid)
+  const s = useData.getState()
+  // Their lists showing aren't the household's yet (joining is under way): applyHousehold starts it once they are.
+  if (s.slot !== key || s.shared !== lists) return
+  const e = new SyncEngine({
+    db: fb.db,
+    uid,
+    local: householdLocal(key, lists),
+    kv: { load, save, remove },
+    photos: devicePhotos,
+    scope: householdScope(uid, hh),
+  })
+  hhEngine = e
+  e.subscribe((snap) => {
+    if (hhEngine !== e) return
+    reportHouseholdSync(uid, snap)
+    // Joined: how the first sync went is no longer needed.
+    if (snap.phase === 'running') {
+      const cur = readHousehold(uid)
+      if (cur?.hid === hh.hid && cur.join) {
+        const { join: _done, ...rest } = cur
+        writeHousehold(uid, rest)
+      }
+    }
+  })
+  reportHouseholdSync(uid, e.snapshot)
+  void e.start()
 }
 
 function stopEngine(): void {
@@ -223,16 +297,93 @@ function stopEngine(): void {
   engine?.stop()
   engine = null
   engineUid = null
+  stopHouseholdEngine()
   syncControls.choose = async () => {}
   syncControls.retry = () => {}
   useSync.setState(idleSync)
 }
 
+function stopHouseholdEngine(): void {
+  hhEngine?.stop()
+  hhEngine = null
+}
+
 /** Stops sync and waits for its bookkeeping to be saved (a switch: it resumes from there next time). */
 async function closeEngine(): Promise<void> {
   const e = engine
+  const h = hhEngine
+  hhEngine = null
   stopEngine()
-  await e?.close()
+  await Promise.all([e?.close(), h?.close()])
+}
+
+// ---------------------------------------------------------------------------
+// Households: joining and leaving move the plan and list between the person's own engine and the household's
+// ---------------------------------------------------------------------------
+
+export type HouseholdChange =
+  /** in `hid` from now on: combine this person's plan and list with it ('merge'), or take the household's ('account') */
+  | { kind: 'enter'; hid: string; mode: 'merge' | 'account' }
+  /**
+   * out of `hid`. 'copy': the plan and list showing (`lists`, the household's as they are now) become the person's own,
+   * and go to their account. 'pull': another of their devices did that already; this one takes the account's.
+   */
+  | { kind: 'leave'; hid: string; keep: 'copy' | 'pull'; lists?: Lists }
+
+/**
+ * The person showing joined or left a household (lib/cloud/household has updated what this device remembers): their
+ * engines stop, the plan and list change hands, and their engines start again. Someone not showing is left alone:
+ * their slot opens the right way next time (lib/accounts/slots).
+ */
+export function applyHousehold(uid: string, change: HouseholdChange): Promise<void> {
+  return serial(async () => {
+    const reg = readRegistry()
+    const acct = findAccount(reg, uid)
+    if (!acct || reg.active !== uid || useData.getState().slot !== slotKey(uid)) return
+    await closeEngine()
+    await useData.getState().flushSaves()
+    const cur = useData.getState()
+    if (change.kind === 'enter') {
+      const key = listsKey(change.hid)
+      const saved = await loadLists(change.hid)
+      const known = saved && isSyncState(await load(householdStateKey(change.hid)).catch(() => undefined), change.hid)
+      if (saved && known) {
+        // This device has the household already (another member's slot): this person's plan and list join it here, and
+        // the household's engine sends what's new from where it left off.
+        const lists = change.mode === 'merge' ? combineLists(saved, cur, uid) : saved
+        await useData.getState().setShared(key, lists)
+        const hh = readHousehold(uid)
+        if (hh?.join) {
+          const { join: _done, ...rest } = hh
+          writeHousehold(uid, rest)
+        }
+      } else {
+        // First time here: the household's engine reads it and combines or replaces (its first sync).
+        await remove(householdStateKey(change.hid))
+        await useData.getState().setShared(key)
+      }
+    } else if (change.keep === 'pull') {
+      // The account has its copy already: forget what this device knew of its plan and list, and take the account's.
+      await forgetLists(uid)
+      await useData.getState().setShared(null, { plan: [], groceries: [] })
+    } else {
+      await useData.getState().setShared(null, change.lists ?? { plan: cur.plan, groceries: cur.groceries })
+    }
+    const a = useAuth.getState()
+    if (a.status === 'signedIn' && a.user?.uid === uid) void startEngine(uid, fbFor(acct.app))
+  })
+}
+
+/** The person's own sync forgets their plan and list, so it reads them from the account again. */
+async function forgetLists(uid: string): Promise<void> {
+  const st = await load<SyncState>(syncStateKey(uid)).catch(() => undefined)
+  if (!isSyncState(st, uid)) return
+  const fresh = emptyState(uid)
+  await save(syncStateKey(uid), {
+    ...st,
+    cursors: { ...st.cursors, plan: fresh.cursors.plan, groceries: fresh.cursors.groceries },
+    entries: { ...st.entries, plan: {}, groceries: {} },
+  })
 }
 
 function whenDataReady(): Promise<void> {
@@ -302,9 +453,18 @@ async function activate(to: SavedAccount | null, fresh?: 'device' | 'empty'): Pr
     }
     // A new account starts afresh: no bookkeeping left from an earlier time on this device may take it for its own.
     if (to && fresh) await remove(syncStateKey(to.uid))
+    // In a household, the plan and list are the household's. Someone in the same one as the person leaving: the very
+    // same ones, as they are on screen now (nothing changes); else the household's as this device last had them.
+    let shared: string | null = null
+    const hh = to && !fresh ? readHousehold(to.uid) : null
+    if (hh) {
+      shared = listsKey(hh.hid)
+      if (outgoing.shared === shared) data = { ...data, plan: outgoing.plan, groceries: outgoing.groceries }
+      else data = (await withHouseholdLists(to!.uid, data)).data ?? data
+    }
     changeRegistry((r) => setActive(r, to?.uid ?? null, Date.now()))
     bumpAccountEpoch()
-    await useData.getState().swapSlot(key, data, { persist: isNew })
+    await useData.getState().swapSlot(key, data, { persist: isNew, shared })
     if (fresh === 'device') {
       if (fromKey !== key) await remove(fromKey)
     } else if (fromKey !== key) pinSlot(fromKey, photoRefsOf(outgoing))
@@ -393,6 +553,7 @@ export function removeAccount(uid: string): Promise<void> {
     const key = slotKey(uid)
     const theirs = await load<Data>(key).catch(() => undefined)
     await Promise.all([remove(key), remove(syncStateKey(uid)), remove('social:showcase:' + uid), dropSnapshots(uid)])
+    writeHousehold(uid, null)
     changeRegistry((r) => unlist(r, uid))
     unpinSlot(key)
     // Their photos go too, unless the recipes showing or another slot (lib/photoPins) still use them.
@@ -559,6 +720,8 @@ export function signOut(): Promise<void> {
     const before = await load<Data>(slotKey(null)).catch(() => undefined)
     if (before?.recipes && Object.keys(before.recipes).length && !isSampleOnly(before)) await takeSnapshot('accounts', before, ownerTag(null))
     await save(slotKey(null), dataOf(data))
+    // Their plan and list stay as the device's own (a copy of the household's, when they're in one).
+    writeHousehold(uid, null)
     changeRegistry((r) => unlist(r, uid))
     bumpAccountEpoch()
     await useData.getState().swapSlot(slotKey(null), dataOf(data))

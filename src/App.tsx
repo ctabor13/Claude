@@ -18,7 +18,7 @@ import { Inbox } from './screens/Inbox'
 import { ChatScreen } from './screens/Chat'
 import { SharedRecipe } from './screens/SharedRecipe'
 import { SharedCookbookRoute } from './screens/SharedCookbookEntry'
-import { ProfileRoute, ShowcaseRoute } from './screens/ProfileEntry'
+import { HouseholdRecipeRoute, ProfileRoute, ShowcaseRoute } from './screens/ProfileEntry'
 import { DiscoverRoute } from './screens/DiscoverEntry'
 import { ImportRoute } from './screens/ImportEntry'
 import { ScanRoute } from './screens/ScanEntry'
@@ -27,12 +27,14 @@ import { initSocial } from './lib/cloud/social'
 import { initLinks } from './lib/cloud/links'
 import { initAccountKeys } from './lib/cloud/keys'
 import { initPush } from './lib/cloud/push'
+import { initHousehold } from './lib/cloud/household'
 import { AddSheet } from './screens/AddSheet'
 import { UpdateSheet } from './components/UpdateSheet'
 import { TimerDock } from './components/TimerDock'
 import { HelpHost } from './components/HelpDoors'
 import { OrganizeHost } from './components/OrganizeDoors'
 import { AccountsHost } from './components/Accounts'
+import { HouseholdHost } from './components/Household'
 import { setHapticsEnabled } from './lib/haptics'
 import { setStatusBar } from './lib/platform'
 import { coverLayer, layerShift, onIdle, registerLayer } from './lib/motion'
@@ -58,6 +60,8 @@ const HELP = <HelpHost />
 const ORGANIZE = <OrganizeHost />
 // The accounts on this device: the switcher, "Who's cooking?", adding an account, the curtain over a switch
 const ACCOUNTS = <AccountsHost />
+// Households: starting one, inviting, answering an invitation, looking after it, leaving
+const HOUSEHOLD = <HouseholdHost />
 
 export default function App() {
   const ready = useData((s) => s.ready)
@@ -78,6 +82,8 @@ export default function App() {
   useEffect(() => initAccountKeys(), [])
   // Android notifications for messages, recipes and comments: taps open them; the phone registers while signed in.
   useEffect(() => initPush(), [])
+  // A household's shared plan and list follow the person showing: their household, invitations, the others' recipes.
+  useEffect(() => initHousehold(), [])
 
   // Keep visited tabs mounted so their scroll position and state survive tab switches. The others are
   // mounted quietly in idle time after start-up, so the first visit to a tab is as instant as the rest.
@@ -154,6 +160,7 @@ export default function App() {
         {HELP}
         {ORGANIZE}
         {ACCOUNTS}
+        {HOUSEHOLD}
       </div>
     </MotionConfig>
   )
@@ -225,6 +232,11 @@ const Screen = memo(function Screen({ item, z, depth }: { item: StackItem; z: nu
       // opened from a card on a profile: its photo flies in
       kind = r.origin ? 'morph' : 'slide'
       body = <ShowcaseRoute uid={r.uid} id={r.id} origin={r.origin} />
+      break
+    case 'householdRecipe':
+      // a planned meal of another household member's: its photo flies in from the plan
+      kind = r.origin ? 'morph' : 'slide'
+      body = <HouseholdRecipeRoute hid={r.hid} id={r.id} origin={r.origin} />
       break
     case 'discover':
       body = <DiscoverRoute query={r.query} open={r.open} />

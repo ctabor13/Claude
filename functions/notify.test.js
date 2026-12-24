@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clip, forComment, forMessage, isDeadToken, nameOf, recipeCount, tokensFor } from './notify.js'
+import { clip, forComment, forHouseholdActivity, forHouseholdInvite, forMessage, isDeadToken, nameOf, recipeCount, tokensFor } from './notify.js'
 
 const chat = { members: ['ana', 'ben'] }
 
@@ -58,6 +58,57 @@ test('phones that turned a kind off are skipped, and each token once', () => {
   const devices = [{ token: 'a', prefs: { messages: true } }, { token: 'b', prefs: { messages: false } }, { token: 'a' }, { token: '' }, { token: 'c' }]
   assert.deepEqual(tokensFor(devices, 'messages'), ['a', 'c'])
   assert.deepEqual(tokensFor(devices, 'comments'), ['a', 'b', 'c'])
+  // phones registered before the household kind existed get it (missing means on)
+  assert.deepEqual(tokensFor([{ token: 'a', prefs: { household: false } }, { token: 'b', prefs: { messages: true } }], 'household'), ['b'])
+})
+
+test('a household invitation tells the person invited, as a message, and opens it', () => {
+  const n = forHouseholdInvite({ hid: 'h1', name: 'Our kitchen', from: 'chris', to: 'karen' }, { displayName: 'Chris' })
+  assert.deepEqual(n, {
+    to: ['karen'],
+    kind: 'messages',
+    title: 'Chris invited you to Our kitchen',
+    body: 'Share one meal plan and one shopping list. Your recipes stay your own.',
+    data: { type: 'household', hid: 'h1', invite: 'h1_karen' },
+    tag: 'household-h1',
+  })
+  assert.equal(forHouseholdInvite({ hid: 'h1', from: 'chris', to: 'chris' }, null), null)
+  assert.equal(forHouseholdInvite({ from: 'chris', to: 'karen' }, null), null)
+})
+
+const home = { name: 'Our kitchen', members: ['chris', 'karen', 'ben'] }
+
+test('what someone added to the list goes to the rest of the household, as one notification', () => {
+  const n = forHouseholdActivity({ by: 'karen', items: 5, meals: [], mealCount: 0 }, home, { displayName: 'Karen' }, 'h1')
+  assert.deepEqual(n, {
+    to: ['chris', 'ben'],
+    kind: 'household',
+    title: 'Karen added 5 items to the list',
+    body: 'Our kitchen',
+    data: { type: 'household', hid: 'h1', tab: 'groceries' },
+    tag: 'household-h1-karen',
+  })
+  assert.equal(forHouseholdActivity({ by: 'karen', items: 1, meals: [], mealCount: 0 }, home, { displayName: 'Karen' }, 'h1').title, 'Karen added 1 item to the list')
+})
+
+test('planned meals are named, with their day', () => {
+  const one = forHouseholdActivity({ by: 'chris', items: 0, meals: [{ title: 'Tacos', day: 'Tuesday' }], mealCount: 1 }, home, { displayName: 'Chris' }, 'h1')
+  assert.equal(one.title, 'Chris planned Tacos for Tuesday')
+  assert.deepEqual(one.data, { type: 'household', hid: 'h1', tab: 'plan' })
+  const two = forHouseholdActivity({ by: 'chris', items: 0, meals: [{ title: 'Tacos', day: 'Tuesday' }, { title: 'Chili', day: 'Wednesday' }], mealCount: 2 }, home, null, 'h1')
+  assert.equal(two.title, 'A friend planned Tacos for Tuesday and Chili for Wednesday')
+  const many = forHouseholdActivity({ by: 'chris', items: 0, meals: [{ title: 'Tacos', day: 'Tuesday' }], mealCount: 4 }, home, { displayName: 'Chris' }, 'h1')
+  assert.equal(many.title, 'Chris planned Tacos for Tuesday and 3 more meals')
+  const both = forHouseholdActivity({ by: 'chris', items: 3, meals: [{ title: 'Tacos', day: 'Tuesday' }], mealCount: 1 }, home, { displayName: 'Chris' }, 'h1')
+  assert.equal(both.title, 'Chris')
+  assert.equal(both.body, 'Added 3 items to the list and planned Tacos for Tuesday')
+})
+
+test('nothing is sent for an empty batch, someone outside the household, or a household of one', () => {
+  assert.equal(forHouseholdActivity({ by: 'karen', items: 0, meals: [], mealCount: 0 }, home, null, 'h1'), null)
+  assert.equal(forHouseholdActivity({ by: 'zed', items: 2, meals: [], mealCount: 0 }, home, null, 'h1'), null)
+  assert.equal(forHouseholdActivity({ by: 'karen', items: 2, meals: [], mealCount: 0 }, { members: ['karen'] }, null, 'h1'), null)
+  assert.equal(forHouseholdActivity({ by: 'karen', items: 2 }, null, null, 'h1'), null)
 })
 
 test('helpers', () => {

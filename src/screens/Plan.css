@@ -751,3 +751,33 @@
     margin-top: 0;
   }
 }
+
+/* Households (components/Household.tsx): the chip under the title, who planned each meal */
+.plan-hh {
+  display: flex;
+  margin-top: 10px;
+  min-height: 32px;
+}
+.plan-hh:empty {
+  display: none;
+}
+.plan-meal-pic {
+  position: relative;
+  flex: none;
+  display: grid;
+}
+.plan-by {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  z-index: 1;
+}
+.plan-body > .hh-banner-wrap {
+  padding: 0 var(--pad);
+}
+@media (min-width: 900px) {
+  .plan-body > .hh-banner-wrap {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+}

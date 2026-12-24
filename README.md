@@ -30,6 +30,12 @@ A fast, good-looking recipe app for Android, built to combine the best of ReciMe
   side: tap the avatar in the corner to switch, with no signing in again, and each person's recipes stay their own.
   *Settings > Accounts on this device* adds and removes accounts and can ask "Who's cooking?" when the app opens. Anyone
   holding the device can switch into the accounts saved on it, so only add accounts there that the household shares.
+- **One plan and one list for the household.** Up to six people (*Settings > Household*, or "Plan together" on the
+  Plan and List screens) share one meal plan and one live shopping list: a tick at the store shows on the other phone
+  in a second or two, each meal and line shows who added it, and a meal planned from someone else's recipe opens
+  read-only with *Save to my recipes*. Everyone's recipes, cookbooks, favourites and notes stay their own. Joining asks
+  whether to combine your plan and list with the household's or use the household's (a copy of yours is kept first);
+  leaving keeps a copy as your own.
 - **Share with friends.** Signed in, add friends by their @handle and send them a recipe (photo and all; your private
   notes stay yours), or a whole cookbook as one thing: one card in your chat, one cookbook in their inbox, saved in one
   tap as a cookbook of their own (with Undo). They save it in one tap, you both comment on it in one shared thread, and
@@ -137,7 +143,9 @@ nothing new in the console except the rules:
    whole cookbooks needs the rules that added `cookbookShares`: until they're published, a cookbook can't be sent (the
    app says it couldn't send it) and nothing half-sent is left behind.
 2. That's all: no indexes to create (every query is single-field or plain equality), no Cloud Storage, and it stays on
-   the free Spark plan.
+   the free Spark plan. Households use the same rules file (its "Households" section) and, for their notifications and
+   tidying up, the functions below; until both are published, starting a household says it couldn't, and nothing changes.
+   A household is a few small documents per meal and list line; a tick is one write, and every member's phone reads it.
 
 People find each other by their exact @handle (*Settings > Account* sets it; the inbox asks people who have none).
 Friends are a private list of your own (*Inbox > Friends > Add a friend*): nobody is asked or told, and friends come
@@ -158,9 +166,11 @@ opening a friend's profile reads up to 120 of theirs.
 ### Notifications
 
 Android notifications when a friend messages you, sends you a recipe or a cookbook (one notification for the whole
-cookbook) or comments on a recipe you share. The phone
-registers itself (`users/{uid}/devices/{id}`, src/lib/cloud/push); two small Cloud Functions in `functions/` notice the
-new message or comment in Firestore and send it through Firebase Cloud Messaging. *Settings > Notifications* turns each
+cookbook), comments on a recipe you share or invites you into their household, and (batched, so a whole shop is one
+notification) when someone in your household adds to the list or plans a meal. The phone
+registers itself (`users/{uid}/devices/{id}`, src/lib/cloud/push); small Cloud Functions in `functions/` notice the
+new message, comment, invitation or household activity in Firestore and send it through Firebase Cloud Messaging (and
+tidy up a household once its last member leaves). *Settings > Notifications* turns each
 kind on or off for that phone; tapping a notification opens the chat, the recipe or the cookbook.
 
 Cloud Functions need the project on the **Blaze** (pay as you go) plan. For one family's use it stays inside the free

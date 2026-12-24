@@ -4,7 +4,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { MealSlot, PlanEntry, Recipe } from '../types'
 import { useData } from '../store/data'
-import { nav } from '../store/nav'
 import { toast } from '../store/toast'
 import { RecipeImage } from '../components/RecipeImage'
 import { RecipePickerSheet, SLOT_LABELS, type PickMany } from '../components/RecipePickerSheet'
@@ -21,6 +20,9 @@ import { spring } from '../lib/motion'
 import { flyToEach, flyToTab } from '../lib/fly'
 import { planText } from '../lib/shareText'
 import { shareOut } from '../lib/shareOut'
+import { membersLine, openPlanned, useHousehold, usePlanRecipes, useSharing } from '../lib/cloud/household'
+import { shortName, useSocial } from '../lib/cloud/social'
+import { AddedBy, HouseholdChip, InviteBanner } from '../components/Household'
 import { PlanDayKcal } from '../components/nutrition/NutritionDoors'
 import './Plan.css'
 
@@ -59,7 +61,10 @@ const NO_IDS: string[] = []
 export function Plan() {
   const weekStart = useData((s) => s.settings.weekStart)
   const plan = useData((s) => s.plan)
-  const recipes = useData((s) => s.recipes)
+  // in a household, the other members' recipes that the shared plan uses too
+  const recipes = usePlanRecipes()
+  const sharing = useSharing()
+  const others = useOthers()
   const today = useToday()
 
   const [offset, setOffset] = useState(0)
@@ -406,6 +411,9 @@ export function Plan() {
             </button>
           </div>
         </div>
+        <div className="plan-hh">
+          <HouseholdChip where="plan" />
+        </div>
       </header>
 
       <div className={`plan-strip ${stuck ? 'stuck' : ''}`} ref={stripRef}>
@@ -486,6 +494,7 @@ export function Plan() {
           }
         }}
       >
+        <InviteBanner />
         <AnimatePresence initial={false} mode="wait">
           {shop.meals > 0 ? (
             <ShopCard key="shop" meals={shop.meals} ingredients={shop.ingredients} thumbs={shop.thumbs} done={shopped} onShop={() => shopWeek()} />
@@ -501,11 +510,15 @@ export function Plan() {
               <div className="art">
                 <CalendarDays size={36} strokeWidth={2} />
               </div>
-              <h3>{offset < 0 ? 'Nothing was planned' : 'A fresh week'}</h3>
+              <h3>{offset < 0 ? 'Nothing was planned' : sharing ? 'A fresh week, together' : 'A fresh week'}</h3>
               <p>
                 {offset < 0
                   ? 'Nothing was on the menu this week. Jump back to today to plan ahead.'
-                  : 'Plan a few meals and Igloo Eats will turn them into one tidy shopping list.'}
+                  : sharing && others.length
+                    ? `Anything you or ${membersLine(others)} plan shows up here for everyone, with who planned it.`
+                    : sharing
+                      ? 'Invite someone to your household, and what either of you plans shows up for both.'
+                      : 'Plan a few meals and Igloo Eats will turn them into one tidy shopping list.'}
               </p>
               <motion.button
                 type="button"
@@ -737,7 +750,7 @@ function PlanSelectBar({ weekIds, moveDays, today, pill, onMoved }: {
 }) {
   const ids = usePlanSelection((s) => (s.scope === PLAN ? s.ids : NO_IDS))
   const plan = useData((s) => s.plan)
-  const recipes = useData((s) => s.recipes)
+  const recipes = usePlanRecipes()
   const [moving, setMoving] = useState<string[] | null>(null)
   const live = ids.filter((id) => plan.some((p) => p.id === id))
   const clear = () => usePlanSelection.getState().clear(PLAN)
@@ -903,12 +916,16 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
               onClick={() => {
                 if (pickTap()) return
                 buzz('light')
-                nav.openRecipe(recipe.id, `plan-${entry.id}`, entry.servings)
+                // another household member's recipe opens read-only (lib/cloud/household)
+                openPlanned(recipe.id, `plan-${entry.id}`, entry.servings)
               }}
             >
-              <motion.div layoutId={`img-plan-${entry.id}-${recipe.id}`} data-origin={`img-plan-${entry.id}-${recipe.id}`} className="plan-meal-img" style={{ borderRadius: 13 }} transition={spring.morph}>
-                <RecipeImage image={recipe.image} color={recipe.imageColor} />
-              </motion.div>
+              <span className="plan-meal-pic">
+                <motion.div layoutId={`img-plan-${entry.id}-${recipe.id}`} data-origin={`img-plan-${entry.id}-${recipe.id}`} className="plan-meal-img" style={{ borderRadius: 13 }} transition={spring.morph}>
+                  <RecipeImage image={recipe.image} color={recipe.imageColor} />
+                </motion.div>
+                {entry.by && <AddedBy uid={entry.by} className="plan-by" />}
+              </span>
               <span className="plan-meal-text">
                 <span className={`plan-slot slot-${entry.slot}`}>{SLOT_LABELS[entry.slot]}</span>
                 <b>{recipe.title}</b>
@@ -931,8 +948,11 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
             </motion.button>
           ) : (
             <div className={`plan-meal plan-meal-note ${picked ? 'sel' : ''}`} {...hold.handlers} onClick={() => pickTap()}>
-              <span className="plan-meal-img plan-note-tile">
-                <UtensilsCrossed size={20} strokeWidth={2.2} />
+              <span className="plan-meal-pic">
+                <span className="plan-meal-img plan-note-tile">
+                  <UtensilsCrossed size={20} strokeWidth={2.2} />
+                </span>
+                {entry.by && <AddedBy uid={entry.by} className="plan-by" />}
               </span>
               <span className="plan-meal-text">
                 <span className={`plan-slot slot-${entry.slot}`}>{SLOT_LABELS[entry.slot]}</span>
@@ -963,3 +983,14 @@ const MealRow = memo(function MealRow({ entry, recipe, fresh }: { entry: PlanEnt
     </motion.div>
   )
 })
+
+/** First names of the other people in the household (for the empty week). */
+function useOthers(): string[] {
+  const me = useHousehold((s) => s.uid)
+  const members = useHousehold((s) => s.household?.members)
+  const people = useSocial((s) => s.people)
+  return useMemo(
+    () => (members ?? []).filter((m) => m.uid !== me).map((m) => shortName(people[m.uid] ?? (m.name ? { displayName: m.name } : null))),
+    [members, me, people],
+  )
+}

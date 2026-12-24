@@ -1,7 +1,8 @@
 // One recipe from someone's profile (their favourites or ratings), read-only: the whole recipe as they have it, why
 // it's on their profile (a favourite, their stars), and one tap to save a copy to my recipes. Opened from a card on
 // the profile, its photo flies in from the card. Styled with the recipe page's own classes (RecipeDetail.css),
-// side by side on a wide screen.
+// side by side on a wide screen. HouseholdRecipeScreen is the same page for another household member's recipe that
+// the shared plan uses (lib/cloud/household), opened from the planned meal.
 import { AnimatePresence, motion, useIsPresent, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import { ArrowLeft, BookmarkPlus, Check, ExternalLink, Heart } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -16,6 +17,7 @@ import { hostname } from '../lib/format'
 import { friendlyMessage } from '../lib/cloud'
 import { fileNew } from '../lib/organize/autofile'
 import { copyOf, displayName, getShowcaseEntry, openProfile, saveFromShowcase, shortName, useProfiles, type ShowcaseEntry } from '../lib/cloud/social'
+import { household, useHousehold, type HouseholdRecipe } from '../lib/cloud/household'
 import { Spinner } from '../components/AccountSheets'
 import { RecipeImage } from '../components/RecipeImage'
 import { PersonAvatar } from '../components/social/People'
@@ -68,6 +70,62 @@ export function ShowcaseRecipe({ uid, id, origin }: { uid: string; id: string; o
   return <Preview owner={uid} entry={entry} origin={origin} />
 }
 
+/** Another household member's recipe that the shared plan uses: read-only, with Save to my recipes. */
+export function HouseholdRecipeScreen({ hid, id, origin }: { hid: string; id: string; origin?: string }) {
+  const listed = useHousehold((s) => s.recipes[id])
+  const [fetched, setFetched] = useState<HouseholdRecipe | null | undefined>(undefined)
+  useEffect(() => {
+    if (listed) return
+    let live = true
+    household
+      .getRecipe(hid, id)
+      .then((r) => live && setFetched(r))
+      .catch(() => live && setFetched(null))
+    return () => {
+      live = false
+    }
+  }, [hid, id, listed])
+  const h = listed ?? fetched
+  const p = usePerson(h?.from)
+  if (h === undefined) {
+    return (
+      <Shell>
+        <div className="shr-wait">
+          <Spinner size={24} />
+        </div>
+      </Shell>
+    )
+  }
+  if (h === null) {
+    return (
+      <Shell>
+        <div className="empty shr-gone">
+          <div className="art">
+            <BookmarkPlus size={34} />
+          </div>
+          <h3>This recipe isn’t shared with the household any more</h3>
+          <p>Whoever planned it may have left the household, or taken it off the plan.</p>
+          <button type="button" className="btn btn-soft" onClick={() => nav.pop()}>
+            Go back
+          </button>
+        </div>
+      </Shell>
+    )
+  }
+  const entry: ShowcaseEntry = {
+    id: h.id, title: h.title, image: h.image, imageColor: h.imageColor, thumb: h.thumb, favorite: false, rating: null, updatedAt: h.updatedAt, recipe: h.recipe,
+  }
+  const why = (
+    <button type="button" className="shr-from pf-why" onClick={() => openProfile(h.from)}>
+      <PersonAvatar uid={h.from} size={26} />
+      <span>
+        <b>{shortName(p, '…')}</b>’s recipe · on your shared plan
+      </span>
+    </button>
+  )
+  return <Preview owner={h.from} entry={entry} origin={origin} why={why} />
+}
+
 function Shell({ children }: { children: ReactNode }) {
   return (
     <>
@@ -81,7 +139,7 @@ function Shell({ children }: { children: ReactNode }) {
   )
 }
 
-function Preview({ owner, entry, origin }: { owner: string; entry: ShowcaseEntry; origin?: string }) {
+function Preview({ owner, entry, origin, why: whyLine }: { owner: string; entry: ShowcaseEntry; origin?: string; why?: ReactNode }) {
   const p = usePerson(owner)
   const r = entry.recipe
   const wide = useWide()
@@ -136,7 +194,7 @@ function Preview({ owner, entry, origin }: { owner: string; entry: ShowcaseEntry
     </motion.div>
   )
 
-  const why = (
+  const why = whyLine ?? (
     <button type="button" className="shr-from pf-why" onClick={() => openProfile(owner)}>
       <PersonAvatar uid={owner} size={26} />
       <span>
